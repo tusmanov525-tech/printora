@@ -1,0 +1,396 @@
+# Files changed (review11 package -> step 4 review fixes)
+# M CHANGELOG.md
+# A db\migrations\010_payment_rules.sql
+# M docs\IMPLEMENTATION_STATUS.md
+# A docs\LOCAL_VERIFY_2026-11-09_review12.txt (binary)
+# A docs\REVIEW_LOG_06.md
+# M docs\STEP_REPORT_05.md
+# M docs\TESTING.md
+# M src\components\PaymentsPanel.tsx
+# M src\i18n\messages\uz-Latn.ts
+# M src\lib\services\payments.ts
+# M tests\payments.test.ts
+# A tests\review6_fixes.test.ts
+
+diff --printora a/CHANGELOG.md b/CHANGELOG.md
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -1,5 +1,8 @@
+ # Changelog
+ 
++## 0.1.0-step4-review12 — 2026-11-09
++- ChatGPT 4-qadam tekshiruvi (3 masala): faqat haqiqiy kalendar sanasi; bekor qilish sababi API va DB da kamida 3 belgi (`010_payment_rules.sql`); PO qarori — to'lov izohi va bekor qilish sababi mijozga uzatilmaydi. Batafsil: `docs/REVIEW_LOG_06.md`. Testlar: 194 → 201.
++
+ ## 0.1.0-step4 — 2026-11-09 (Product Owner kompyuterida, D-67)
+ - 4-qadam (D-41): to'lov kiritish va mijoz qarzi — `009_payments.sql` (qoldiqdan ortiq to'lov yo'q, faqat «Tasdiqlandi» dan, sabab bilan bekor qilish, to'lovli buyurtmani bekor qilib bo'lmaydi), `payments.ts`, 2 ta API, to'lovlar paneli, «Qarzlar» (PRINTORA) va «Hisob-kitob» (mijoz) sahifalari, ro'yxatlarda qoldiq. Batafsil: `docs/STEP_REPORT_05.md`. Testlar: 174 → 194.
+ 
+
+diff --printora a/db/migrations/010_payment_rules.sql b/db/migrations/010_payment_rules.sql
+--- /dev/null
++++ b/db/migrations/010_payment_rules.sql
+@@ -1,0 +1,21 @@
++-- 010_payment_rules — ChatGPT review of step 4 (#2): the database requires the same minimum void reason
++-- as the API: at least 3 characters after trimming (src/lib/services/payments.ts MIN_VOID_REASON).
++-- 009 is already applied, so the rule is tightened here. No existing row is changed: if any voided payment
++-- has a shorter reason the migration stops (nothing applied) and the row must be reviewed by a person.
++
++do $$
++declare n int;
++begin
++  select count(*) into n from payments where voided_at is not null and length(btrim(void_reason)) < 3;
++  if n > 0 then
++    raise exception '010: % voided payment(s) have a reason shorter than 3 characters — review them before applying', n;
++  end if;
++end $$;
++
++alter table payments drop constraint payments_void_complete;
++-- coalesce(): a CHECK evaluating to NULL counts as passed, so NULL must become FALSE explicitly (see 009)
++alter table payments add constraint payments_void_complete check (coalesce(
++  (voided_at is null and voided_by is null and void_reason is null)
++  or (voided_at is not null and voided_by is not null and length(btrim(void_reason)) >= 3 and length(void_reason) <= 500),
++  false));
++
+
+diff --printora a/docs/IMPLEMENTATION_STATUS.md b/docs/IMPLEMENTATION_STATUS.md
+--- a/docs/IMPLEMENTATION_STATUS.md
++++ b/docs/IMPLEMENTATION_STATUS.md
+@@ -88,7 +88,7 @@
+ | Qadam | Holat |
+ |---|---|
+ | D-66 / Q-50: tashkilot bo'yicha buyurtma raqami va prefiks | **Bajarildi (2026-11-09):** `007_order_numbers.sql`, prefiks majburiy, kod `TMA-000001`; `npm run verify` ALL PASSED 157/157 (`docs/LOCAL_VERIFY_2026-11-09_d66.txt`). Hisobot: `docs/STEP_REPORT_04.md`. **ChatGPT tekshiruvi va PO qabuli kutilmoqda.** Asosiy bazadagi sinov tashkilotlari TAA/TAB, yangi seed — TMA/TMB |
+-| 4. To'lov kiritish va mijoz qarzi (D-41) | **Bajarildi (09.11.2026):** `009_payments.sql`, verify ALL PASSED 194/194 (`docs/LOCAL_VERIFY_2026-11-09_step4.txt`), `docs/STEP_REPORT_05.md`. ChatGPT tekshiruvi kutilmoqda |
++| 4. To'lov kiritish va mijoz qarzi (D-41) | ChatGPT tekshiruvi (3 masala) va **PO javoblari 09.11.2026: to'lov izohi — faqat PRINTORA (mijozga uzatilmaydi); bekor qilish sababi — mijozga faqat «bekor qilingan» belgisi, sabab ko'rsatilmaydi.** Tuzatishlar: `docs/REVIEW_LOG_06.md`. **Bajarildi (09.11.2026):** `009_payments.sql` + `010_payment_rules.sql`, verify ALL PASSED **201/201** (`docs/LOCAL_VERIFY_2026-11-09_review12.txt`), `docs/STEP_REPORT_05.md`. ChatGPT tuzatishlarni qayta tekshirishi kutilmoqda |
+ | D-55: topshirishda QR + elektron imzo | Production'dan oldin majburiy (PO, 2026-11-09); hozir cheklov |
+ | D-60: holat o'zgarishi haqida Telegram xabari | Keyinroq, alohida qadamda (PO, 2026-11-09) |
+ 
+
+diff --printora a/docs/REVIEW_LOG_06.md b/docs/REVIEW_LOG_06.md
+--- /dev/null
++++ b/docs/REVIEW_LOG_06.md
+@@ -1,0 +1,27 @@
++# Tekshiruv jurnali №6 — ChatGPT: 4-qadam (to'lov va qarz), 2026-11-09
++
++**Tekshiruvchi:** ChatGPT (mustaqil kod tekshiruvi). **Tuzatuvchi:** Claude Code, Product Owner kompyuterida (D-67). Oldingi jurnallar o'zgartirilmadi.
++**Tekshirilgan paket:** `PRINTORA_v0.1_step4_review11_ChatGPT.zip` (SHA-256 `831A753A9331C22DCBE67C435A14FFDFC18264A701A2D6C6FB48EB6178A22013`).
++**Topilmalar PO orqali olindi** (ID berilmagan — tartib raqami bilan). Shartlar: faqat lokal; production'ga ulanmaslik; mavjud ma'lumotni o'zgartirmaslik; yangi testlar; yangi funksiya qo'shmaslik.
++
++| # | Topilma | Xulosam | Nima qilindi | Dalil | Holat |
++|---|---|---|---|---|---|
++| 1 | `payments.ts`: `paidOn` — `2026-02-31`, `2026-04-31` kabi mavjud bo'lmagan sanalar rad etilsin | To'g'ri — `Date.parse` bunday sanani keyingi oyga «o'tkazib» qabul qilardi (DB `date` turi baribir rad etardi, lekin 500 xato bilan) | `isRealDate()`: sana qismlaridan qayta tuziladi va aynan o'sha yil/oy/kun chiqishi shart; xabar «Bunday sana yo'q» | `src/lib/services/payments.ts`; `tests/review6_fixes.test.ts` «fix 1» (3 test: 11 ta noto'g'ri sana, kabisa yili 29-fevral, DB 22008) | TUZATILDI |
++| 2 | `009_payments.sql`: bekor qilish sababining DB dagi minimal uzunligi API bilan bir xil (3 belgi) bo'lsin | To'g'ri — API 3 belgi talab qilardi, DB esa 1 belgi | 009 lokal asosiy bazaga qo'llangan, shuning uchun yangi `010_payment_rules.sql`: avval mavjud bekor qilingan to'lovlarni tekshiradi (qisqa sabab bo'lsa — to'xtaydi, hech narsa o'zgarmaydi), keyin `length(btrim(void_reason)) >= 3`; `MIN_VOID_REASON = 3` servisda | `db/migrations/010_payment_rules.sql`; testlar «fix 2» (API, DB — app va egasi rol, API 422) | TUZATILDI |
++| 3 | `note` mijozga ko'rinishi biznes talabi bo'yicha aniqlashtirilsin; ichki bo'lsa uzatilmasin | Biznes masalasi — PO dan so'raldi | **PO javoblari (09.11.2026):** izoh — faqat PRINTORA; bekor qilish sababi — mijozga faqat «bekor qilingan» belgisi. `listPayments()` mijoz zonasi uchun `note` va `void_reason` ni SQL da umuman tanlamaydi (ma'lumot bazadan chiqmaydi); formada «Ichki izoh … mijozga ko'rinmaydi», «Bekor qilish sababi (ichki …)» yozuvlari | `src/lib/services/payments.ts`, `src/components/PaymentsPanel.tsx`, `uz-Latn.ts`; testlar «fix 3» va `payments.test.ts` (mijoz kabineti testi yangi qoidaga moslandi) | TUZATILDI |
++
++## Teskari tekshiruvlar
++Har bir tuzatish vaqtincha eski holatga qaytarildi: 1) eski `Date.parse` → 2 test yiqildi; 2) DB da eski qoida (>0 belgi) → 1 test yiqildi; 3) izoh va sabab mijozga yuborilsa → 1 test yiqildi. Qaytarilganda 7/7.
++
++## Mavjud ma'lumot
++010 lokal asosiy bazaga qo'llandi. 9 ta jadvalning (shu jumladan `payments` — PO demo paytida kiritgan 1 ta to'lov) yozuvlar soni va md5 izi migratsiyadan oldin va keyin bir xil. Production'ga ulanilmadi.
++
++## Eslatma (cheklov)
++Izoh va sababni yashirish servis qatlamida (bir xil DB roli ikkala zona uchun ishlatiladi, ustun darajasida RLS yo'q). Mijozga to'lovlarni beradigan boshqa API yo'q; yagona yo'l — `listPayments()`.
++
++## Yangi funksiya
++Qo'shilmadi (shart bo'yicha).
++
++## Tekshiruv
++`npm run verify` natijasi — `docs/STEP_REPORT_05.md` «Verify» bo'limida.
++
+
+diff --printora a/docs/STEP_REPORT_05.md b/docs/STEP_REPORT_05.md
+--- a/docs/STEP_REPORT_05.md
++++ b/docs/STEP_REPORT_05.md
+@@ -2,7 +2,9 @@
+ 
+ **Sana:** 2026-11-09 · **Muallif:** Claude Code, Product Owner kompyuterida (D-67)
+ 
+-> **Yakuniy holat (oxirgi `npm run verify`, 2026-11-09T12:58Z):** migratsiyalar **001–009**; testlar **194/194** (14 fayl); typecheck — OK; build — OK; **RESULT: ALL PASSED**. Dalil: `docs/LOCAL_VERIFY_2026-11-09_step4.txt` (verify skripti har bosqichning oxirgi 8 qatorini yozadi — shuning uchun faylda 001 ko'rinmaydi; toza test bazasida 001–009 hammasi qo'llanadi). Kod farqi: `docs/REVIEW_10.diff` (ChatGPT tekshirgan review10 paketi → 4-qadam).
++> **Yakuniy holat (oxirgi `npm run verify`, 2026-11-09T13:12Z, ChatGPT tekshiruvi tuzatishlari bilan):** migratsiyalar **001–010**; testlar **201/201** (15 fayl); typecheck — OK; build — OK; **RESULT: ALL PASSED**. Dalil: `docs/LOCAL_VERIFY_2026-11-09_review12.txt` (verify skripti har bosqichning oxirgi 8 qatorini yozadi — shuning uchun faylda 001–002 ko'rinmaydi; toza test bazasida hammasi qo'llanadi). Tuzatishlar: `docs/REVIEW_LOG_06.md`. Kod farqi: `docs/REVIEW_10.diff` (review10 → 4-qadam), `docs/REVIEW_11.diff` (ChatGPT tekshirgan review11 → tuzatishlar).
++>
++> Tarixiy: 2026-11-09T12:58Z — 001–009, 194/194 (`LOCAL_VERIFY_2026-11-09_step4.txt`, ChatGPT tekshirgan holat).
+ 
+ **Asos:** PO qarori 09.11.2026 (ish tartibi; 4-qadamga ruxsat; maqsad — 11.11.2026 gacha «Kitob buyurtmalari — to'lov va qarz bilan, lokal demo») va 4-qadam bo'yicha PO javoblari (pul masalalari) — so'zma-so'z `docs/IMPLEMENTATION_STATUS.md` da. D-41 (ACCEPTED, v0.1): PRINTORA mijozlari bilan hisob-kitob — markaz o'quvchilari to'lovi emas. D-61: UZS, tiyin. D-65/D-67: faqat lokal; real to'lov qabul qilinmaydi — faqat qayd yoziladi.
+ 
+@@ -21,7 +23,7 @@
+ - **Ekranlar:**
+   - PRINTORA buyurtma sahifasi: «To'lovlar» paneli — buyurtma summasi, to'langan, qoldiq; to'lovlar ro'yxati (kim kiritgan); «To'lov kiritish» formasi (qoldiqdan oshmaydi, sana bugundan keyin emas); «Bekor qilish» — sabab bilan.
+   - PRINTORA «Qarzlar» sahifasi (yangi menyu bandi): mijozlar bo'yicha hisoblangan / to'langan / qarz / to'lanmagan buyurtmalar, jami qarz, «faqat qarzdorlar» filtri.
+-  - Mijoz kabineti: buyurtma sahifasida to'lovlar va qoldiq (xodim ismisiz, faqat o'qish); yangi «Hisob-kitob» sahifasi — o'z qarzi va qarzdor buyurtmalari.
++  - Mijoz kabineti: buyurtma sahifasida to'lovlar va qoldiq (xodim ismisiz, faqat o'qish; **PO 09.11.2026: to'lov izohi va bekor qilish sababi mijozga uzatilmaydi** — faqat summa, sana, usul va «bekor qilingan» belgisi); yangi «Hisob-kitob» sahifasi — o'z qarzi va qarzdor buyurtmalari.
+   - Buyurtmalar ro'yxatlarida «Qoldiq (qarz)» ustuni.
+ - **Verify himoyasi:** `payments` jadvali qo'shildi (sinov bo'lmagan to'lov bo'lsa rad).
+ 
+@@ -39,7 +41,8 @@
+ | To'lov usullari | Naqd, Bank o'tkazmasi, Karta |
+ | Ruxsat | `payments.manage` — PLATFORM_OWNER, PRINTORA_ADMIN |
+ | To'lov sanasi | Kiritiladi (bugun yoki oldin); kelajak sana — rad |
+-| Bekor qilish sababi | 3–500 belgi |
++| Bekor qilish sababi | 3–500 belgi — API va DB da bir xil (`010_payment_rules.sql`) |
++| To'lov sanasi formati | Faqat haqiqiy kalendar sanasi (`isRealDate`) |
+ | To'lovli buyurtmani bekor qilish | Rad — avval to'lovlar bekor qilinadi |
+ 
+ ## 5. Cheklovlar va ochiq masalalar
+@@ -49,5 +52,10 @@
+ - D-55, D-60, K-23 production DB himoyasi — avvalgidek ochiq.
+ 
+ ## Verify
+-`npm run verify` (PO kompyuteri, 2026-11-09T12:58Z): db:setup OK; migratsiyalar 001–009; Test Files 14 passed, **Tests 194 passed (194)** = 174 (oldingi) + 20 (`payments.test.ts`); typecheck OK; build OK; **RESULT: ALL PASSED**. Avvalgi `LOCAL_VERIFY_*` fayllari o'zgarmagan (hash bilan tekshirildi).
++- **Yakuniy** (2026-11-09T13:12Z): migratsiyalar 001–010; Test Files 15 passed, **Tests 201 passed (201)** = 174 + 20 (`payments.test.ts`) + 7 (`review6_fixes.test.ts`); typecheck OK; build OK; **RESULT: ALL PASSED** — `LOCAL_VERIFY_2026-11-09_review12.txt`.
++- Tarixiy (2026-11-09T12:58Z): 001–009, 194/194 — `LOCAL_VERIFY_2026-11-09_step4.txt`.
++- Avvalgi `LOCAL_VERIFY_*` fayllari o'zgarmagan (hash bilan tekshirildi).
+ 
++## O'zgargan fayllar (ChatGPT tekshiruvi tuzatishlari, review11 → hozir)
++`src/lib/services/payments.ts`, `src/components/PaymentsPanel.tsx`, `src/i18n/messages/uz-Latn.ts`, yangi `db/migrations/010_payment_rules.sql`, `tests/payments.test.ts`, yangi `tests/review6_fixes.test.ts`; hujjatlar: shu hisobot, yangi `docs/REVIEW_LOG_06.md`, `docs/IMPLEMENTATION_STATUS.md`, `docs/TESTING.md`, `CHANGELOG.md`, `docs/LOCAL_VERIFY_2026-11-09_review12.txt`, `docs/REVIEW_11.diff`.
++
+
+diff --printora a/docs/TESTING.md b/docs/TESTING.md
+--- a/docs/TESTING.md
++++ b/docs/TESTING.md
+@@ -1,7 +1,7 @@
+ # Testlar
+ 
+ ```bash
+-npm test         # 194 ta test
++npm test         # 201 ta test
+ npm run verify   # mustaqil tekshiruv: test bazasi noldan + test + typecheck + build → docs/LOCAL_VERIFY_<sana>.txt, printora_test bazasida
+ npm run typecheck
+ ```
+@@ -20,6 +20,7 @@
+ | tests/order_numbers.test.ts | D-66 / Q-50: `TMA-000001` formati; prefiks validatsiyasi va majburiyligi; band prefiks (servis va API 409); bazada format/noyoblik; prefiks o'zgarmaydi; tashkilot bo'yicha alohida ketma-ketlik; parallel buyurtmalar; raqamni tanlab/o'zgartirib bo'lmaydi; rad etilgan buyurtma raqam yemaydi; K-26: muvaffaqiyatli yozilib keyin ROLLBACK qilingan buyurtma raqami hisoblagichga qaytadi (takror va bo'shliq yo'q); hisoblagich ilovaga yopiq; global raqam qaytarilmaydi |
+ | tests/test_mode.test.ts | Lokal sinov rejimi (`PRINTORA_LOCAL_TEST_MODE`): faqat `1` va production emas; production'da server ishga tushmaydi; sinov/oddiy/production rejimida `is_test`; API orqali `is_test` ni soxtalashtirib bo'lmaydi; sinov va haqiqiy ma'lumot aralashmaydi (servis va baza: `is_test` o'zgarmaydi, a'zolik, buyurtma qatori, buyurtma muallifi) |
+ | tests/payments.test.ts | 4-qadam (D-41): qarz «Tasdiqlandi» dan; to'lov bitta buyurtmaga; qoldiqdan ortiq — rad (servis, DB, parallel); validatsiya; sabab bilan bekor qilish, tahrirlash/o'chirish yo'q; to'lovli buyurtmani bekor qilib bo'lmaydi; mijoz kabineti; sinov/haqiqiy ajratish; API va ruxsatlar; audit |
++| tests/review6_fixes.test.ts | ChatGPT 4-qadam tekshiruvi: faqat haqiqiy kalendar sanasi; bekor qilish sababi API va DB da kamida 3 belgi; to'lov izohi va bekor qilish sababi mijozga uzatilmaydi (PO 09.11.2026) |
+ | tests/verify_guard.test.ts | K-18/K-20: verify faqat belgilangan test bazasini, barcha jadvallarida faqat test ma'lumotlari bo'lsa o'chiradi; noma'lum jadval va belgisiz baza — rad |
+ | tests/books.test.ts | Pul va telefon formatlari; katalog filtri; narx tarixi va buyurtma snapshoti (D-37); mijoz ro'yxatdan o'tkazish (D-64) |
+ 
+
+diff --printora a/src/components/PaymentsPanel.tsx b/src/components/PaymentsPanel.tsx
+--- a/src/components/PaymentsPanel.tsx
++++ b/src/components/PaymentsPanel.tsx
+@@ -72,7 +72,7 @@
+               </div>
+               {(p.note || p.by) && <div className="small muted">{[p.note, p.by && t("payments.by", { name: p.by })].filter(Boolean).join(" · ")}</div>}
+               {p.voidedAt && (
+-                <div className="small"><span className="badge st-cancel">{t("payments.voided")}</span> {formatDateTime(p.voidedAt)}{p.voidedBy ? ` · ${p.voidedBy}` : ""} — {p.voidReason}</div>
++                <div className="small"><span className="badge st-cancel">{t("payments.voided")}</span> {formatDateTime(p.voidedAt)}{p.voidedBy ? ` · ${p.voidedBy}` : ""}{p.voidReason ? ` — ${p.voidReason}` : ""}</div>
+               )}
+               {voiding === p.id && (
+                 <form onSubmit={voidIt} noValidate className="void-form">
+@@ -81,7 +81,7 @@
+                     <textarea id={`vr-${p.id}`} value={reason} maxLength={500} autoFocus onChange={(e) => setReason(e.target.value)} placeholder={t("payments.voidPlaceholder")} />
+                   </div>
+                   <div className="status-buttons">
+-                    <button className="btn danger" disabled={busy || reason.trim().length < 3}>{t("payments.voidConfirm")}</button>
++                    <button className="btn danger" disabled={busy || reason.trim().length < 3 /* MIN_VOID_REASON, same as API and DB */}>{t("payments.voidConfirm")}</button>
+                     <button type="button" className="btn secondary" disabled={busy} onClick={() => setVoiding(null)}>{t("payments.voidBack")}</button>
+                   </div>
+                 </form>
+
+diff --printora a/src/i18n/messages/uz-Latn.ts b/src/i18n/messages/uz-Latn.ts
+--- a/src/i18n/messages/uz-Latn.ts
++++ b/src/i18n/messages/uz-Latn.ts
+@@ -141,13 +141,13 @@
+     amount: "Summa (so‘m)",
+     method: "To‘lov usuli",
+     paidOn: "To‘lov sanasi",
+-    note: "Izoh (ixtiyoriy)",
++    note: "Ichki izoh (ixtiyoriy, mijozga ko‘rinmaydi)",
+     notePlaceholder: "Masalan: kvitansiya raqami",
+     save: "To‘lovni saqlash",
+     saved: "To‘lov kiritildi",
+     methods: { CASH: "Naqd", BANK_TRANSFER: "Bank o‘tkazmasi", CARD: "Karta" },
+     void: "Bekor qilish",
+-    voidReason: "Bekor qilish sababi",
++    voidReason: "Bekor qilish sababi (ichki, mijozga ko‘rinmaydi)",
+     voidPlaceholder: "Masalan: summa xato kiritilgan",
+     voidConfirm: "To‘lovni bekor qilish",
+     voidBack: "Orqaga",
+
+diff --printora a/src/lib/services/payments.ts b/src/lib/services/payments.ts
+--- a/src/lib/services/payments.ts
++++ b/src/lib/services/payments.ts
+@@ -18,6 +18,20 @@
+ 
+ const tashkentToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tashkent" }).format(new Date()); // yyyy-mm-dd
+ 
++/**
++ * ChatGPT review (step 4, #1): only real calendar dates. Date.parse("2026-02-31") rolls over to 3 March,
++ * so the date is rebuilt from its parts and must give back exactly the same year, month and day.
++ */
++export function isRealDate(s: string): boolean {
++  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
++  if (!m) return false;
++  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
++  if (y < 2000 || mo < 1 || mo > 12 || d < 1) return false;
++  const dt = new Date(Date.UTC(y, mo - 1, d));
++  return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
++}
++export const MIN_VOID_REASON = 3; // same rule in the database (010_payment_rules.sql)
++
+ export const paymentInput = z.object({
+   amount: z.string().transform((s, c) => {
+     const t = parseSomToTiyin(s);
+@@ -26,14 +40,14 @@
+   }),
+   method: z.enum(PAYMENT_METHODS, { errorMap: () => ({ message: "To‘lov usulini tanlang" }) }),
+   paidOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Sanani tanlang")
+-    .refine((d) => !Number.isNaN(Date.parse(d)), "Sana noto‘g‘ri")
++    .refine(isRealDate, "Bunday sana yo‘q")
+     .refine((d) => d <= tashkentToday(), "Kelajakdagi sana bo‘lishi mumkin emas"),
+   note: z.string().trim().max(MAX_PAYMENT_NOTE).optional().transform((s) => (s ? s : null)),
+ });
+ export type PaymentInput = z.infer<typeof paymentInput>;
+ 
+ export const voidInput = z.object({
+-  reason: z.string().trim().min(3, "Bekor qilish sababini yozing").max(MAX_PAYMENT_NOTE),
++  reason: z.string().trim().min(MIN_VOID_REASON, "Bekor qilish sababini yozing (kamida 3 belgi)").max(MAX_PAYMENT_NOTE),
+ });
+ 
+ export class PaymentError extends Error {
+@@ -111,12 +125,18 @@
+   by: string | null; voidedAt: Date | null; voidReason: string | null; voidedBy: string | null;
+ }
+ 
+-/** Payments of one order. Staff names only inside PRINTORA (customers see amounts, dates, methods, void reasons). */
++/**
++ * Payments of one order.
++ * PO decision 09.11.2026: the payment note and the void reason are INTERNAL — customers get amount, date,
++ * method and a «voided» mark only. Staff names are internal too. These columns are not even selected for
++ * the customer zone, so they never leave the database for a customer request.
++ */
+ export async function listPayments(ctx: Ctx, orderId: string): Promise<PaymentRow[]> {
+   return withContext(ctx, async (db) => {
+     const staff = ctx.zone === "internal";
+     const r = await db.query(
+-      `select p.id, p.amount_tiyin, p.method, to_char(p.paid_on, 'YYYY-MM-DD') as paid_on, p.note, p.created_at, p.voided_at, p.void_reason,
++      `select p.id, p.amount_tiyin, p.method, to_char(p.paid_on, 'YYYY-MM-DD') as paid_on,
++              ${staff ? "p.note" : "null"} as note, p.created_at, p.voided_at, ${staff ? "p.void_reason" : "null"} as void_reason,
+               ${staff ? "c.full_name" : "null"} as by_name, ${staff ? "v.full_name" : "null"} as voided_by_name
+          from payments p left join users c on c.id = p.created_by left join users v on v.id = p.voided_by
+         where p.order_id = $1 order by p.created_at, p.id`,
+
+diff --printora a/tests/payments.test.ts b/tests/payments.test.ts
+--- a/tests/payments.test.ts
++++ b/tests/payments.test.ts
+@@ -171,7 +171,8 @@
+     await voidPayment(I(), p.id, "xato summa");
+     await recordPayment(I(), id, pay("25 000"));
+     const mine = await listPayments(A(), id);
+-    expect(mine.map((x) => [x.amountTiyin, x.by, x.voidedBy, x.voidReason])).toEqual([[2_000_000, null, null, "xato summa"], [2_500_000, null, null, null]]);
++    // PO 09.11.2026: note and void reason are internal — the customer sees the «voided» mark only
++    expect(mine.map((x) => [x.amountTiyin, x.by, x.voidedBy, x.voidReason, x.note, x.voidedAt !== null])).toEqual([[2_000_000, null, null, null, null, true], [2_500_000, null, null, null, null, false]]);
+     const [d] = await listDebts(A());
+     expect([d.orgId, d.billedTiyin, d.paidTiyin, d.remainingTiyin]).toEqual([f.orgA, 7_000_000, 2_500_000, 4_500_000]);
+     expect((await listDebts(A())).map((x) => x.orgId)).toEqual([f.orgA]); // no other customers
+
+diff --printora a/tests/review6_fixes.test.ts b/tests/review6_fixes.test.ts
+--- /dev/null
++++ b/tests/review6_fixes.test.ts
+@@ -1,0 +1,108 @@
++/**
++ * ChatGPT review of step 4 (payments) — 3 fixes, and PO decisions 09.11.2026
++ * (payment note and void reason are internal: not sent to customers).
++ */
++import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
++import pg from "pg";
++import { NextRequest } from "next/server";
++import { closePool, withContext } from "@/lib/db";
++import { createSession } from "@/lib/auth/session";
++import { changeOrderStatus, orderInput, placeOrder, statusInput } from "@/lib/services/orders";
++import { isRealDate, listPayments, MIN_VOID_REASON, paymentInput, recordPayment, voidInput, voidPayment } from "@/lib/services/payments";
++import { POST as voidRoute } from "@/app/api/v1/internal/payments/[id]/void/route";
++import { expectPgError, fixtures, migratorUrl, PG, resetDb } from "./helpers";
++
++let f: Awaited<ReturnType<typeof fixtures>>;
++beforeEach(async () => { await resetDb(); f = await fixtures(); });
++afterEach(() => { vi.unstubAllEnvs(); });
++afterAll(async () => { await resetDb(); await closePool(); });
++const A = () => ({ zone: "workspace" as const, orgId: f.orgA, userId: f.userA });
++const I = () => ({ zone: "internal" as const, userId: f.admin });
++const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tashkent" }).format(new Date());
++async function confirmedOrder() {
++  const id = (await placeOrder(A(), f.orgA, orderInput.parse({ items: [{ bookId: f.book1, quantity: 2 }] }))).id;
++  await changeOrderStatus(I(), id, statusInput.parse({ from: "NEW", to: "CONFIRMED" }));
++  return id;
++}
++const rawInsert = (orderId: string, paidOn: string) => withContext(I(), (db) => db.query(
++  "insert into payments(org_id, order_id, amount_tiyin, method, paid_on, created_by) values ($1,$2,100,'CASH',$3,$4)", [f.orgA, orderId, paidOn, f.admin]));
++
++describe("fix 1: payment date must be a real calendar date", () => {
++  it("non-existent dates are refused, real ones (incl. 29 Feb in a leap year) accepted", () => {
++    for (const d of ["2026-02-31", "2026-04-31", "2026-06-31", "2026-09-31", "2026-11-31", "2025-02-29", "2026-02-30", "2026-13-01", "2026-00-10", "2026-01-00", "2026-01-32"]) {
++      expect([d, isRealDate(d)]).toEqual([d, false]);
++      expect([d, paymentInput.safeParse({ amount: "1", method: "CASH", paidOn: d }).success]).toEqual([d, false]);
++    }
++    for (const d of ["2024-02-29", "2026-02-28", "2026-04-30", "2026-01-31", "2026-11-01"]) expect([d, isRealDate(d)]).toEqual([d, true]);
++    for (const d of ["2026-2-1", "09.11.2026", "2026-02-01T00:00", ""]) expect([d, isRealDate(d)]).toEqual([d, false]);
++  });
++
++  it("the error message says the date does not exist", () => {
++    const r = paymentInput.safeParse({ amount: "1", method: "CASH", paidOn: "2026-02-31" });
++    expect(r.success ? "" : r.error.flatten().fieldErrors.paidOn?.[0]).toBe("Bunday sana yo‘q");
++  });
++
++  it("the database refuses such a date too (date type: 22008)", async () => {
++    const id = await confirmedOrder();
++    await expectPgError(rawInsert(id, "2026-02-31"), { code: "22008" });
++    await expectPgError(rawInsert(id, "2026-04-31"), { code: "22008" });
++    expect((await rawInsert(id, today())).rowCount).toBe(1);
++  });
++});
++
++describe("fix 2: the void reason has the same minimum (3 characters) in the API and in the database", () => {
++  it("API rule: at least 3 characters after trimming", () => {
++    expect(MIN_VOID_REASON).toBe(3);
++    for (const r of ["", "  ", "ab", "  ab  ", "a b"]) expect([r, voidInput.safeParse({ reason: r }).success]).toEqual([r, r.trim().length >= 3]);
++    expect(voidInput.safeParse({ reason: "abc" }).success).toBe(true);
++  });
++
++  it("database rule matches: 'ab' and '  ab  ' refused, 'abc' accepted — even for the owner role", async () => {
++    const id = await confirmedOrder();
++    const pid = async () => (await recordPayment(I(), id, paymentInput.parse({ amount: "1", method: "CASH", paidOn: today() }))).id;
++    const voidRaw = (p: string, reason: string) => withContext(I(), (db) => db.query(
++      "update payments set voided_at = now(), voided_by = $2, void_reason = $3 where id = $1", [p, f.admin, reason]));
++    const p1 = await pid();
++    for (const reason of ["ab", "  ab  ", "", "  "]) await expectPgError(voidRaw(p1, reason), PG.check("payments_void_complete"));
++    const c = new pg.Client({ connectionString: migratorUrl() });
++    await c.connect();
++    try {
++      await c.query("begin"); await c.query("select set_config('app.zone','internal',true)");
++      await expectPgError(c.query("update payments set voided_at = now(), voided_by = $2, void_reason = 'ab' where id = $1", [p1, f.admin]), PG.check("payments_void_complete"));
++      await c.query("rollback");
++    } finally { await c.end(); }
++    expect((await voidRaw(p1, "abc")).rowCount).toBe(1);
++  });
++
++  it("API: a 2-character reason → 422 (validation), nothing is voided", async () => {
++    const id = await confirmedOrder();
++    const p = await recordPayment(I(), id, paymentInput.parse({ amount: "1", method: "CASH", paidOn: today() }));
++    const { token } = await createSession(f.admin);
++    const res = await voidRoute(new NextRequest(`http://localhost:3000/api/v1/internal/payments/${p.id}/void`, {
++      method: "POST", headers: { "content-type": "application/json", host: "localhost:3000", origin: "http://localhost:3000", cookie: `printora_session=${token}` },
++      body: JSON.stringify({ reason: "ab" }),
++    }), { params: Promise.resolve({ id: p.id }) });
++    expect(res.status).toBe(422);
++    expect((await listPayments(I(), id))[0].voidedAt).toBeNull();
++  });
++});
++
++describe("fix 3 (PO 09.11.2026): payment note and void reason are internal", () => {
++  it("PRINTORA sees note and reason; the customer gets neither (not even selected from the database)", async () => {
++    const id = await confirmedOrder();
++    const p = await recordPayment(I(), id, paymentInput.parse({ amount: "10 000", method: "CASH", paidOn: today(), note: "ICHKI: kassir Ali, kvitansiya 77" }));
++    await recordPayment(I(), id, paymentInput.parse({ amount: "5 000", method: "CARD", paidOn: today(), note: "ICHKI: terminal 2" }));
++    await voidPayment(I(), p.id, "ICHKI: kassir xato kiritdi");
++
++    const staff = await listPayments(I(), id);
++    expect(staff.map((x) => [x.note, x.voidReason])).toEqual([["ICHKI: kassir Ali, kvitansiya 77", "ICHKI: kassir xato kiritdi"], ["ICHKI: terminal 2", null]]);
++
++    const mine = await listPayments(A(), id);
++    expect(mine.map((x) => [x.amountTiyin, x.method, x.paidOn, x.note, x.voidReason, x.by, x.voidedBy, x.voidedAt !== null])).toEqual([
++      [1_000_000, "CASH", today(), null, null, null, null, true],
++      [500_000, "CARD", today(), null, null, null, null, false],
++    ]);
++    expect(JSON.stringify(mine)).not.toContain("ICHKI");
++  });
++});
++

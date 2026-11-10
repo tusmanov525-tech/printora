@@ -1,0 +1,48 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { z } from "zod";
+import { requireInternal } from "@/lib/auth/server";
+import { getBook, listAllBooks } from "@/lib/services/books";
+import { formatUZS } from "@/lib/money";
+import { t } from "@/i18n";
+import { formatDateTime } from "@/lib/date";
+import BookForm from "../BookForm";
+
+export const dynamic = "force-dynamic";
+export default async function BookEditPage({ params }: { params: Promise<{ id: string }> }) {
+  const s = await requireInternal("books.manage");
+  const { id } = await params;
+  if (!z.string().uuid().safeParse(id).success) notFound();
+  const ctx = { zone: "internal" as const, userId: s.userId };
+  const data = await getBook(ctx, id);
+  if (!data) notFound();
+  const subjects = [...new Set((await listAllBooks(ctx)).map((b) => b.subject))];
+  const b = data.book;
+  return (
+    <>
+      <p className="small"><Link href="/internal/books">← {t("books.back")}</Link></p>
+      <div className="page-head"><h1>{b.title}</h1></div>
+      <div className="split">
+        <div className="card">
+          <BookForm id={b.id} subjects={subjects} initial={{
+            title: b.title, subject: b.subject, level: b.level ?? "", pages: b.pages ? String(b.pages) : "",
+            price: String(b.priceTiyin / 100), description: b.description ?? "", isActive: b.isActive,
+          }} />
+        </div>
+        <div className="card">
+          <h2>{t("books.priceHistory")}</h2>
+          <table>
+            <tbody>
+              {data.priceHistory.map((p, i) => (
+                <tr key={i}>
+                  <td className="small muted">{formatDateTime(p.validFrom)}<br />{p.setBy ?? ""}</td>
+                  <td className="num">{formatUZS(p.priceTiyin)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </>
+  );
+}

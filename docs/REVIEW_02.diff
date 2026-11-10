@@ -1,0 +1,271 @@
+diff -ruN '--exclude=node_modules' '--exclude=.next' '--exclude=.env' '--exclude=*.tsbuildinfo' '--exclude=next-env.d.ts' '--exclude=docs' '--exclude=CHANGELOG.md' a/db/migrations/004_order_hardening.sql ./db/migrations/004_order_hardening.sql
+--- a/db/migrations/004_order_hardening.sql	1970-01-01 06:00:00.000000000 +0600
++++ ./db/migrations/004_order_hardening.sql	2026-11-08 19:25:15.953896283 +0500
+@@ -0,0 +1,66 @@
++-- 004_order_hardening — fixes for review №3 findings K-09…K-13 (ChatGPT, 2026-11-08).
++
++-- K-09: customers may only READ and CREATE their own orders. Changing status/total and
++-- deleting are not customer rights. Orders are financial records: nobody deletes them through
++-- the application (cancellation will be a status in step 3).
++drop policy orders_tenant on orders;
++drop policy order_items_tenant on order_items;
++
++create policy orders_select on orders for select
++  using (app_is_internal() or (app_zone() = 'workspace' and org_id = app_org_id()));
++create policy orders_insert on orders for insert
++  with check (app_is_internal() or (app_zone() = 'workspace' and org_id = app_org_id()));
++create policy orders_update on orders for update
++  using (app_is_internal()) with check (app_is_internal());
++
++create policy order_items_select on order_items for select
++  using (app_is_internal() or (app_zone() = 'workspace' and org_id = app_org_id()));
++create policy order_items_insert on order_items for insert
++  with check (app_is_internal() or (app_zone() = 'workspace' and org_id = app_org_id()));
++
++-- K-09 / K-10: order lines are immutable once written; orders are never deleted by the app.
++revoke update, delete on order_items from printora_app;
++revoke delete on orders from printora_app;
++
++-- K-10 / K-11: integrity check covers BOTH the old and the new order of a changed line,
++-- and an order must have at least one line. Checked at commit (deferred).
++create or replace function check_order_total() returns trigger language plpgsql as $$
++declare
++  ids uuid[];
++  oid uuid;
++  actual bigint;
++  expected bigint;
++  n int;
++begin
++  if tg_table_name = 'orders' then
++    ids := array[new.id];
++  else
++    ids := array_remove(array[
++      case when tg_op <> 'INSERT' then old.order_id end,
++      case when tg_op <> 'DELETE' then new.order_id end
++    ], null);
++  end if;
++  for oid in select distinct x from unnest(ids) as x loop
++    select total_tiyin into actual from orders where id = oid;
++    continue when actual is null; -- order itself no longer exists
++    select count(*), coalesce(sum(line_total_tiyin), 0) into n, expected from order_items where order_id = oid;
++    if n = 0 then
++      raise exception 'order % has no lines', oid;
++    end if;
++    if actual <> expected then
++      raise exception 'order % total % does not match lines %', oid, actual, expected;
++    end if;
++  end loop;
++  return null;
++end $$;
++
++drop trigger orders_total_check on orders;
++create constraint trigger orders_total_check after insert or update on orders
++  deferrable initially deferred for each row execute function check_order_total();
++
++-- K-12: money limits keep every amount far below JavaScript's safe integer range (9.007e15).
++-- Max book price 100 000 000 so'm; max order = 1e10 tiyin × 10 000 × 50 lines = 5e15 tiyin.
++alter table books add constraint books_price_cap check (price_tiyin <= 10000000000);
++alter table book_prices add constraint book_prices_price_cap check (price_tiyin <= 10000000000);
++alter table order_items add constraint order_items_line_cap check (line_total_tiyin <= 9000000000000000);
++alter table orders add constraint orders_total_cap check (total_tiyin <= 9000000000000000);
+diff -ruN '--exclude=node_modules' '--exclude=.next' '--exclude=.env' '--exclude=*.tsbuildinfo' '--exclude=next-env.d.ts' '--exclude=docs' '--exclude=CHANGELOG.md' a/src/lib/money.ts ./src/lib/money.ts
+--- a/src/lib/money.ts	2026-11-07 23:42:26.000000000 +0500
++++ ./src/lib/money.ts	2026-11-08 19:25:27.473538973 +0500
+@@ -14,3 +14,6 @@
+   const [whole, frac = ""] = s.split(".");
+   return Number(whole) * 100 + Number((frac + "00").slice(0, 2));
+ }
++
++/** Max catalogue price: 100 000 000 so'm (K-12; DB check books_price_cap). Keeps all order sums < 2^53. */
++export const MAX_PRICE_TIYIN = 10_000_000_000;
+diff -ruN '--exclude=node_modules' '--exclude=.next' '--exclude=.env' '--exclude=*.tsbuildinfo' '--exclude=next-env.d.ts' '--exclude=docs' '--exclude=CHANGELOG.md' a/src/lib/services/books.ts ./src/lib/services/books.ts
+--- a/src/lib/services/books.ts	2026-11-07 23:43:29.000000000 +0500
++++ ./src/lib/services/books.ts	2026-11-08 19:25:27.474113840 +0500
+@@ -1,7 +1,7 @@
+ import { z } from "zod";
+ import { withContext, type Ctx } from "@/lib/db";
+ import { audit } from "@/lib/audit";
+-import { parseSomToTiyin } from "@/lib/money";
++import { MAX_PRICE_TIYIN, parseSomToTiyin } from "@/lib/money";
+ 
+ export interface Book {
+   id: string;
+@@ -69,6 +69,10 @@
+     ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Narx noto‘g‘ri (masalan: 35000)" });
+     return z.NEVER;
+   }
++  if (t > MAX_PRICE_TIYIN) {
++    ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Narx juda katta (ko‘pi bilan 100 000 000 so‘m)" });
++    return z.NEVER;
++  }
+   return t;
+ });
+ const optText = (max: number) => z.string().trim().max(max).optional().transform((s) => (s ? s : null));
+@@ -100,6 +104,8 @@
+ 
+ export async function updateBook(ctx: Ctx, id: string, input: BookInput) {
+   return withContext(ctx, async (db) => {
++    // K-13: exclusive lock per book — an order being placed for this book finishes first (or waits).
++    await db.query("select pg_advisory_xact_lock(hashtextextended('book:' || $1::text, 0))", [id]);
+     const cur = await db.query("select price_tiyin from books where id = $1 for update", [id]);
+     if (!cur.rowCount) return false;
+     const oldPrice = Number(cur.rows[0].price_tiyin);
+diff -ruN '--exclude=node_modules' '--exclude=.next' '--exclude=.env' '--exclude=*.tsbuildinfo' '--exclude=next-env.d.ts' '--exclude=docs' '--exclude=CHANGELOG.md' a/src/lib/services/orders.ts ./src/lib/services/orders.ts
+--- a/src/lib/services/orders.ts	2026-11-08 17:25:35.000000000 +0500
++++ ./src/lib/services/orders.ts	2026-11-08 19:26:54.956644635 +0500
+@@ -38,7 +38,11 @@
+     if (!org.rowCount) throw new OrderError("org_unavailable", "Mijoz topilmadi yoki faol emas");
+ 
+     const ids = input.items.map((i) => i.bookId);
+-    const books = await db.query("select id, title, price_tiyin from books where id = any($1::uuid[]) and is_active", [ids]); // no FOR SHARE: under RLS it needs UPDATE rights; the price read now is the snapshot
++    // K-13: shared lock per book (in id order). A price change takes the exclusive lock, so the
++    // price read here is the price in force when this order commits. Advisory locks need no UPDATE
++    // right, unlike FOR SHARE under RLS.
++    await db.query("select pg_advisory_xact_lock_shared(hashtextextended('book:' || x::text, 0)) from unnest($1::uuid[]) x order by x", [ids]);
++    const books = await db.query("select id, title, price_tiyin from books where id = any($1::uuid[]) and is_active", [ids]);
+     if (books.rowCount !== ids.length) throw new OrderError("book_unavailable", "Tanlangan kitoblardan biri katalogda yo‘q yoki yashirilgan");
+     const byId = new Map(books.rows.map((b) => [b.id as string, b]));
+ 
+diff -ruN '--exclude=node_modules' '--exclude=.next' '--exclude=.env' '--exclude=*.tsbuildinfo' '--exclude=next-env.d.ts' '--exclude=docs' '--exclude=CHANGELOG.md' a/tests/db_roles.test.ts ./tests/db_roles.test.ts
+--- a/tests/db_roles.test.ts	2026-11-08 17:21:24.000000000 +0500
++++ ./tests/db_roles.test.ts	2026-11-08 19:26:43.050258489 +0500
+@@ -40,7 +40,7 @@
+     ["create temp table", "create temp table x(id int)"],
+     ["create function", "create function f() returns int language sql as 'select 1'"],
+     ["alter policy / disable RLS", "alter table orders disable row level security"],
+-    ["drop policy", "drop policy orders_tenant on orders"],
++    ["drop policy", "drop policy orders_select on orders"],
+     ["truncate tenant table", "truncate orders"],
+     ["write internal roles", "insert into internal_roles(user_id, role) values (gen_random_uuid(),'PLATFORM_OWNER')"],
+     ["read migrations table", "select * from schema_migrations"],
+diff -ruN '--exclude=node_modules' '--exclude=.next' '--exclude=.env' '--exclude=*.tsbuildinfo' '--exclude=next-env.d.ts' '--exclude=docs' '--exclude=CHANGELOG.md' a/tests/review3_fixes.test.ts ./tests/review3_fixes.test.ts
+--- a/tests/review3_fixes.test.ts	1970-01-01 06:00:00.000000000 +0600
++++ ./tests/review3_fixes.test.ts	2026-11-08 19:26:43.049623251 +0500
+@@ -0,0 +1,98 @@
++/** Tests for review №3 findings K-09…K-13 (ChatGPT, 2026-11-08). */
++import { afterAll, beforeEach, describe, expect, it } from "vitest";
++import pg from "pg";
++import { closePool, withContext } from "@/lib/db";
++import { getOrder, orderInput, placeOrder } from "@/lib/services/orders";
++import { bookInput } from "@/lib/services/books";
++import { fixtures, migratorUrl, resetDb } from "./helpers";
++
++let f: Awaited<ReturnType<typeof fixtures>>;
++beforeEach(async () => { await resetDb(); f = await fixtures(); });
++afterAll(async () => { await closePool(); });
++const A = () => ({ zone: "workspace" as const, orgId: f.orgA, userId: f.userA });
++const I = () => ({ zone: "internal" as const, userId: f.admin });
++async function owner<T>(fn: (c: pg.Client) => Promise<T>): Promise<T> {
++  const c = new pg.Client({ connectionString: migratorUrl() });
++  await c.connect();
++  try { return await fn(c); } finally { await c.end(); }
++}
++const myOrder = async () => (await placeOrder(A(), f.orgA, orderInput.parse({ items: [{ bookId: f.book1, quantity: 2 }] }))).id;
++
++describe("K-09: customers can read and create orders, but not change or delete them", () => {
++  it("UPDATE of status or total by the customer affects 0 rows", async () => {
++    const id = await myOrder();
++    await withContext(A(), async (db) => {
++      expect((await db.query("update orders set status = 'DELIVERED' where id = $1", [id])).rowCount).toBe(0);
++      expect((await db.query("update orders set total_tiyin = 1 where id = $1", [id])).rowCount).toBe(0);
++    });
++    expect((await getOrder(A(), id))!.status).toBe("NEW");
++  });
++  it("DELETE of orders and UPDATE/DELETE of lines are not permitted at all", async () => {
++    const id = await myOrder();
++    await expect(withContext(A(), (db) => db.query("delete from orders where id = $1", [id]))).rejects.toThrow(/permission denied/);
++    await expect(withContext(A(), (db) => db.query("update order_items set quantity = 1 where order_id = $1", [id]))).rejects.toThrow(/permission denied/);
++    await expect(withContext(A(), (db) => db.query("delete from order_items where order_id = $1", [id]))).rejects.toThrow(/permission denied/);
++  });
++  it("PRINTORA staff can update an order (status changes come in step 3), but cannot delete it", async () => {
++    const id = await myOrder();
++    expect((await withContext(I(), (db) => db.query("update orders set status = 'CONFIRMED' where id = $1", [id]))).rowCount).toBe(1);
++    await expect(withContext(I(), (db) => db.query("delete from orders where id = $1", [id]))).rejects.toThrow(/permission denied/);
++  });
++});
++
++describe("K-10: order lines cannot be moved between orders", () => {
++  it("the app role has no UPDATE right on lines", async () => {
++    const id = await myOrder();
++    await expect(withContext(I(), (db) => db.query("update order_items set quantity = 5 where order_id = $1", [id]))).rejects.toThrow(/permission denied/);
++  });
++  it("even the table owner changes 0 lines (FORCE RLS, no UPDATE/DELETE policy on order_items)", async () => {
++    const a1 = await myOrder();
++    const a2 = await myOrder();
++    const r = await owner(async (c) => {
++      const u = await c.query("update order_items set order_id = $1 where order_id = $2", [a2, a1]);
++      const d = await c.query("delete from order_items where order_id = $1", [a1]);
++      return [u.rowCount, d.rowCount];
++    });
++    expect(r).toEqual([0, 0]);
++  });
++});
++
++describe("K-11: an order must have at least one line and a matching total", () => {
++  it("an empty order (total 0, no lines) is refused at commit — for customers and staff", async () => {
++    await expect(withContext(I(), (db) => db.query("insert into orders(org_id, total_tiyin) values ($1, 0)", [f.orgA]))).rejects.toThrow(/has no lines/);
++    await expect(withContext(A(), (db) => db.query("insert into orders(org_id, total_tiyin) values ($1, 0)", [f.orgA]))).rejects.toThrow(/has no lines/);
++  });
++  it("staff cannot change an order total away from the sum of its lines", async () => {
++    const id = await myOrder();
++    await expect(withContext(I(), (db) => db.query("update orders set total_tiyin = 0 where id = $1", [id]))).rejects.toThrow(/does not match lines/);
++  });
++});
++
++describe("K-12: money limits keep values exact in JavaScript", () => {
++  it("prices above 100 000 000 so'm are refused by validation and by the database", async () => {
++    expect(bookInput.safeParse({ title: "Big", subject: "Math", price: "100000001" }).success).toBe(false);
++    expect(bookInput.safeParse({ title: "Ok", subject: "Math", price: "100000000" }).success).toBe(true);
++    await expect(withContext(I(), (db) => db.query("update books set price_tiyin = 10000000001 where id = $1", [f.book1]))).rejects.toThrow(/books_price_cap/);
++  });
++  it("the largest possible order (50 lines × 10 000 × max price) stays below Number.MAX_SAFE_INTEGER", () => {
++    expect(50 * 10000 * 10_000_000_000).toBeLessThan(Number.MAX_SAFE_INTEGER);
++  });
++});
++
++describe("K-13: a price change and an order for the same book do not interleave", () => {
++  it("an order placed while a price change is in progress gets the new price", async () => {
++    const c = new pg.Client({ connectionString: migratorUrl() });
++    await c.connect();
++    await c.query("begin");
++    await c.query("select set_config('app.zone','internal',true)");
++    await c.query("select pg_advisory_xact_lock(hashtextextended('book:' || $1::text, 0))", [f.book1]);
++    await c.query("update books set price_tiyin = 4000000 where id = $1", [f.book1]);
++    // the order starts while the price change is not yet committed
++    const pending = placeOrder(A(), f.orgA, orderInput.parse({ items: [{ bookId: f.book1, quantity: 1 }] }));
++    await new Promise((r) => setTimeout(r, 300));
++    await c.query("commit");
++    await c.end();
++    const r = await pending;
++    expect((await getOrder(A(), r.id))!.items[0].unitTiyin).toBe(4000000);
++  });
++});
+diff -ruN '--exclude=node_modules' '--exclude=.next' '--exclude=.env' '--exclude=*.tsbuildinfo' '--exclude=next-env.d.ts' '--exclude=docs' '--exclude=CHANGELOG.md' a/tests/security.test.ts ./tests/security.test.ts
+--- a/tests/security.test.ts	2026-11-07 23:57:30.000000000 +0500
++++ ./tests/security.test.ts	2026-11-08 19:26:43.051493564 +0500
+@@ -82,19 +82,20 @@
+     ).rejects.toThrow(/row-level security/);
+   });
+ 
+-  it("org A cannot update or delete org B orders (0 rows affected)", async () => {
++  it("org A cannot update (0 rows) or delete (no right at all, K-09) org B orders", async () => {
+     await withContext(A(), async (db) => {
+       expect((await db.query("update orders set status='CANCELLED' where id = $1", [f.orderB])).rowCount).toBe(0);
+-      expect((await db.query("delete from orders where id = $1", [f.orderB])).rowCount).toBe(0);
+     });
++    await expect(withContext(A(), (db) => db.query("delete from orders where id = $1", [f.orderB]))).rejects.toThrow(/permission denied/);
+     await withContext({ zone: "internal", userId: f.admin }, async (db) => {
+       expect((await db.query("select status from orders where id = $1", [f.orderB])).rows[0].status).toBe("NEW");
+     });
+   });
+ 
+-  it("org A cannot move its own order to org B", async () => {
+-    const id = await withContext(A(), async (db) => (await db.query("insert into orders(org_id) values ($1) returning id", [f.orgA])).rows[0].id);
+-    await expect(withContext(A(), (db) => db.query("update orders set org_id = $1 where id = $2", [f.orgB, id]))).rejects.toThrow(/row-level security/);
++  it("org A cannot move an order to org B (customers have no UPDATE on orders, K-09)", async () => {
++    await withContext(A(), async (db) => {
++      expect((await db.query("update orders set org_id = $1 where org_id = $2", [f.orgB, f.orgA])).rowCount).toBe(0);
++    });
+   });
+ 
+   it("workspace users cannot change the catalogue or prices", async () => {

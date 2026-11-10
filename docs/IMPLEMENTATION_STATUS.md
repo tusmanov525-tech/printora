@@ -1,0 +1,139 @@
+# Implementation status — Kitob buyurtmalari v0.1
+
+Asos: ADR v1.8 (2-qadam ADR v1.6 asosida yozilgan), Product Owner tasdig'i A-01 (2026-11-07). Ruxsat: D-65 (faqat lokal), D-67 (faqat PO kompyuterida).
+
+**Yangilanish (2026-11-09, ADR v1.8):** D-67 — kod faqat PO kompyuterida. Q-51 — variant (a): 1–2-qadamlar kodi PO kompyuteriga (`D:\TOLIBJON\Printora\printora`) ko'chirildi va shu yerda davom ettiriladi. K-16 — YOPILDI: `npm run verify` PO kompyuterida 111/111 (`docs/LOCAL_VERIFY_2026-11-08.txt`). 3-qadam — PO ko'rsatmasigacha to'xtatilgan.
+
+**Hujjatlar to'plami v1.8 — ChatGPT qayta tekshiruvi (2026-11-09):** «Yangi topilma yo'q. H-12 va H-13 yopilgan. So'ralgan tekshiruv doirasida v1.8 hujjatlar to'plamida yuqori yoki o'rta jiddiylikdagi yangi muammo aniqlanmadi.» Tekshirilgan paket: `PRINTORA_DOCS_v1.8.zip`, SHA-256 `96DF12FE00EE553D5F94B1934A4B739C8082A7D0ADB97CE38B75325601AA5AFD` (taqqoslash uchun `PRINTORA_DOCS_v1.7.zip` bilan). Natija paketni o'zgartirmaslik uchun shu yerda qayd etildi. Ochiq: v1.8 baseline PO tasdig'i, Q-50, K-21.
+
+**Baseline tasdig'i — Product Owner, 2026-11-09 (so'zma-so'z):**
+
+> PRINTORA v1.8 hujjatlar to'plamini (PRINTORA_DOCS_v1.8.zip, ChatGPT tekshiruvidan o'tgan holatda) loyiha baseline'i sifatida tasdiqlayman. 2026-11-09, Product Owner.
+
+- Manba: Product Owner xabari, Claude desktop ilovasi (Code) sessiyasi, PO kompyuteri, 2026-11-09 (Asia/Tashkent). Tasdiqlovchi: Product Owner (TOLIB).
+- Tasdiqlangan paket: `PRINTORA_DOCS_v1.8.zip`, SHA-256 `96DF12FE00EE553D5F94B1934A4B739C8082A7D0ADB97CE38B75325601AA5AFD` (paket o'zgartirilmagan).
+- PO ko'rsatmasi: ADR ga keyingi versiyada (v1.9) kiritiladi. Shu paytgacha bu yozuv yagona qayd.
+- Bu tasdiq o'z-o'zidan D-63 hold'ini bekor qilmaydi (Project Instructions v3.5 §15: baseline tasdig'i **va** D-63 ning aniq bekor qilinishi kerak) va 3-qadamni boshlashga ruxsat bermaydi. Q-50 va K-21 ochiq.
+
+Yuqoridagi «Ochiq: v1.8 baseline PO tasdig'i» bandi shu tasdiq bilan yopildi.
+
+**Product Owner qarorlari — 2026-11-09 (so'zma-so'z; ADR ga v1.9 da kiritiladi):**
+
+> Mening qarorlarim (2026-11-09, Product Owner) — zip'ni o'zgartirmasdan IMPLEMENTATION_STATUS.md ga so'zma-so'z yoz, ADR'ga keyingi versiyada (v1.9) kiritiladi:
+> 1. ChatGPT qayta tekshiruvi natijasini yozib qo'y.
+> 2. PRINTORA v1.8 hujjatlar to'plamini (ChatGPT tekshiruvidan o'tgan holatda) loyiha baseline'i sifatida tasdiqlayman.
+> 3. Dastur ranglarini yangi logoga moslashga roziman (brand/ papkasidagi PRINTORA_logo_fayllari.zip, README.md dagi ranglar).
+> 4. K-21 ni tuzatishga ruxsat beraman: testlar xato kodini (SQLSTATE) tekshirsin.
+> 5. 3-qadamni (buyurtma holatlari) boshlashga ruxsat beraman — K-21 dan keyin.
+> Q-50 (buyurtma prefiksi) bo'yicha qarorimni alohida beraman.
+
+- Manba: Product Owner xabari, Claude desktop ilovasi (Code) sessiyasi, PO kompyuteri, 2026-11-09 (Asia/Tashkent). Tasdiqlovchi: Product Owner (TOLIB).
+- 1 va 2-bandlar yuqorida qayd etilgan (ChatGPT natijasi; baseline tasdig'i).
+- 3–5-bandlar D-65/D-67 doirasidagi («Kitob buyurtmalari v0.1», faqat PO kompyuterida lokal) ishlar uchun ruxsat. 5-band 3-qadam to'xtatilishini K-21 tuzatilgandan keyin bekor qiladi. Server, hosting, haqiqiy ma'lumot va real to'lovlar uchun ruxsat emas (D-65).
+- Q-50 — ochiq, PO qarori alohida beriladi. → Quyida qaror berildi (2026-11-09).
+
+**Q-50 bo'yicha Product Owner qarori — 2026-11-09 (so'zma-so'z; ADR ga v1.9 da kiritiladi):**
+
+> Q-50 bo'yicha qarorim (2026-11-09, Product Owner): buyurtma raqami prefiksini mijoz tashkilotni ro'yxatdan o'tkazayotganda PRINTORA xodimi beradi — 2–4 ta katta lotin harfi, har bir tashkilotda boshqasidan farqli. Prefiks berilgandan keyin o'zgartirilmaydi. Buni IMPLEMENTATION_STATUS.md ga so'zma-so'z yoz, ADR v1.9 ga kiritiladi.
+
+- Manba: Product Owner xabari, Claude desktop ilovasi (Code) sessiyasi, PO kompyuteri, 2026-11-09 (Asia/Tashkent). Tasdiqlovchi: Product Owner (TOLIB).
+- Ta'siri: Q-50 yopiladi (prefiks: ro'yxatdan o'tkazishda xodim beradi; 2–4 katta lotin harfi; noyob; o'zgarmaydi). D-66 (tashkilot bo'yicha alohida ketma-ket raqam) endi amalga oshirilishi mumkin.
+- Hali hal qilinmagan: mavjud test buyurtmalarini qayta raqamlash (Q-50 matnidagi band) va prefikssiz ro'yxatdan o'tgan mavjud tashkilotlarga prefiks berish tartibi. D-66 ni amalga oshirish alohida qadam sifatida PO ko'rsatmasini kutadi.
+
+**Product Owner qarorlari — 2026-11-09, 3-qadam ochiq savollari bo'yicha (so'zma-so'z; ADR ga v1.9 da kiritiladi):**
+
+> Qarorlarim (2026-11-09, Product Owner), IMPLEMENTATION_STATUS.md ga so'zma-so'z yoz, ADR v1.9 ga kiritiladi:
+>
+> 1. D-55: «Yetkazildi» lokal sinovda dalilsiz qolsin. Haqiqiy ishga chiqishdan oldin D-55 (QR va imzo) amalga oshirilishi shart — hisobotda cheklov sifatida yoz.
+> 2. Mijoz buyurtmani o'zi bekor qila olmaydi; bekor qilishni faqat PRINTORA xodimi qiladi.
+> 3. Telegram xabarlari (D-60) keyinroq, alohida qadamda qo'shiladi.
+> 4. D-66 ni ChatGPT tekshiruvidan keyin boshlashga ruxsat beraman. Mavjud sinov buyurtmalarini qayta raqamlash mumkin. Har bir tashkilotga ro'yxatdan o'tkazishda prefiks berish majburiy.
+> 5. `#0679B3` tugma rangini qabul qilaman.
+
+- Manba: Product Owner xabari, Claude desktop ilovasi (Code) sessiyasi, PO kompyuteri, 2026-11-09 (Asia/Tashkent). Tasdiqlovchi: Product Owner (TOLIB).
+- Ta'siri: `STEP_REPORT_03.md` §4 dagi 1–4-savollar yopildi; 2-band hozirgi kodga mos (o'zgartirish kerak emas); 5-band — `globals.css` dagi `--primary: #0679b3` endi PO tasdiqlagan qiymat.
+- **Cheklov (1-band):** «Yetkazildi» faqat lokal sinovda dalilsiz belgilanadi. Haqiqiy ishga chiqishdan (production) oldin D-55 — QR skaneri va mijozning elektron imzosi — amalga oshirilishi shart.
+- D-66 — ChatGPT `STEP_REPORT_03.md` / `REVIEW_05.diff` tekshiruvidan keyin boshlanadi; hozircha boshlanmagan.
+
+**Product Owner qarori — 2026-11-09, ChatGPT 3-qadam tekshiruvi (K-22, K-23, K-24) bo'yicha (so'zma-so'z; ADR ga v1.9 da kiritiladi):**
+
+> K-24: v0.1 da buyurtma holatini o'zgartirish (`orders.manage`) — faqat PLATFORM_OWNER va PRINTORA_ADMIN rollarida. Boshqa rollar uchun rad etilishi testlar bilan tasdiqlansin.
+
+- PO ko'rsatgan tuzatishlar (so'zma-so'z):
+  > K-22: STEP_REPORT_03.md §4, 4-bandni shunday yoz: «PO ruxsati (2026-11-09, so'zma-so'z — IMPLEMENTATION_STATUS.md); shart: ChatGPT tekshiruvidan keyin. ChatGPT xulosasi — faqat texnik tavsiya.»
+  > K-23: «Yetkazildi» ga o'tish faqat lokal sinov sozlamasi yoqilganda ishlasin (masalan `ALLOW_UNVERIFIED_DELIVERY=1` va `NODE_ENV` production emas). Aks holda server rad etsin. Test va hisobotga qo'sh.
+  > K-24: rad etish testlarini qo'sh.
+- Manba: Product Owner xabari, Claude desktop ilovasi (Code) sessiyasi, PO kompyuteri, 2026-11-09 (Asia/Tashkent). Tasdiqlovchi: Product Owner (TOLIB).
+- Natija: `docs/REVIEW_LOG_04.md`. D-66 hali boshlanmaydi (PO ko'rsatmasi).
+
+**Product Owner qarori — 2026-11-09, ChatGPT yakuniy xulosasidan keyin (so'zma-so'z; ADR ga v1.9 da kiritiladi):**
+
+> Qabul, D-66 boshla
+
+- Kontekst: Claude savoli «3-qadamni qabul qilib, D-66 ni boshlaymanmi?»; PO tanlagan javob — yuqoridagi matn.
+- Manba: Product Owner javobi, Claude desktop ilovasi (Code) sessiyasi, PO kompyuteri, 2026-11-09 (Asia/Tashkent). Tasdiqlovchi: Product Owner (TOLIB).
+- Ta'siri: **3-qadam «Kitob buyurtmalari v0.1» doirasida lokal ishlab chiqish bosqichi sifatida qabul qilindi** (production, hosting, haqiqiy mijoz va real to'lovlarga ruxsat emas; D-55 siz haqiqiy yetkazib berish yo'q). **D-66 boshlandi** — Q-50 qarori (prefiks: ro'yxatdan o'tkazishda xodim beradi, 2–4 katta lotin harfi, noyob, o'zgarmaydi) va 2026-11-09 dagi 4-band (sinov buyurtmalarini qayta raqamlash mumkin; prefiks majburiy) asosida.
+
+### Tayyor (ishlaydi va test qilingan)
+- Kirish: telefon + OTP, sessiya, chiqish; zonalar (/internal, /workspace) himoyasi.
+- /internal: kitoblar ro'yxati, qo'shish, tahrirlash, narx tarixi; mijoz tashkilot ro'yxatdan o'tkazish (D-64).
+- /workspace: katalog, qidiruv, fan filtri.
+- Xavfsizlik: RLS + FORCE RLS, ichki rolni bazada tekshirish, OTP limitlari va qulf, CSRF (tekshiruv №1 tuzatishlari bilan).
+
+- **2-qadam (2026-11-08):** buyurtma berish — markaz savati va buyurtmasi; PRINTORA mijoz nomidan buyurtma; ro'yxat va tafsilot; narx snapshoti (D-37).
+- **3-qadam (2026-11-09, PO kompyuterida):** buyurtma holatlari — Yangi → Tasdiqlandi → Bosmada → Tayyor → Yetkazildi, bekor qilish (sabab bilan, bosmagacha); holat tarixi; holat bo'yicha filtr. Batafsil: `docs/STEP_REPORT_03.md`.
+- **K-21 (2026-11-09):** testlar SQLSTATE bo'yicha — server tiliga bog'liq emas. **Logo ranglari** (PO 3-band) — qo'llandi.
+
+### Hali bajarilmagan
+| Qadam | Holat |
+|---|---|
+| D-66 / Q-50: tashkilot bo'yicha buyurtma raqami va prefiks | **Bajarildi (2026-11-09):** `007_order_numbers.sql`, prefiks majburiy, kod `TMA-000001`; `npm run verify` ALL PASSED 157/157 (`docs/LOCAL_VERIFY_2026-11-09_d66.txt`). Hisobot: `docs/STEP_REPORT_04.md`. **ChatGPT tekshiruvi va PO qabuli kutilmoqda.** Asosiy bazadagi sinov tashkilotlari TAA/TAB, yangi seed — TMA/TMB |
+| 4. To'lov kiritish va mijoz qarzi (D-41) | ChatGPT tekshiruvi (3 masala) va **PO javoblari 09.11.2026: to'lov izohi — faqat PRINTORA (mijozga uzatilmaydi); bekor qilish sababi — mijozga faqat «bekor qilingan» belgisi, sabab ko'rsatilmaydi.** Tuzatishlar: `docs/REVIEW_LOG_06.md`. **Bajarildi (09.11.2026):** `009_payments.sql` + `010_payment_rules.sql`, verify ALL PASSED **201/201** (`docs/LOCAL_VERIFY_2026-11-09_review12.txt`), `docs/STEP_REPORT_05.md`. **ChatGPT qayta tekshirdi — 3 masala tuzatilgan, texnik qabulga tavsiya: HA** (`REVIEW_LOG_06.md`). **PO qabul qildi (10.11.2026, javob «Ha, demoga tayyorla»): 4-qadam qabul qilindi; keyingi ish — 11.11 demosiga tayyorgarlik (demo ma'lumotlari va ssenariy).** Demo tayyor (10.11.2026): `npm run db:demo` (lokal asosiy bazaga qo'llandi — mavjud yozuvlar o'zgarmadi), `docs/DEMO_SSENARIY.md`, ssenariy sahifalari 12/12 tekshirildi. Eslatma: mijozlar uchun yangi API paydo bo'lsa — ichki ustunlarni DB darajasida ham yopish |
+| D-55: topshirishda QR + elektron imzo | Production'dan oldin majburiy (PO, 2026-11-09); hozir cheklov |
+| D-60: holat o'zgarishi haqida Telegram xabari | Keyinroq, alohida qadamda (PO, 2026-11-09) |
+
+## Ishlatilgan ACCEPTED qarorlar
+D-01, D-05, D-07, D-08, D-09 (uz-Latn), D-15, D-17, D-20, D-22, D-24, D-25, D-37, D-41 (sxema), D-61 (UZS, tiyin), D-64, D-65.
+
+## Ishlatilgan PROPOSED DEFAULT texnik tanlovlar (almashtirsa bo'ladi)
+| Tanlov | Qiymat | Bog'liq |
+|---|---|---|
+| OTP parametrlari | 6 raqam, 5 daqiqa, 5 urinish; telefonga 10 daqiqada 3 kod; manbaga 10 daqiqada 10 kod; telefonga sutkasiga 15 xato; HMAC-SHA256 | v0.4 S4, Q-06, tekshiruv K-04 |
+| Auth kutubxonasi | Yo'q — minimal o'z moduli | Q-18, D-26 |
+| Sessiya | 7 kun, httpOnly cookie, bazada SHA-256 xesh | — |
+| ORM / migratsiya | ORM yo'q; `pg` + SQL migratsiyalar | — |
+| Validatsiya | zod | — |
+| Tashkilot turi | Sxemada CENTER/SCHOOL/TUTOR, UI'da faqat markaz | D-29, D-31 |
+| PRINTORA_ADMIN ruxsatlari | customers.register, books.manage, orders.manage. `orders.manage` faqat PLATFORM_OWNER va PRINTORA_ADMIN da — **PO qarori K-24 (2026-11-09)** | M-06, K-24 |
+| Muqova | Matnli muqova (rasm yuklash keyingi qadamda) | — |
+
+## Ochiq
+- **Savollar (OPEN_QUESTIONS v1.8):** Q-04, Q-06, Q-18, Q-31, Q-32, Q-43, Q-44, Q-47. Q-50 — PO qarori berildi (2026-11-09), D-66 bilan amalga oshiriladi; Q-51 yopilgan.
+- **ChatGPT 3-qadam tekshiruvi:** K-22, K-23, K-24 — Claude tuzatdi, **ChatGPT tasdiqladi (2026-11-09)**; ChatGPT tavsiyasi: 3-qadamni v0.1 lokal ishlab chiqish bosqichi sifatida qabul qilish mumkin (production, hosting, haqiqiy mijoz va to'lovlarga ruxsat emas; D-55 siz haqiqiy yetkazib berish yo'q). Matn — `docs/REVIEW_LOG_04.md`. **3-qadamni qabul qilish — PO qarori kutilmoqda.**
+- **ChatGPT D-66 + lokal sinov rejimi tekshiruvi (2026-11-09):** qabul qilishga texnik tavsiya — HA; K-25 (hisobotdagi eski raqamlar) va K-26 (ROLLBACK testi) — Claude tuzatdi, `npm run verify` ALL PASSED 174/174 (`docs/LOCAL_VERIFY_2026-11-09_review9.txt`), **ChatGPT qayta tekshirib YOPDI (2026-11-09), yangi topilma yo'q; yakuniy texnik tavsiya — HA.**
+- **PO qarori 09.11.2026 (ish tartibi va maqsad; ADR v1.9 ga):** (1) D-66 va lokal sinov rejimi **qabul qilindi**. (2) Maqsad: **11.11.2026** gacha prezentatsiya/pilot uchun «Kitob buyurtmalari — to'lov va qarz bilan, lokal demo». (3) Ish tartibi: a) texnik masalalarni Claude o'zi hal qiladi va hisobotda yozadi; PO dan faqat biznes, xavfsizlik, pul, shaxsiy ma'lumot va ishga tushirish masalalarida so'raladi; b) har qadamga bitta ruxsat, Claude qadamni oxirigacha bajaradi; c) ChatGPT har qadam oxirida bir marta tekshiradi — o'rta/yuqori topilmalar shu qadamda, past topilmalar keyingi qadamda; d) qarorlar shu faylga qisqa yoziladi, ADR haftada bir marta yangilanadi. (4) **4-qadam (to'lov kiritish va mijoz qarzi, D-41) — ruxsat berildi.** (5) Cheklovlar o'zgarmaydi: faqat lokal; production, hosting, haqiqiy mijozlar va real to'lovlar yo'q; D-55 production'dan oldin majburiy. Manba: PO xabari, Claude desktop (Code) sessiyasi, PO kompyuteri, 09.11.2026.
+- **4-qadam bo'yicha PO javoblari (09.11.2026, pul masalalari):** qarzga «Tasdiqlandi» dan boshlab (Tasdiqlandi, Bosmada, Tayyor, Yetkazildi) buyurtmalar kiradi — «Yangi» va «Bekor qilindi» kirmaydi; to'lov **aniq buyurtmaga** bog'lanadi; buyurtma qoldig'idan ortiq to'lov **rad etiladi** (avans yo'q); xato to'lov o'chirilmaydi/tahrirlanmaydi — **sabab bilan bekor qilinadi**.
+- ~~**Keyingi sessiya shu yerdan boshlanadi (2026-11-09 holati):**~~ (1)–(3) yuqoridagi qaror bilan hal qilindi; (4) ochiq qoladi. (1) D-66 va lokal sinov rejimini qabul qilish — PO qarori; (2) 2026-11-09 dagi PO qarorlarini ADR v1.9 ga kiritish; (3) keyingi qadamni tanlash — 4-qadam (to'lov va qarz, D-41), D-55 (QR + imzo) yoki D-60 (Telegram); (4) eslatma: K-23 ning production darajasidagi DB himoyasi alohida hal qilinadi. `docs/REVIEW_LOG_05.md`. **D-66 va lokal sinov rejimini qabul qilish — PO qarori kutilmoqda.**
+- **Prezentatsiya (10.11.2026):** 16 slaydli taqdimot tayyorlandi (claude.ai Artifact, shaxsiy havola) — loyihaning to'liq ko'rinishi, mijoz mobil versiyasi, PRINTORA kompyuter va mobil versiyasi (kitob savdosi). Rasmlar lokal demo ma'lumotlaridan (`npm run db:demo`), «LOKAL SINOV REJIMI» belgisi bilan; haqiqiy ma'lumotlar o'zgartirilmadi. Yo'l xaritasi bosqichlari — taklif (Q-47 ochiq).
+- **Presentation Demo v0.1 (10.11.2026, PO topshirig‘i):** admin panel (dashboard, buyurtmalar, kitoblar, mijozlar + profil, hisobotlar) va mijozning mobil do‘koni (bosh sahifa, katalog, kitob sahifasi, savat, rasmiylashtirish, buyurtmalarim); `npm run demo`. **Migratsiyasiz.** Demo ma’lumotlar: 15 kitob, 6 demo mijoz, 16 demo buyurtma (`is_test`). `npm run verify` ALL PASSED 211/211 (`docs/LOCAL_VERIFY_2026-11-10_demo.txt`). Cheklovlar va fayllar — `docs/DEMO_v01_HISOBOT.md`. **PO qarori 10.11.2026:** yetkazish maydonlari (ism, telefon, manzil) uchun migratsiya — **taqdimotdan keyin** (hozircha buyurtma izohida); boshlashdan oldin reja PO ga ko‘rsatiladi. **Ochiq:** ChatGPT tekshiruvi.
+- **K-23 cheklovi (production uchun):** «Yetkazildi» taqiqi server darajasida; ma'lumotlar bazasi darajasida emas.
+- **K-21 texnik eslatmalari** (OPEN_QUESTIONS v1.8 §15, 2–4): verify'dan oldin `db:setup`; `.env.example` porti; npm `esbuild` ogohlantirishi.
+- **Cheklovlar:** D-55 (QR + imzo) — production'dan oldin majburiy; D-60 (Telegram) — alohida qadam.
+- **Kutilmoqda:** D-66 — ChatGPT tekshiruvi (`STEP_REPORT_04.md`, `REVIEW_07.diff`) va PO qabuli; PO qarorlarini (2026-11-09) ADR v1.9 ga kiritish.
+- ~~Taklif: forma orqali ro'yxatdan o'tkazilgan tashkilot `is_test = false`~~ — PO qarori berildi (pastda), bajarilmoqda.
+
+**Product Owner qarori — 2026-11-09, lokal sinov rejimi va sinov/haqiqiy ma'lumot ajratilishi (ADR ga v1.9 da kiritiladi):**
+- PO ko'rsatmasi (qisqa mazmun; to'liq matn — shu sessiya xabari): forma ga «Sinov» checkbox qo'shilmasin; rejim server tomonda `PRINTORA_LOCAL_TEST_MODE=1` bilan, faqat `NODE_ENV !== production` bo'lganda; sinov rejimida forma orqali yaratilgan tashkilot `is_test = true`, oddiy rejim va production'da `false`; API orqali `is_test` ni o'zgartirib bo'lmasin; production'da sozlama yoqilgan bo'lsa server ishga tushishni rad etsin yoki sozlamani qat'iy rad qilsin; interfeysda aniq ogohlantirish; testlar bilan isbot; faqat lokal; mavjud haqiqiy ma'lumotga tegilmasin; migratsiya rejasi avval ko'rsatilsin.
+- Claude savollariga PO javoblari: 008 migratsiya — «Tasdiqlayman (Recommended)»; buyurtmadagi kitoblar — «Ha, qat'iy ajratilsin (Recommended)».
+- PO tasdig'i (so'zma-so'z):
+  > Tasdiqlayman. 008 migratsiya va server o'zgarishlarini bajar.
+  > Shartlar:
+  > 1. Faqat lokal test muhitida bajar.
+  > 2. Production bazasiga ulanma va migratsiyani qo'llama.
+  > 3. Mavjud tashkilotlar va buyurtmalar ma'lumotlarini o'zgartirma yoki o'chirma.
+  > 4. Migratsiyadan oldin mavjud ma'lumotlarning sinov/haqiqiy ajratilishini tekshir.
+  > 5. Sinov va haqiqiy tashkilotlar a'zoligi hamda buyurtmalari aralashmasligini DB darajasida kafolatla.
+  > 6. Migratsiya va testlar muvaffaqiyatli tugagach, o'zgargan fayllar va `npm run verify` natijasini taqdim et.
+- Manba: Product Owner xabarlari, Claude desktop ilovasi (Code) sessiyasi, PO kompyuteri, 2026-11-09. Tasdiqlovchi: Product Owner (TOLIB).
+- **Bajarildi (2026-11-09):** `008_test_data_separation.sql` lokal test va lokal asosiy bazaga qo'llandi (production yo'q); mavjud ma'lumotlar o'zgarmadi (8 jadval md5 izi bir xil). Batafsil: `docs/STEP_REPORT_04.md` §4a.
+- Migratsiyadan oldingi tekshiruv (asosiy lokal baza, faqat o'qish): 2 tashkilot, 4 foydalanuvchi, 6 kitob, 2 buyurtma — hammasi `is_test = true`; aralash a'zolik, buyurtma qatori yoki buyurtma muallifi — 0.

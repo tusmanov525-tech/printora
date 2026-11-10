@@ -1,0 +1,220 @@
+diff -ruN '--exclude=node_modules' '--exclude=.next' '--exclude=.env' '--exclude=*.tsbuildinfo' '--exclude=next-env.d.ts' '--exclude=docs' '--exclude=CHANGELOG.md' a/db/migrations/005_order_write_limits.sql ./db/migrations/005_order_write_limits.sql
+--- a/db/migrations/005_order_write_limits.sql	1970-01-01 06:00:00.000000000 +0600
++++ ./db/migrations/005_order_write_limits.sql	2026-11-08 19:39:59.637471424 +0500
+@@ -0,0 +1,22 @@
++-- 005_order_write_limits — review №4 findings K-14, K-15 (ChatGPT, 2026-11-08).
++
++-- K-14: who created the order and through which channel are fixed by the database:
++--   customer (workspace): created_by = the current user, placed_via = 'WORKSPACE', own org only;
++--   PRINTORA staff (verified internal role): created_by = the current user, placed_via = 'PRINTORA'.
++-- The owner role (migrations / test seed only) is allowed explicitly.
++drop policy orders_insert on orders;
++create policy orders_insert on orders for insert with check (
++  current_user = 'printora_migrator'
++  or (
++    created_by = app_user_id()
++    and (
++      (app_zone() = 'workspace' and org_id = app_org_id() and placed_via = 'WORKSPACE')
++      or (app_is_internal() and placed_via = 'PRINTORA')
++    )
++  )
++);
++
++-- K-15: staff may change only the order status (step 3) and its timestamp — not the
++-- organisation, author, channel, total or note. Column-level privilege.
++revoke update on orders from printora_app;
++grant update (status, updated_at) on orders to printora_app;
+diff -ruN '--exclude=node_modules' '--exclude=.next' '--exclude=.env' '--exclude=*.tsbuildinfo' '--exclude=next-env.d.ts' '--exclude=docs' '--exclude=CHANGELOG.md' a/package.json ./package.json
+--- a/package.json	2026-11-07 23:43:29.000000000 +0500
++++ ./package.json	2026-11-08 19:40:41.625497729 +0500
+@@ -11,7 +11,8 @@
+     "db:migrate": "node scripts/migrate.mjs",
+     "db:seed": "node scripts/seed.mjs",
+     "test": "vitest run",
+-    "typecheck": "tsc --noEmit"
++    "typecheck": "tsc --noEmit",
++    "verify": "node scripts/verify.mjs"
+   },
+   "dependencies": {
+     "next": "15.5.28",
+diff -ruN '--exclude=node_modules' '--exclude=.next' '--exclude=.env' '--exclude=*.tsbuildinfo' '--exclude=next-env.d.ts' '--exclude=docs' '--exclude=CHANGELOG.md' a/scripts/verify.mjs ./scripts/verify.mjs
+--- a/scripts/verify.mjs	1970-01-01 06:00:00.000000000 +0600
++++ ./scripts/verify.mjs	2026-11-08 19:40:41.605497728 +0500
+@@ -0,0 +1,44 @@
++// K-16: independent local verification in one command.
++// Recreates the TEST database from scratch, applies all migrations, runs tests, typecheck and build,
++// and writes the result to docs/LOCAL_VERIFY_<date>.txt. Touches only <DB_NAME>_test, never the main DB.
++import { execSync } from "node:child_process";
++import fs from "node:fs";
++import pg from "pg";
++import { adminUrl, dbName } from "./env.mjs";
++
++const out = [];
++const log = (s) => { out.push(s); console.log(s); };
++const run = (cmd) => {
++  try { return { ok: true, text: execSync(cmd, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }) }; }
++  catch (e) { return { ok: false, text: (e.stdout ?? "") + (e.stderr ?? "") }; }
++};
++
++const test = dbName(true);
++const admin = new pg.Client({ connectionString: adminUrl() });
++await admin.connect();
++log(`PRINTORA local verification — ${new Date().toISOString()}`);
++log(`Node: ${process.version}`);
++log(`PostgreSQL: ${(await admin.query("select version()")).rows[0].version}`);
++await admin.query(`drop database if exists ${test}`);
++await admin.end();
++
++const steps = [
++  ["db:setup (fresh test DB)", "npm run -s db:setup"],
++  ["db:migrate --test", "npm run -s db:migrate -- --test"],
++  ["test", "npx vitest run"],
++  ["typecheck", "npx tsc --noEmit"],
++  ["build", "npx next build"],
++];
++let allOk = true;
++for (const [name, cmd] of steps) {
++  const r = run(cmd);
++  allOk &&= r.ok;
++  const tail = r.text.replace(/\x1b\[[0-9;]*m/g, "").trim().split("\n").filter((l) => /applied|Tests |Test Files|Compiled|error|Error|FAIL|×/.test(l)).slice(-8);
++  log(`\n[${r.ok ? "OK" : "FAILED"}] ${name}`);
++  tail.forEach((l) => log("  " + l.trim()));
++}
++log(`\nRESULT: ${allOk ? "ALL PASSED" : "SOMETHING FAILED"}`);
++const file = `docs/LOCAL_VERIFY_${new Date().toISOString().slice(0, 10)}.txt`;
++fs.writeFileSync(file, out.join("\n") + "\n");
++console.log(`\nSaved: ${file}`);
++process.exit(allOk ? 0 : 1);
+diff -ruN '--exclude=node_modules' '--exclude=.next' '--exclude=.env' '--exclude=*.tsbuildinfo' '--exclude=next-env.d.ts' '--exclude=docs' '--exclude=CHANGELOG.md' a/tests/orders.test.ts ./tests/orders.test.ts
+--- a/tests/orders.test.ts	2026-11-08 17:25:23.000000000 +0500
++++ ./tests/orders.test.ts	2026-11-08 19:40:22.201978537 +0500
+@@ -87,7 +87,7 @@
+ describe("database integrity", () => {
+   it("order total must equal the sum of its lines (checked at commit)", async () => {
+     await expect(withContext(I(), async (db) => {
+-      const o = await db.query("insert into orders(org_id, total_tiyin) values ($1, 999) returning id", [f.orgA]);
++      const o = await db.query("insert into orders(org_id, total_tiyin, created_by, placed_via) values ($1, 999, $2, 'PRINTORA') returning id", [f.orgA, f.admin]);
+       await db.query("insert into order_items(order_id, org_id, book_id, title_snapshot, unit_price_tiyin, quantity, line_total_tiyin) values ($1,$2,$3,'x',100,1,100)", [o.rows[0].id, f.orgA, f.book1]);
+     })).rejects.toThrow(/does not match lines/);
+   });
+diff -ruN '--exclude=node_modules' '--exclude=.next' '--exclude=.env' '--exclude=*.tsbuildinfo' '--exclude=next-env.d.ts' '--exclude=docs' '--exclude=CHANGELOG.md' a/tests/review3_fixes.test.ts ./tests/review3_fixes.test.ts
+--- a/tests/review3_fixes.test.ts	2026-11-08 19:26:43.000000000 +0500
++++ ./tests/review3_fixes.test.ts	2026-11-08 19:40:22.200709301 +0500
+@@ -23,8 +23,9 @@
+     const id = await myOrder();
+     await withContext(A(), async (db) => {
+       expect((await db.query("update orders set status = 'DELIVERED' where id = $1", [id])).rowCount).toBe(0);
+-      expect((await db.query("update orders set total_tiyin = 1 where id = $1", [id])).rowCount).toBe(0);
+     });
++    // since K-15 the total column is not updatable at all
++    await expect(withContext(A(), (db) => db.query("update orders set total_tiyin = 1 where id = $1", [id]))).rejects.toThrow(/permission denied/);
+     expect((await getOrder(A(), id))!.status).toBe("NEW");
+   });
+   it("DELETE of orders and UPDATE/DELETE of lines are not permitted at all", async () => {
+@@ -59,12 +60,13 @@
+ 
+ describe("K-11: an order must have at least one line and a matching total", () => {
+   it("an empty order (total 0, no lines) is refused at commit — for customers and staff", async () => {
+-    await expect(withContext(I(), (db) => db.query("insert into orders(org_id, total_tiyin) values ($1, 0)", [f.orgA]))).rejects.toThrow(/has no lines/);
+-    await expect(withContext(A(), (db) => db.query("insert into orders(org_id, total_tiyin) values ($1, 0)", [f.orgA]))).rejects.toThrow(/has no lines/);
++    // valid author/channel (K-14), so only the "no lines" rule decides
++    await expect(withContext(I(), (db) => db.query("insert into orders(org_id, total_tiyin, created_by, placed_via) values ($1, 0, $2, 'PRINTORA')", [f.orgA, f.admin]))).rejects.toThrow(/has no lines/);
++    await expect(withContext(A(), (db) => db.query("insert into orders(org_id, total_tiyin, created_by, placed_via) values ($1, 0, $2, 'WORKSPACE')", [f.orgA, f.userA]))).rejects.toThrow(/has no lines/);
+   });
+   it("staff cannot change an order total away from the sum of its lines", async () => {
+     const id = await myOrder();
+-    await expect(withContext(I(), (db) => db.query("update orders set total_tiyin = 0 where id = $1", [id]))).rejects.toThrow(/does not match lines/);
++    await expect(withContext(I(), (db) => db.query("update orders set total_tiyin = 0 where id = $1", [id]))).rejects.toThrow(/does not match lines|permission denied/); // since K-15 refused even earlier
+   });
+ });
+ 
+diff -ruN '--exclude=node_modules' '--exclude=.next' '--exclude=.env' '--exclude=*.tsbuildinfo' '--exclude=next-env.d.ts' '--exclude=docs' '--exclude=CHANGELOG.md' a/tests/review4_fixes.test.ts ./tests/review4_fixes.test.ts
+--- a/tests/review4_fixes.test.ts	1970-01-01 06:00:00.000000000 +0600
++++ ./tests/review4_fixes.test.ts	2026-11-08 19:40:00.164766524 +0500
+@@ -0,0 +1,58 @@
++/** Tests for review №4 findings K-14, K-15 (ChatGPT, 2026-11-08). */
++import { afterAll, beforeEach, describe, expect, it } from "vitest";
++import { closePool, withContext } from "@/lib/db";
++import { orderInput, placeOrder } from "@/lib/services/orders";
++import { fixtures, resetDb } from "./helpers";
++
++let f: Awaited<ReturnType<typeof fixtures>>;
++beforeEach(async () => { await resetDb(); f = await fixtures(); });
++afterAll(async () => { await closePool(); });
++const A = () => ({ zone: "workspace" as const, orgId: f.orgA, userId: f.userA });
++const I = () => ({ zone: "internal" as const, userId: f.admin });
++// a raw order insert with one valid line, so only the policy decides
++const rawOrder = (created_by: string | null, via: string) => async (db: import("pg").PoolClient) => {
++  const o = await db.query("insert into orders(org_id, total_tiyin, created_by, placed_via) values ($1, 3500000, $2, $3) returning id", [f.orgA, created_by, via]);
++  await db.query("insert into order_items(order_id, org_id, book_id, title_snapshot, unit_price_tiyin, quantity, line_total_tiyin) values ($1,$2,$3,'Book 1',3500000,1,3500000)", [o.rows[0].id, f.orgA, f.book1]);
++};
++
++describe("K-14: author and channel of an order are enforced by the database", () => {
++  it("customer cannot record another user as the author", async () => {
++    await expect(withContext(A(), rawOrder(f.userB, "WORKSPACE"))).rejects.toThrow(/row-level security/);
++    await expect(withContext(A(), rawOrder(null, "WORKSPACE"))).rejects.toThrow(/row-level security/);
++  });
++  it("customer cannot mark an order as placed by PRINTORA", async () => {
++    await expect(withContext(A(), rawOrder(f.userA, "PRINTORA"))).rejects.toThrow(/row-level security/);
++  });
++  it("staff must record themselves and channel PRINTORA", async () => {
++    await expect(withContext(I(), rawOrder(f.admin, "WORKSPACE"))).rejects.toThrow(/row-level security/);
++    await expect(withContext(I(), rawOrder(f.userA, "PRINTORA"))).rejects.toThrow(/row-level security/);
++  });
++  it("the correct combinations work (customer and staff)", async () => {
++    await withContext(A(), rawOrder(f.userA, "WORKSPACE"));
++    await withContext(I(), rawOrder(f.admin, "PRINTORA"));
++    const r = await placeOrder(I(), f.orgB, orderInput.parse({ items: [{ bookId: f.book1, quantity: 1 }] }));
++    expect(r.number).toBeGreaterThan(0);
++  });
++});
++
++describe("K-15: staff may update only status and updated_at", () => {
++  const cols: [string, string][] = [
++    ["org_id", "org_id = (select id from organizations where name = 'Org B')"],
++    ["created_by", "created_by = null"],
++    ["placed_via", "placed_via = 'PRINTORA'"],
++    ["total_tiyin", "total_tiyin = 1"],
++    ["note", "note = 'x'"],
++    ["number", "number = 999"],
++  ];
++  for (const [name, set] of cols) {
++    it(`UPDATE of ${name} is refused`, async () => {
++      const id = (await placeOrder(A(), f.orgA, orderInput.parse({ items: [{ bookId: f.book1, quantity: 1 }] }))).id;
++      await expect(withContext(I(), (db) => db.query(`update orders set ${set} where id = $1`, [id]))).rejects.toThrow(/permission denied/);
++    });
++  }
++  it("UPDATE of status and updated_at is allowed", async () => {
++    const id = (await placeOrder(A(), f.orgA, orderInput.parse({ items: [{ bookId: f.book1, quantity: 1 }] }))).id;
++    const r = await withContext(I(), (db) => db.query("update orders set status = 'CONFIRMED', updated_at = now() where id = $1", [id]));
++    expect(r.rowCount).toBe(1);
++  });
++});
+diff -ruN '--exclude=node_modules' '--exclude=.next' '--exclude=.env' '--exclude=*.tsbuildinfo' '--exclude=next-env.d.ts' '--exclude=docs' '--exclude=CHANGELOG.md' a/tests/security.test.ts ./tests/security.test.ts
+--- a/tests/security.test.ts	2026-11-08 19:26:43.000000000 +0500
++++ ./tests/security.test.ts	2026-11-08 19:40:22.202203422 +0500
+@@ -76,9 +76,9 @@
+     });
+   });
+ 
+-  it("org A cannot insert an order for org B", async () => {
++  it("org A cannot insert an order for org B (even with a valid author and channel)", async () => {
+     await expect(
+-      withContext(A(), (db) => db.query("insert into orders(org_id) values ($1)", [f.orgB])),
++      withContext(A(), (db) => db.query("insert into orders(org_id, created_by, placed_via) values ($1, $2, 'WORKSPACE')", [f.orgB, f.userA])),
+     ).rejects.toThrow(/row-level security/);
+   });
+ 
+@@ -92,10 +92,8 @@
+     });
+   });
+ 
+-  it("org A cannot move an order to org B (customers have no UPDATE on orders, K-09)", async () => {
+-    await withContext(A(), async (db) => {
+-      expect((await db.query("update orders set org_id = $1 where org_id = $2", [f.orgB, f.orgA])).rowCount).toBe(0);
+-    });
++  it("org A cannot move an order to org B (no UPDATE right on org_id at all, K-09/K-15)", async () => {
++    await expect(withContext(A(), (db) => db.query("update orders set org_id = $1 where org_id = $2", [f.orgB, f.orgA]))).rejects.toThrow(/permission denied/);
+   });
+ 
+   it("workspace users cannot change the catalogue or prices", async () => {

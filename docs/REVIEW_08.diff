@@ -1,0 +1,2609 @@
+# Files changed (review6 → step 3)
+# M .env.example
+# A db\migrations\006_order_status.sql
+# A db\migrations\007_order_numbers.sql
+# A db\migrations\008_test_data_separation.sql
+# A public\brand\favicon-180.png (binary)
+# A public\brand\favicon-192.png (binary)
+# A public\brand\favicon-32.png (binary)
+# A public\brand\favicon-512.png (binary)
+# A public\brand\favicon.ico (binary)
+# A public\brand\printora-favicon.svg (binary)
+# A public\brand\printora-icon.svg (binary)
+# A public\brand\printora-logo-color.svg (binary)
+# M scripts\seed.mjs
+# M scripts\verify-guard.mjs
+# M src\app\api\v1\internal\customers\route.ts
+# A src\app\api\v1\internal\orders\[id]\status\route.ts
+# M src\app\globals.css
+# M src\app\internal\customers\CustomerForm.tsx
+# M src\app\internal\customers\page.tsx
+# M src\app\internal\orders\[id]\page.tsx
+# M src\app\internal\orders\page.tsx
+# M src\app\layout.tsx
+# M src\components\Brand.tsx
+# M src\components\Cover.tsx
+# M src\components\OrderDetail.tsx
+# A src\components\OrderHistory.tsx
+# A src\components\OrderStatusActions.tsx
+# M src\components\OrdersTable.tsx
+# M src\i18n\messages\uz-Latn.ts
+# A src\instrumentation.ts
+# M src\lib\auth\permissions.ts
+# A src\lib\orderNumber.ts
+# M src\lib\services\books.ts
+# M src\lib\services\customers.ts
+# M src\lib\services\orders.ts
+# A src\lib\testMode.ts
+# M tests\books.test.ts
+# M tests\db_roles.test.ts
+# M tests\helpers.ts
+# A tests\order_numbers.test.ts
+# A tests\order_status.test.ts
+# M tests\orders.test.ts
+# M tests\review3_fixes.test.ts
+# M tests\review4_fixes.test.ts
+# A tests\review5_fixes.test.ts
+# M tests\review_fixes.test.ts
+# M tests\security.test.ts
+# A tests\test_mode.test.ts
+# M tests\verify_guard.test.ts
+
+diff --printora a/.env.example b/.env.example
+--- a/.env.example
++++ b/.env.example
+@@ -10,5 +10,11 @@
+ OTP_SECRET=dev-only-secret-change-me-0123456789abcdef
+ # Faqat lokal sinov: OTP kodini kirish sahifasida ko'rsatish (SMS provayderi yo'q, Q-06)
+ DEV_OTP_ECHO=1
++# K-23: «Yetkazildi» ni dalilsiz belgilash — FAQAT lokal sinov (NODE_ENV production bo'lsa baribir rad etiladi).
++# D-55 (QR + mijoz imzosi) amalga oshirilmaguncha haqiqiy ishda yoqilmaydi.
++ALLOW_UNVERIFIED_DELIVERY=1
+ TRUST_PROXY=0
++# PO 2026-11-09: lokal sinov rejimi — interfeysda yaratilgan mijoz, uning mas'uli va kitob is_test = true bo'ladi.
++# Faqat NODE_ENV production bo'lmaganda ishlaydi; production'da yoqilgan bo'lsa server ishga tushmaydi.
++PRINTORA_LOCAL_TEST_MODE=1
+ 
+
+diff --printora a/db/migrations/006_order_status.sql b/db/migrations/006_order_status.sql
+--- /dev/null
++++ b/db/migrations/006_order_status.sql
+@@ -1,0 +1,71 @@
++-- 006_order_status — step 3: order status workflow (Kitob buyurtmalari v0.1).
++-- Basis: PO decision 2026-11-09 item 5 (start step 3 after K-21); D-15 (RBAC, audit), D-24 (RLS), D-37.
++--
++-- Transition rules — v0.1 technical default (PROPOSED DEFAULT, replaceable after PO decision):
++--   NEW → CONFIRMED → PRINTING → READY → DELIVERED   (one step forward at a time)
++--   NEW or CONFIRMED → CANCELLED                     (a reason is required)
++--   DELIVERED and CANCELLED are final. Cancelling after printing has started needs the stage-aware
++--   cancellation rules of D-57 (PROPOSED DEFAULT) and is not offered in v0.1.
++-- Only verified PRINTORA staff can change a status (orders_update policy uses app_is_internal(),
++-- and since K-15 the runtime role may update only status and updated_at).
++
++create function order_status_allowed(from_s text, to_s text) returns boolean
++  language sql immutable as $$
++  select (from_s, to_s) in (
++    ('NEW', 'CONFIRMED'), ('CONFIRMED', 'PRINTING'), ('PRINTING', 'READY'), ('READY', 'DELIVERED'),
++    ('NEW', 'CANCELLED'), ('CONFIRMED', 'CANCELLED'))
++$$;
++grant execute on function order_status_allowed(text, text) to printora_app;
++
++-- The database refuses any other transition, whoever runs the statement.
++create function check_order_status_change() returns trigger language plpgsql as $$
++begin
++  if new.status is distinct from old.status and not order_status_allowed(old.status, new.status) then
++    raise exception 'order % status change % -> % is not allowed', old.id, old.status, new.status;
++  end if;
++  return new;
++end $$;
++create trigger orders_status_transition before update of status on orders
++  for each row execute function check_order_status_change();
++
++-- Status history: one row per real status change, written ONLY by the trigger below.
++create table order_status_events (
++  id           bigint generated always as identity primary key,
++  order_id     uuid not null,
++  org_id       uuid not null,
++  from_status  text not null,
++  to_status    text not null check (to_status in ('NEW', 'CONFIRMED', 'PRINTING', 'READY', 'DELIVERED', 'CANCELLED')),
++  note         text check (note is null or length(note) <= 500),
++  changed_by   uuid references users(id),
++  changed_at   timestamptz not null default now(),
++  -- same organisation as the order (tenant integrity, like order_items)
++  constraint order_status_events_order_org_fk foreign key (order_id, org_id) references orders(id, org_id),
++  constraint order_status_events_cancel_note check (to_status <> 'CANCELLED' or (note is not null and length(btrim(note)) > 0))
++);
++create index order_status_events_order_idx on order_status_events(order_id, id);
++
++alter table order_status_events enable row level security;
++alter table order_status_events force row level security;
++-- read: PRINTORA staff, or the customer organisation that owns the order
++create policy order_status_events_select on order_status_events for select
++  using (app_is_internal() or (app_zone() = 'workspace' and org_id = app_org_id()));
++-- write: only the owner role, i.e. the SECURITY DEFINER trigger function below (and migrations)
++create policy order_status_events_insert on order_status_events for insert
++  with check (current_user = 'printora_migrator');
++-- runtime role: read only — no INSERT/UPDATE/DELETE, so history cannot be forged, changed or removed
++grant select on order_status_events to printora_app;
++
++-- Records who changed the status, from what, to what, and the reason (transaction-local
++-- setting app.status_note, set by the service just before the UPDATE).
++create function record_order_status_change() returns trigger
++  language plpgsql security definer set search_path = public, pg_temp as $$
++begin
++  insert into order_status_events(order_id, org_id, from_status, to_status, note, changed_by)
++  values (new.id, new.org_id, old.status, new.status,
++          nullif(btrim(coalesce(current_setting('app.status_note', true), '')), ''), app_user_id());
++  return null;
++end $$;
++revoke all on function record_order_status_change() from public;
++create trigger orders_status_history after update of status on orders
++  for each row when (old.status is distinct from new.status) execute function record_order_status_change();
++
+
+diff --printora a/db/migrations/007_order_numbers.sql b/db/migrations/007_order_numbers.sql
+--- /dev/null
++++ b/db/migrations/007_order_numbers.sql
+@@ -1,0 +1,82 @@
++-- 007_order_numbers — D-66: order numbers are sequential PER CUSTOMER ORGANISATION and shown with the
++-- organisation's prefix (e.g. TMA-000001). Orders stay uniquely identified by UUID.
++-- Q-50 (PO decision 2026-11-09): the prefix is given by PRINTORA staff when the organisation is registered;
++-- 2–4 capital Latin letters; different for every organisation; never changed afterwards.
++-- PO decision 2026-11-09 (item 4): existing test orders may be renumbered; a prefix is mandatory.
++
++-- ---------- organisation prefix ----------
++alter table organizations add column order_prefix text;
++alter table organizations add constraint organizations_order_prefix_format check (order_prefix ~ '^[A-Z]{2,4}$');
++alter table organizations add constraint organizations_order_prefix_uniq unique (order_prefix);
++
++-- Existing rows: v0.1 holds TEST data only (D-65). Test organisations get TAA, TAB, … in creation order.
++-- A real (non-test) organisation stops the migration: its prefix must be chosen by PRINTORA staff.
++do $$
++declare
++  r record;
++  n int := 0;
++begin
++  if exists (select 1 from organizations where not is_test and order_prefix is null) then
++    raise exception '007: a non-test organisation has no order prefix — PRINTORA staff must assign it first';
++  end if;
++  for r in select id from organizations where order_prefix is null order by created_at, id loop
++    update organizations set order_prefix = 'T' || chr(65 + n / 26) || chr(65 + n % 26) where id = r.id;
++    n := n + 1;
++  end loop;
++end $$;
++alter table organizations alter column order_prefix set not null;
++
++-- The prefix can never change once given (whoever runs the statement).
++create function check_order_prefix_immutable() returns trigger language plpgsql as $$
++begin
++  if new.order_prefix is distinct from old.order_prefix then
++    raise exception 'organization % order prefix cannot be changed', old.id;
++  end if;
++  return new;
++end $$;
++create trigger organizations_prefix_immutable before update of order_prefix on organizations
++  for each row execute function check_order_prefix_immutable();
++
++-- ---------- per-organisation order number ----------
++alter table orders add column org_number int;
++-- renumber existing (test) orders 1, 2, 3 … per organisation in the order they were placed
++update orders o set org_number = x.rn
++  from (select id, row_number() over (partition by org_id order by created_at, number) as rn from orders) x
++ where x.id = o.id;
++-- the UPDATE queued the deferred total check (004); run it now so the table can be altered below
++set constraints all immediate;
++
++-- Counter per organisation. Only the owner role touches it (the SECURITY DEFINER trigger below);
++-- the runtime role has no privileges at all, so numbers cannot be read, reset or skipped from the app.
++create table order_number_counters (
++  org_id       uuid primary key references organizations(id),
++  last_number  int not null check (last_number >= 0)
++);
++alter table order_number_counters enable row level security;
++alter table order_number_counters force row level security;
++create policy order_number_counters_owner on order_number_counters for all
++  using (current_user = 'printora_migrator') with check (current_user = 'printora_migrator');
++insert into order_number_counters(org_id, last_number)
++  select org_id, max(org_number) from orders group by org_id;
++
++-- Next number for the organisation, taken inside the inserting transaction. ON CONFLICT … DO UPDATE locks
++-- the organisation's counter row, so parallel orders of one organisation get distinct consecutive numbers;
++-- if the order is refused or rolled back, the counter change is rolled back too (no gaps from failures).
++-- Any org_number sent by the caller is overwritten.
++create function assign_order_number() returns trigger
++  language plpgsql security definer set search_path = public, pg_temp as $$
++begin
++  insert into order_number_counters as c (org_id, last_number) values (new.org_id, 1)
++    on conflict (org_id) do update set last_number = c.last_number + 1
++    returning c.last_number into new.org_number;
++  return new;
++end $$;
++revoke all on function assign_order_number() from public;
++create trigger orders_assign_number before insert on orders
++  for each row execute function assign_order_number();
++
++alter table orders alter column org_number set not null;
++alter table orders add constraint orders_org_number_uniq unique (org_id, org_number);
++-- The global orders.number sequence stays as an internal column only; it is no longer shown or returned
++-- (it revealed the total number of orders of all customers). Since K-15 neither column is updatable by the app.
++
+
+diff --printora a/db/migrations/008_test_data_separation.sql b/db/migrations/008_test_data_separation.sql
+--- /dev/null
++++ b/db/migrations/008_test_data_separation.sql
+@@ -1,0 +1,71 @@
++-- 008_test_data_separation — test and real data never mix (PO decision 2026-11-09).
++-- Local test mode marks interface-created organisations, owners and books as is_test (server-side,
++-- src/lib/testMode.ts). The database guarantees, whoever runs the statement:
++--   1. is_test of organizations, users and books never changes after creation (no test→real or real→test);
++--   2. a membership joins a user and an organisation with the SAME is_test;
++--   3. an order line uses a book with the same is_test as the organisation (PO: strict separation);
++--   4. an order's author (created_by) has the same is_test as the organisation.
++-- This migration changes NO existing rows. It first checks that existing data is already separated
++-- and stops (nothing applied) if it is not.
++
++do $$
++declare n int;
++begin
++  select count(*) into n from memberships m join users u on u.id = m.user_id join organizations o on o.id = m.org_id
++   where u.is_test <> o.is_test;
++  if n > 0 then raise exception '008: % membership(s) mix test and real data — resolve before applying', n; end if;
++  select count(*) into n from order_items i join books b on b.id = i.book_id join organizations o on o.id = i.org_id
++   where b.is_test <> o.is_test;
++  if n > 0 then raise exception '008: % order line(s) mix test and real data — resolve before applying', n; end if;
++  select count(*) into n from orders r join users u on u.id = r.created_by join organizations o on o.id = r.org_id
++   where u.is_test <> o.is_test;
++  if n > 0 then raise exception '008: % order(s) mix test and real data — resolve before applying', n; end if;
++end $$;
++
++-- 1. is_test is fixed at creation
++create function check_is_test_immutable() returns trigger language plpgsql as $$
++begin
++  if new.is_test is distinct from old.is_test then
++    raise exception '% % is_test cannot be changed (test and real data are kept apart)', tg_table_name, old.id;
++  end if;
++  return new;
++end $$;
++create trigger organizations_is_test_immutable before update of is_test on organizations
++  for each row execute function check_is_test_immutable();
++create trigger users_is_test_immutable before update of is_test on users
++  for each row execute function check_is_test_immutable();
++create trigger books_is_test_immutable before update of is_test on books
++  for each row execute function check_is_test_immutable();
++
++-- 2–4. Same is_test on both sides. SECURITY DEFINER: the check must see the related rows even when
++-- RLS hides them from the caller (e.g. a customer's order line referring to a book or user).
++create function check_test_data_separation() returns trigger
++  language plpgsql security definer set search_path = public, pg_temp as $$
++declare
++  org_test boolean;
++  other_test boolean;
++  what text;
++begin
++  select is_test into org_test from organizations where id = new.org_id;
++  if tg_table_name = 'memberships' then
++    select is_test into other_test from users where id = new.user_id;  what := 'member';
++  elsif tg_table_name = 'order_items' then
++    select is_test into other_test from books where id = new.book_id;  what := 'book';
++  else -- orders
++    if new.created_by is null then return new; end if;
++    select is_test into other_test from users where id = new.created_by;  what := 'author';
++  end if;
++  if org_test is not null and other_test is not null and org_test <> other_test then
++    raise exception 'test and real data cannot be mixed: % is_test=% but organisation is_test=%', what, other_test, org_test
++      using errcode = 'check_violation', constraint = tg_table_name || '_test_data_separation';
++  end if;
++  return new;
++end $$;
++revoke all on function check_test_data_separation() from public;
++create trigger memberships_test_data_separation before insert or update of user_id, org_id on memberships
++  for each row execute function check_test_data_separation();
++create trigger order_items_test_data_separation before insert or update of book_id, org_id on order_items
++  for each row execute function check_test_data_separation();
++create trigger orders_test_data_separation before insert or update of created_by, org_id on orders
++  for each row execute function check_test_data_separation();
++
+
+diff --printora a/scripts/seed.mjs b/scripts/seed.mjs
+--- a/scripts/seed.mjs
++++ b/scripts/seed.mjs
+@@ -19,11 +19,12 @@
+ const owner = await user("+998900000001", "Test Platform Owner");
+ const admin = await user("+998900000002", "Test PRINTORA Admin");
+ await c.query("insert into internal_roles(user_id, role) values ($1,'PLATFORM_OWNER'), ($2,'PRINTORA_ADMIN')", [owner, admin]);
+-for (const [orgName, phone, person] of [
+-  ["Test markaz A", "+998900000011", "Test markaz A egasi"],
+-  ["Test markaz B", "+998900000012", "Test markaz B egasi"],
++for (const [orgName, phone, person, prefix] of [
++  ["Test markaz A", "+998900000011", "Test markaz A egasi", "TMA"],
++  ["Test markaz B", "+998900000012", "Test markaz B egasi", "TMB"],
+ ]) {
+-  const org = (await c.query("insert into organizations(name, contact_phone, is_test, created_by) values ($1,$2,true,$3) returning id", [orgName, phone, owner])).rows[0].id;
++  // D-66 / Q-50: every organisation gets its order prefix at registration
++  const org = (await c.query("insert into organizations(name, contact_phone, is_test, created_by, order_prefix) values ($1,$2,true,$3,$4) returning id", [orgName, phone, owner, prefix])).rows[0].id;
+   const u = await user(phone, person);
+   await c.query("insert into memberships(user_id, org_id, role) values ($1,$2,'OWNER')", [u, org]);
+ }
+
+diff --printora a/scripts/verify-guard.mjs b/scripts/verify-guard.mjs
+--- a/scripts/verify-guard.mjs
++++ b/scripts/verify-guard.mjs
+@@ -28,6 +28,8 @@
+   book_prices: "select count(*) from book_prices p join books b on b.id = p.book_id where not b.is_test",
+   orders: "select count(*) from orders o join organizations g on g.id = o.org_id where not g.is_test",
+   order_items: "select count(*) from order_items i join organizations g on g.id = i.org_id join books b on b.id = i.book_id where not (g.is_test and b.is_test)",
++  order_number_counters: "select count(*) from order_number_counters c join organizations g on g.id = c.org_id where not g.is_test",
++  order_status_events:"select count(*) from order_status_events e join organizations g on g.id = e.org_id left join users u on u.id = e.changed_by where not g.is_test or (e.changed_by is not null and not coalesce(u.is_test, false))",
+   audit_log: "select count(*) from audit_log a left join organizations g on g.id = a.org_id left join users u on u.id = a.actor_user_id where (a.org_id is not null and not coalesce(g.is_test, false)) or (a.actor_user_id is not null and not coalesce(u.is_test, false))",
+ };
+ 
+
+diff --printora a/src/app/api/v1/internal/customers/route.ts b/src/app/api/v1/internal/customers/route.ts
+--- a/src/app/api/v1/internal/customers/route.ts
++++ b/src/app/api/v1/internal/customers/route.ts
+@@ -1,7 +1,7 @@
+ import type { NextRequest } from "next/server";
+ import { NextResponse } from "next/server";
+ import { apiError, internalApi, readJson } from "@/lib/http";
+-import { customerInput, PhoneTakenError, registerCustomer } from "@/lib/services/customers";
++import { customerInput, PhoneTakenError, PrefixTakenError, registerCustomer, TestDataMixError } from "@/lib/services/customers";
+ 
+ /** D-64: only PLATFORM OWNER / PRINTORA ADMIN with customers.register. */
+ export async function POST(req: NextRequest) {
+@@ -14,6 +14,8 @@
+     return NextResponse.json({ ok: true, id }, { status: 201 });
+   } catch (e) {
+     if (e instanceof PhoneTakenError) return apiError(409, "phone_taken", e.message, { ownerPhone: [e.message] });
++    if (e instanceof PrefixTakenError) return apiError(409, "prefix_taken", e.message, { orderPrefix: [e.message] });
++    if (e instanceof TestDataMixError) return apiError(409, "test_data_mix", e.message, { ownerPhone: [e.message] });
+     throw e;
+   }
+ }
+
+diff --printora a/src/app/api/v1/internal/orders/[id]/status/route.ts b/src/app/api/v1/internal/orders/[id]/status/route.ts
+--- /dev/null
++++ b/src/app/api/v1/internal/orders/[id]/status/route.ts
+@@ -1,0 +1,26 @@
++import type { NextRequest } from "next/server";
++import { NextResponse } from "next/server";
++import { z } from "zod";
++import { apiError, internalApi, readJson } from "@/lib/http";
++import { changeOrderStatus, OrderError, statusInput } from "@/lib/services/orders";
++
++/** Step 3: PRINTORA staff move an order to the next status (or cancel it with a reason). */
++export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
++  const g = await internalApi(req, "orders.manage");
++  if ("error" in g) return g.error;
++  const { id } = await params;
++  if (!z.string().uuid().safeParse(id).success) return apiError(404, "not_found", "Buyurtma topilmadi");
++  const parsed = await readJson(req, statusInput);
++  if ("error" in parsed) return parsed.error;
++  try {
++    const r = await changeOrderStatus({ zone: "internal", userId: g.session.userId }, id, parsed.data);
++    return NextResponse.json({ ok: true, ...r });
++  } catch (e) {
++    if (e instanceof OrderError) {
++      const status = e.code === "not_found" ? 404 : e.code === "status_conflict" ? 409 : 422;
++      return apiError(status, e.code, e.message, e.current ? { current: [e.current] } : undefined);
++    }
++    throw e;
++  }
++}
++
+
+diff --printora a/src/app/globals.css b/src/app/globals.css
+--- a/src/app/globals.css
++++ b/src/app/globals.css
+@@ -1,19 +1,33 @@
++/*
++ * Colours follow the PRINTORA logo (brand/README.md; PO decision 2026-11-09, item 3):
++ *   ink #111926, cyan #0592D7, magenta #E80675, yellow #F9CF0F.
++ * Logo cyan with white text is 3.4:1 — below WCAG AA for normal text — so buttons and links use a
++ * darker shade of the same cyan (#0679B3, 4.8:1 on white). The exact logo cyan is kept for accents.
++ */
+ :root {
+-  --bg: #f6f5fa;
++  --brand-ink: #111926;
++  --brand-cyan: #0592d7;
++  --brand-magenta: #e80675;
++  --brand-yellow: #f9cf0f;
++
++  --bg: #f4f6f9;
+   --surface: #ffffff;
+-  --ink: #1d1a26;
+-  --muted: #6b6779;
+-  --line: #e4e1ec;
+-  --primary: #6b32b7;
++  --ink: var(--brand-ink);
++  --muted: #5b6577;
++  --line: #dfe4eb;
++  --primary: #0679b3;
+   --primary-ink: #ffffff;
+-  --primary-soft: #efe8f8;
++  --primary-soft: #e3f2fb;
++  --primary-strong: #055a86;
+   --danger: #b42318;
+   --danger-soft: #fdecea;
+   --ok: #18794e;
+   --ok-soft: #e7f5ee;
+-  --warn-soft: #fff4d6;
++  --warn-soft: #fef7d6;
++  --warn-ink: #6a4b00;
++  --head-bg: #f8fafc;
+   --radius: 12px;
+-  --shadow: 0 1px 2px rgba(29, 26, 38, 0.06), 0 4px 16px rgba(29, 26, 38, 0.05);
++  --shadow: 0 1px 2px rgba(17, 25, 38, 0.06), 0 4px 16px rgba(17, 25, 38, 0.05);
+   color-scheme: light;
+ }
+ 
+@@ -34,11 +48,11 @@
+ 
+ .test-banner {
+   background: var(--warn-soft);
+-  color: #6a4b00;
++  color: var(--warn-ink);
+   font-size: 12px;
+   text-align: center;
+   padding: 4px 16px;
+-  border-bottom: 1px solid #f0dfa8;
++  border-bottom: 2px solid var(--brand-yellow);
+ }
+ 
+ /* ---------- shell ---------- */
+@@ -51,12 +65,12 @@
+   max-width: 1120px; margin: 0 auto; padding: 10px 16px;
+   display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+ }
+-.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: 0.04em; color: var(--ink); }
+-.brand-mark {
+-  width: 30px; height: 30px; border-radius: 8px; background: var(--primary); color: #fff;
+-  display: grid; place-items: center; font-weight: 800; font-size: 15px;
++.brand { display: flex; align-items: center; gap: 12px; color: var(--ink); }
++.brand-logo { display: block; height: 40px; width: auto; }
++.brand-sub {
++  display: block; font-weight: 500; color: var(--muted); font-size: 12px; line-height: 1.3;
++  padding-left: 12px; border-left: 1px solid var(--line); max-width: 160px;
+ }
+-.brand small { display: block; font-weight: 500; letter-spacing: 0; color: var(--muted); font-size: 12px; }
+ .nav { display: flex; gap: 4px; flex: 1; }
+ .nav a {
+   padding: 7px 12px; border-radius: 8px; color: var(--muted); font-weight: 500;
+@@ -98,13 +112,13 @@
+ .alert { border-radius: 10px; padding: 10px 12px; font-size: 14px; margin-bottom: 14px; }
+ .alert.error { background: var(--danger-soft); color: var(--danger); }
+ .alert.ok { background: var(--ok-soft); color: var(--ok); }
+-.alert.info { background: var(--primary-soft); color: #4a1f86; }
+-.alert.dev { background: var(--warn-soft); color: #6a4b00; font-family: ui-monospace, Menlo, monospace; }
++.alert.info { background: var(--primary-soft); color: var(--primary-strong); }
++.alert.dev { background: var(--warn-soft); color: var(--warn-ink); font-family: ui-monospace, Menlo, monospace; }
+ 
+ .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px; }
+ .badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--bg); color: var(--muted); letter-spacing: 0.02em; }
+ .badge.ok { background: var(--ok-soft); color: var(--ok); }
+-.badge.test { background: var(--warn-soft); color: #6a4b00; }
++.badge.test { background: var(--warn-soft); color: var(--warn-ink); }
+ 
+ /* ---------- login ---------- */
+ .login-wrap { min-height: calc(100vh - 26px); display: grid; place-items: center; padding: 24px 16px; }
+@@ -144,7 +158,7 @@
+ .table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+ table { width: 100%; border-collapse: collapse; font-size: 14px; }
+ th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+-th { font-size: 12px; color: var(--muted); font-weight: 600; background: #faf9fc; white-space: nowrap; }
++th { font-size: 12px; color: var(--muted); font-weight: 600; background: var(--head-bg); white-space: nowrap; }
+ tr:last-child td { border-bottom: 0; }
+ td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+ .split { display: grid; grid-template-columns: 1fr; gap: 20px; align-items: start; }
+@@ -166,7 +180,7 @@
+ .stepper button:hover { background: var(--primary-soft); color: var(--primary); }
+ .stepper input { border: 0; border-radius: 0; text-align: center; min-height: 40px; width: 100%; min-width: 48px; font-weight: 600; }
+ .book-actions { margin-top: 10px; }
+-.cartbar { position: sticky; bottom: 0; z-index: 20; background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -4px 16px rgba(29,26,38,.06); }
++.cartbar { position: sticky; bottom: 0; z-index: 20; background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -4px 16px rgba(17,25,38,.06); }
+ .cartbar-inner { max-width: 1120px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 600; }
+ .lines { display: flex; flex-direction: column; gap: 10px; }
+ .line { display: grid; grid-template-columns: 1fr; gap: 8px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+@@ -178,9 +192,9 @@
+ .summary .total { font-size: 22px; font-weight: 800; margin: 4px 0 12px; }
+ .icon-btn { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 18px; padding: 4px 8px; border-radius: 8px; }
+ .icon-btn:hover { background: var(--danger-soft); color: var(--danger); }
+-.badge.st-new { background: #e8eefc; color: #2f5597; }
++.badge.st-new { background: #eef1f5; color: var(--brand-ink); }
+ .badge.st-conf { background: var(--primary-soft); color: var(--primary); }
+-.badge.st-print { background: #fff1e6; color: #a2501a; }
++.badge.st-print { background: #fde7f1; color: #a3044f; }
+ .badge.st-ready { background: #e6f6f4; color: #1f7a6d; }
+ .badge.st-done { background: var(--ok-soft); color: var(--ok); }
+ .badge.st-cancel { background: var(--danger-soft); color: var(--danger); }
+@@ -190,7 +204,7 @@
+ tfoot td { font-weight: 700; border-top: 2px solid var(--line); }
+ .row-link { color: inherit; }
+ .row-link:hover { text-decoration: none; }
+-tr.clickable:hover td { background: #faf9fc; }
++tr.clickable:hover td { background: var(--head-bg); }
+ 
+ /* mobile header: brand + logout on the first row, navigation below */
+ .who { margin-left: auto; }
+@@ -200,3 +214,25 @@
+   .nav a { white-space: nowrap; }
+ }
+ 
++/* brand: on phones the header shows only the logo; the zone label stays on wider screens and on the login card */
++@media (max-width: 640px) { .topbar .brand-sub { display: none; } }
++
++/* ---------- step 3: order status ---------- */
++.side { display: flex; flex-direction: column; gap: 16px; }
++.status-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
++.status-buttons .btn { flex: 1 1 auto; }
++.btn.danger { background: var(--danger); color: #fff; }
++.btn.secondary.danger { background: var(--surface); color: var(--danger); border-color: #f1c4bf; }
++.btn.secondary.danger:hover { background: var(--danger-soft); }
++.history h2, .status-actions h2 { font-size: 15px; }
++.timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
++.timeline li { display: grid; grid-template-columns: 104px 1fr; gap: 10px; align-items: start; position: relative; }
++.timeline li .badge { justify-self: start; }
++
++/* D-66: organisation order prefix */
++.prefix { font: 600 13px/1 ui-monospace, Menlo, Consolas, monospace; background: var(--primary-soft); color: var(--primary-strong); padding: 3px 6px; border-radius: 6px; letter-spacing: 0.04em; }
++.prefix-input { text-transform: uppercase; letter-spacing: 0.12em; font-family: ui-monospace, Menlo, Consolas, monospace; max-width: 140px; }
++
++/* local test mode (PO 2026-11-09): impossible to miss */
++.test-banner.test-mode { background: var(--brand-yellow); color: var(--brand-ink); font-size: 13px; padding: 6px 16px; border-bottom: 2px solid var(--brand-ink); }
++
+
+diff --printora a/src/app/internal/customers/CustomerForm.tsx b/src/app/internal/customers/CustomerForm.tsx
+--- a/src/app/internal/customers/CustomerForm.tsx
++++ b/src/app/internal/customers/CustomerForm.tsx
+@@ -4,7 +4,7 @@
+ import { callApi } from "@/components/api";
+ import { t } from "@/i18n";
+ 
+-const EMPTY = { orgName: "", address: "", ownerName: "", ownerPhone: "" };
++const EMPTY = { orgName: "", address: "", ownerName: "", ownerPhone: "", orderPrefix: "" };
+ type K = keyof typeof EMPTY;
+ 
+ export default function CustomerForm() {
+@@ -28,8 +28,10 @@
+   const F = (k: K, type = "text", hint?: string) => (
+     <div className="field">
+       <label htmlFor={`c-${k}`}>{t(`customers.fields.${k}`)}</label>
+-      <input id={`c-${k}`} type={type} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} aria-invalid={!!errors[k]}
+-        inputMode={type === "tel" ? "tel" : undefined} />
++      <input id={`c-${k}`} type={type} value={v[k]} aria-invalid={!!errors[k]}
++        onChange={(e) => setV({ ...v, [k]: k === "orderPrefix" ? e.target.value.toUpperCase() : e.target.value })}
++        inputMode={type === "tel" ? "tel" : undefined}
++        {...(k === "orderPrefix" ? { maxLength: 4, autoCapitalize: "characters", spellCheck: false, className: "prefix-input" } : {})} />
+       {hint && <span className="hint">{hint}</span>}
+       {errors[k] && <span className="err">{errors[k][0]}</span>}
+     </div>
+@@ -42,6 +44,7 @@
+       {F("address")}
+       {F("ownerName")}
+       {F("ownerPhone", "tel", t("login.phoneHint"))}
++      {F("orderPrefix", "text", t("customers.prefixHint"))}
+       <p className="small muted">{t("customers.note")}</p>
+       <button className="btn block" disabled={busy}>{t("customers.register")}</button>
+     </form>
+
+diff --printora a/src/app/internal/customers/page.tsx b/src/app/internal/customers/page.tsx
+--- a/src/app/internal/customers/page.tsx
++++ b/src/app/internal/customers/page.tsx
+@@ -4,6 +4,7 @@
+ import { t } from "@/i18n";
+ import { formatDate } from "@/lib/date";
+ import CustomerForm from "./CustomerForm";
++import { localTestMode } from "@/lib/testMode";
+ 
+ export const dynamic = "force-dynamic";
+ export default async function CustomersPage() {
+@@ -17,11 +18,12 @@
+         <div className="table-wrap">
+           {rows.length === 0 ? <p className="muted" style={{ padding: 16 }}>{t("customers.empty")}</p> : (
+             <table className="stack">
+-              <thead><tr><th>{t("customers.fields.orgName")}</th><th>{t("customers.owners")}</th><th>{t("customers.created")}</th></tr></thead>
++              <thead><tr><th>{t("customers.fields.orgName")}</th><th>{t("customers.prefix")}</th><th>{t("customers.owners")}</th><th>{t("customers.created")}</th></tr></thead>
+               <tbody>
+                 {rows.map((r) => (
+                   <tr key={r.id}>
+                     <td data-label={t("customers.fields.orgName")}><strong>{r.name}</strong> {r.isTest && <span className="badge test">{t("books.test")}</span>}{r.address && <div className="small muted">{r.address}</div>}</td>
++                    <td data-label={t("customers.prefix")}><code className="prefix">{r.orderPrefix}</code></td>
+                     <td data-label={t("customers.owners")} className="small">{r.owners || "—"}</td>
+                     <td data-label={t("customers.created")} className="small muted">{formatDate(r.createdAt)}</td>
+                   </tr>
+@@ -33,6 +35,10 @@
+         {canRegister && (
+           <div className="card">
+             <h2>{t("customers.add")}</h2>
++            {/* PO 2026-11-09: no "test" checkbox — the server decides; the user is told clearly which mode is on */}
++            {localTestMode()
++              ? <div className="alert dev" role="status"><strong>{t("app.testModeOn")}</strong> {t("app.testModeDetail")}</div>
++              : <div className="alert info" role="status">{t("app.testModeOff")}</div>}
+             <CustomerForm />
+           </div>
+         )}
+
+diff --printora a/src/app/internal/orders/[id]/page.tsx b/src/app/internal/orders/[id]/page.tsx
+--- a/src/app/internal/orders/[id]/page.tsx
++++ b/src/app/internal/orders/[id]/page.tsx
+@@ -1,8 +1,10 @@
+ import { notFound } from "next/navigation";
+ import { z } from "zod";
+ import OrderDetail from "@/components/OrderDetail";
++import OrderStatusActions from "@/components/OrderStatusActions";
+ import { requireInternal } from "@/lib/auth/server";
+-import { getOrder } from "@/lib/services/orders";
++import { hasPermission } from "@/lib/auth/permissions";
++import { getOrder, STATUS_FLOW, unverifiedDeliveryAllowed } from "@/lib/services/orders";
+ 
+ export const dynamic = "force-dynamic";
+ export default async function InternalOrderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string }> }) {
+@@ -11,6 +13,9 @@
+   if (!z.string().uuid().safeParse(id).success) notFound();
+   const order = await getOrder({ zone: "internal", userId: s.userId }, id);
+   if (!order) notFound();
+-  return <OrderDetail order={order} back="/internal/orders" created={(await searchParams).created === "1"} showOrg />;
++  const actions = hasPermission(s.internalRole, "orders.manage")
++    ? <OrderStatusActions key={order.status} orderId={order.id} status={order.status} next={STATUS_FLOW[order.status]} deliveryAllowed={unverifiedDeliveryAllowed()} />
++    : undefined;
++  return <OrderDetail order={order} back="/internal/orders" created={(await searchParams).created === "1"} showOrg actions={actions} />;
+ }
+ 
+
+diff --printora a/src/app/internal/orders/page.tsx b/src/app/internal/orders/page.tsx
+--- a/src/app/internal/orders/page.tsx
++++ b/src/app/internal/orders/page.tsx
+@@ -2,20 +2,29 @@
+ import OrdersTable from "@/components/OrdersTable";
+ import { requireInternal } from "@/lib/auth/server";
+ import { hasPermission } from "@/lib/auth/permissions";
+-import { listOrders } from "@/lib/services/orders";
++import { listOrders, ORDER_STATUSES, type OrderStatus } from "@/lib/services/orders";
+ import { t } from "@/i18n";
+ 
+ export const dynamic = "force-dynamic";
+-export default async function InternalOrdersPage() {
++export default async function InternalOrdersPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
+   const s = await requireInternal();
+-  const rows = await listOrders({ zone: "internal", userId: s.userId });
++  const sp = await searchParams;
++  const status = (ORDER_STATUSES as readonly string[]).includes(sp.status ?? "") ? (sp.status as OrderStatus) : undefined;
++  const rows = await listOrders({ zone: "internal", userId: s.userId }, { status });
+   return (
+     <>
+       <div className="page-head">
+         <div><h1>{t("orders.title")}</h1><div className="muted small">{rows.length}</div></div>
+         {hasPermission(s.internalRole, "orders.manage") && <Link className="btn" href="/internal/orders/new">{t("orders.new")}</Link>}
+       </div>
+-      <OrdersTable rows={rows} base="/internal/orders" showOrg />
++      {/* step 3: filter by status */}
++      <nav className="chips" aria-label={t("orders.status")}>
++        <Link className={`chip${status ? "" : " active"}`} href="/internal/orders">{t("orders.allStatuses")}</Link>
++        {ORDER_STATUSES.map((st) => (
++          <Link key={st} className={`chip${status === st ? " active" : ""}`} href={`/internal/orders?status=${st}`}>{t(`orders.statusLabels.${st}`)}</Link>
++        ))}
++      </nav>
++      {status && !rows.length ? <div className="card muted">{t("orders.filterEmpty")}</div> : <OrdersTable rows={rows} base="/internal/orders" showOrg />}
+     </>
+   );
+ }
+
+diff --printora a/src/app/layout.tsx b/src/app/layout.tsx
+--- a/src/app/layout.tsx
++++ b/src/app/layout.tsx
+@@ -1,15 +1,28 @@
+ import "./globals.css";
+ import type { Metadata, Viewport } from "next";
+ import { t } from "@/i18n";
++import { localTestMode } from "@/lib/testMode";
+ 
+-export const metadata: Metadata = { title: "PRINTORA — Kitob buyurtmalari", robots: { index: false, follow: false } };
+-export const viewport: Viewport = { width: "device-width", initialScale: 1 };
++export const metadata: Metadata = {
++  title: "PRINTORA — Kitob buyurtmalari",
++  robots: { index: false, follow: false },
++  icons: {
++    icon: [
++      { url: "/brand/favicon.ico", sizes: "any" },
++      { url: "/brand/printora-favicon.svg", type: "image/svg+xml" },
++    ],
++    apple: { url: "/brand/favicon-180.png", sizes: "180x180" },
++  },
++};
++export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#111926" };
+ 
+ export default function RootLayout({ children }: { children: React.ReactNode }) {
+   return (
+     <html lang="uz">
+       <body>
+-        {process.env.NODE_ENV !== "production" && <div className="test-banner">{t("app.testBanner")}</div>}
++        {localTestMode()
++          ? <div className="test-banner test-mode" role="status"><strong>{t("app.testModeOn")}</strong> {t("app.testModeDetail")}</div>
++          : process.env.NODE_ENV !== "production" && <div className="test-banner">{t("app.testBanner")}</div>}
+         {children}
+       </body>
+     </html>
+
+diff --printora a/src/components/Brand.tsx b/src/components/Brand.tsx
+--- a/src/components/Brand.tsx
++++ b/src/components/Brand.tsx
+@@ -1,9 +1,10 @@
+ import { t } from "@/i18n";
++/** Logo: brand/printora-logo-color.svg (PO decision 2026-11-09, item 3). Full logo ≥ 120 px wide (brand README). */
+ export default function Brand({ sub }: { sub?: string }) {
+   return (
+     <div className="brand">
+-      <span className="brand-mark" aria-hidden>P</span>
+-      <span>{t("app.name")}<small>{sub ?? t("app.tagline")}</small></span>
++      <img className="brand-logo" src="/brand/printora-logo-color.svg" alt={t("app.name")} width={121} height={40} />
++      <small className="brand-sub">{sub ?? t("app.tagline")}</small>
+     </div>
+   );
+ }
+
+diff --printora a/src/components/Cover.tsx b/src/components/Cover.tsx
+--- a/src/components/Cover.tsx
++++ b/src/components/Cover.tsx
+@@ -1,5 +1,5 @@
+ /** Typographic cover used until real cover images are uploaded (file storage is a later step). */
+-const PALETTE = ["#6B32B7", "#2F5597", "#1F7A6D", "#B4532A", "#8A2F5E", "#3E4A61", "#5B6B1E"];
++const PALETTE = ["#0679B3", "#2F5597", "#1F7A6D", "#B4532A", "#8A2F5E", "#3E4A61", "#5B6B1E"];
+ function hue(s: string) { let h = 0; for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return PALETTE[h % PALETTE.length]; }
+ export default function Cover({ title, subject, level }: { title: string; subject: string; level: string | null }) {
+   const bg = hue(subject);
+
+diff --printora a/src/components/OrderDetail.tsx b/src/components/OrderDetail.tsx
+--- a/src/components/OrderDetail.tsx
++++ b/src/components/OrderDetail.tsx
+@@ -1,17 +1,18 @@
+ import Link from "next/link";
+ import StatusBadge from "./StatusBadge";
++import OrderHistory from "./OrderHistory";
+ import { formatUZS } from "@/lib/money";
+ import { formatDateTime } from "@/lib/date";
+ import { t } from "@/i18n";
+ import type { getOrder } from "@/lib/services/orders";
+ 
+ type O = NonNullable<Awaited<ReturnType<typeof getOrder>>>;
+-export default function OrderDetail({ order, back, created, showOrg }: { order: O; back: string; created?: boolean; showOrg?: boolean }) {
++export default function OrderDetail({ order, back, created, showOrg, actions }: { order: O; back: string; created?: boolean; showOrg?: boolean; actions?: React.ReactNode }) {
+   return (
+     <>
+       <p className="small"><Link href={back}>← {t("orders.back")}</Link></p>
+       {created && <div className="alert ok" role="status">{t("orders.created")}</div>}
+-      <div className="page-head"><div><h1>{t("orders.detail", { n: order.number })}</h1><div className="muted small">{formatDateTime(order.createdAt)}</div></div><StatusBadge status={order.status} /></div>
++      <div className="page-head"><div><h1>{t("orders.detail", { n: order.code })}</h1><div className="muted small">{formatDateTime(order.createdAt)}</div></div><StatusBadge status={order.status} /></div>
+       <div className="split">
+         <div className="table-wrap">
+           <table className="stack">
+@@ -29,6 +30,8 @@
+             <tfoot><tr><td colSpan={3}>{t("orders.total")}</td><td className="num">{formatUZS(order.totalTiyin)}</td></tr></tfoot>
+           </table>
+         </div>
++        <div className="side">
++        {actions && <div className="card">{actions}</div>}
+         <div className="card">
+           <dl className="kv">
+             {showOrg && (<><dt>{t("orders.customer")}</dt><dd><strong>{order.orgName}</strong></dd></>)}
+@@ -38,6 +41,8 @@
+           </dl>
+           <p className="small muted" style={{ marginBottom: 0 }}>{t("orders.snapshotNote")}</p>
+         </div>
++        <div className="card"><OrderHistory createdAt={order.createdAt} history={order.history} /></div>
++        </div>
+       </div>
+     </>
+   );
+
+diff --printora a/src/components/OrderHistory.tsx b/src/components/OrderHistory.tsx
+--- /dev/null
++++ b/src/components/OrderHistory.tsx
+@@ -1,0 +1,33 @@
++import StatusBadge from "./StatusBadge";
++import { formatDateTime } from "@/lib/date";
++import { t } from "@/i18n";
++import type { OrderStatus } from "@/lib/services/orders";
++
++interface Ev { from: OrderStatus; to: OrderStatus; note: string | null; at: Date; by: string | null }
++
++/** Step 3: status history (written by the database trigger; customers do not see staff names). */
++export default function OrderHistory({ createdAt, history }: { createdAt: Date; history: Ev[] }) {
++  return (
++    <div className="history">
++      <h2>{t("orders.history")}</h2>
++      <ol className="timeline">
++        <li>
++          <StatusBadge status="NEW" />
++          <div><div>{t("orders.historyCreated")}</div><div className="small muted">{formatDateTime(createdAt)}</div></div>
++        </li>
++        {history.map((e, k) => (
++          <li key={k}>
++            <StatusBadge status={e.to} />
++            <div>
++              <div className="small muted">
++                {formatDateTime(e.at)}{e.by ? ` · ${t("orders.historyBy", { name: e.by })}` : ""}
++              </div>
++              {e.note && <div className="small">{e.note}</div>}
++            </div>
++          </li>
++        ))}
++      </ol>
++    </div>
++  );
++}
++
+
+diff --printora a/src/components/OrderStatusActions.tsx b/src/components/OrderStatusActions.tsx
+--- /dev/null
++++ b/src/components/OrderStatusActions.tsx
+@@ -1,0 +1,73 @@
++"use client";
++import { useState } from "react";
++import { useRouter } from "next/navigation";
++import { callApi } from "@/components/api";
++import { t } from "@/i18n";
++import type { OrderStatus } from "@/lib/services/orders";
++
++/** Step 3: PRINTORA staff move an order forward one step, or cancel it (before printing) with a reason. */
++export default function OrderStatusActions({ orderId, status, next, deliveryAllowed }: {
++  orderId: string; status: OrderStatus; next: readonly OrderStatus[];
++  /** K-23: DELIVERED only in local testing until D-55 (QR + e-signature) exists; the server checks it again. */
++  deliveryAllowed: boolean;
++}) {
++  const router = useRouter();
++  const [busy, setBusy] = useState(false);
++  const [error, setError] = useState<string | null>(null);
++  const [cancelling, setCancelling] = useState(false);
++  const [reason, setReason] = useState("");
++  const forward = next.filter((s) => s !== "CANCELLED" && (s !== "DELIVERED" || deliveryAllowed));
++  const deliveryBlocked = next.includes("DELIVERED") && !deliveryAllowed;
++  const canCancel = next.includes("CANCELLED");
++
++  async function change(to: OrderStatus, note?: string) {
++    setBusy(true); setError(null);
++    const r = await callApi(`/api/v1/internal/orders/${orderId}/status`, { from: status, to, note });
++    setBusy(false);
++    if (!r.ok) {
++      const d = r.error.details && r.error.code === "validation" ? Object.values(r.error.details).flat()[0] : null;
++      return setError(d ?? r.error.message);
++    }
++    setCancelling(false); setReason("");
++    // drop "?created=1" (the "order received" notice) and reload the server data
++    router.replace(window.location.pathname);
++    router.refresh();
++  }
++
++  if (!next.length) return <p className="small muted" style={{ margin: 0 }}>{t("orders.statusFinal")}</p>;
++
++  return (
++    <div className="status-actions">
++      <h2>{t("orders.statusTitle")}</h2>
++      {error && <div className="alert error" role="alert">{error}</div>}
++      {!cancelling && (
++        <div className="status-buttons">
++          {forward.map((s) => (
++            <button key={s} type="button" className="btn" disabled={busy} onClick={() => change(s)}>{t(`orders.statusActions.${s}`)}</button>
++          ))}
++          {canCancel && (
++            <button type="button" className="btn secondary danger" disabled={busy} onClick={() => { setCancelling(true); setError(null); }}>
++              {t("orders.statusActions.CANCELLED")}
++            </button>
++          )}
++        </div>
++      )}
++      {cancelling && (
++        <form onSubmit={(e) => { e.preventDefault(); change("CANCELLED", reason); }} noValidate>
++          <div className="field">
++            <label htmlFor="cancel-reason">{t("orders.cancelReason")}</label>
++            <textarea id="cancel-reason" value={reason} maxLength={500} autoFocus onChange={(e) => setReason(e.target.value)} placeholder={t("orders.cancelPlaceholder")} />
++          </div>
++          <div className="status-buttons">
++            <button className="btn danger" disabled={busy || !reason.trim()}>{t("orders.cancelConfirm")}</button>
++            <button type="button" className="btn secondary" disabled={busy} onClick={() => { setCancelling(false); setError(null); }}>{t("orders.cancelBack")}</button>
++          </div>
++        </form>
++      )}
++      {deliveryBlocked && <div className="alert info" style={{ marginBottom: 8 }}>{t("orders.deliveryBlocked")}</div>}
++      {deliveryAllowed && next.includes("DELIVERED") && <p className="small muted">{t("orders.deliveryTestOnly")}</p>}
++      {!canCancel && <p className="small muted" style={{ marginBottom: 0 }}>{t("orders.cancelNote")}</p>}
++    </div>
++  );
++}
++
+
+diff --printora a/src/components/OrdersTable.tsx b/src/components/OrdersTable.tsx
+--- a/src/components/OrdersTable.tsx
++++ b/src/components/OrdersTable.tsx
+@@ -17,7 +17,7 @@
+         <tbody>
+           {rows.map((o) => (
+             <tr key={o.id} className="clickable">
+-              <td data-label={t("orders.number")}><Link href={`${base}/${o.id}`}><strong>№{o.number}</strong></Link></td>
++              <td data-label={t("orders.number")}><Link href={`${base}/${o.id}`}><strong>{o.code}</strong></Link></td>
+               {showOrg && <td data-label={t("orders.customer")}>{o.orgName}</td>}
+               <td data-label={t("orders.date")} className="small">{formatDate(o.createdAt)}</td>
+               <td data-label={t("orders.items")} className="small">{t("orders.copies", { lines: o.lines, copies: o.copies })}</td>
+
+diff --printora a/src/i18n/messages/uz-Latn.ts b/src/i18n/messages/uz-Latn.ts
+--- a/src/i18n/messages/uz-Latn.ts
++++ b/src/i18n/messages/uz-Latn.ts
+@@ -1,6 +1,9 @@
+ /** Source language for v0.1 (D-09: interface is Uzbek Latin only; structure supports 4 locales). */
+ const uzLatn = {
+-  app: { name: "PRINTORA", tagline: "Ta’lim va nashriyot platformasi", testBanner: "Lokal sinov muhiti · faqat test ma’lumotlari" },
++  app: { name: "PRINTORA", tagline: "Ta’lim va nashriyot platformasi", testBanner: "Lokal sinov muhiti · faqat test ma’lumotlari",
++    testModeOn: "LOKAL SINOV REJIMI YOQILGAN.",
++    testModeDetail: "Yangi mijozlar, ularning mas’ullari va kitoblar SINOV ma’lumoti sifatida saqlanadi (PRINTORA_LOCAL_TEST_MODE=1).",
++    testModeOff: "Lokal sinov rejimi o‘chiq: yangi mijoz HAQIQIY deb saqlanadi va sinov ma’lumotlari bilan aralashtirib bo‘lmaydi." },
+   nav: { catalog: "Katalog", cart: "Savat", myOrders: "Buyurtmalarim", orders: "Buyurtmalar", books: "Kitoblar", customers: "Mijozlar", logout: "Chiqish", internal: "PRINTORA boshqaruvi" },
+   login: {
+     title: "Tizimga kirish",
+@@ -50,7 +53,9 @@
+     title: "Mijoz tashkilotlar",
+     add: "Yangi mijoz ro‘yxatdan o‘tkazish",
+     note: "Mijozni faqat PRINTORA ro‘yxatdan o‘tkazadi. Egasi shu telefon raqami bilan tizimga kiradi.",
+-    fields: { orgName: "Tashkilot nomi", address: "Manzil", ownerName: "Mas’ul shaxs (F.I.Sh.)", ownerPhone: "Mas’ul shaxs telefoni" },
++    fields: { orgName: "Tashkilot nomi", address: "Manzil", ownerName: "Mas’ul shaxs (F.I.Sh.)", ownerPhone: "Mas’ul shaxs telefoni", orderPrefix: "Buyurtma raqami prefiksi" },
++    prefixHint: "2–4 ta lotin harfi, masalan TMA. Buyurtmalar TMA-000001 ko‘rinishida raqamlanadi. Keyin o‘zgartirib bo‘lmaydi.",
++    prefix: "Prefiks",
+     register: "Ro‘yxatdan o‘tkazish",
+     registered: "Mijoz ro‘yxatdan o‘tkazildi",
+     owners: "Mas’ul",
+@@ -95,7 +100,7 @@
+     viaWorkspace: "Mijoz o‘zi",
+     viaPrintora: "PRINTORA",
+     created: "Buyurtma qabul qilindi",
+-    detail: "Buyurtma №{n}",
++    detail: "Buyurtma {n}",
+     unit: "Narxi",
+     qty: "Soni",
+     sum: "Summa",
+@@ -105,6 +110,23 @@
+     copies: "{lines} xil · {copies} dona",
+     snapshotNote: "Narxlar buyurtma berilgan paytdagi holatda saqlangan.",
+     statusLabels: { NEW: "Yangi", CONFIRMED: "Tasdiqlandi", PRINTING: "Bosmada", READY: "Tayyor", DELIVERED: "Yetkazildi", CANCELLED: "Bekor qilindi" },
++    // step 3: buttons that move the order to the given status
++    statusActions: { CONFIRMED: "Tasdiqlash", PRINTING: "Bosmaga berish", READY: "Tayyor deb belgilash", DELIVERED: "Yetkazildi deb belgilash", CANCELLED: "Bekor qilish" },
++    statusTitle: "Holatni o‘zgartirish",
++    statusFinal: "Buyurtma yakunlangan — holat boshqa o‘zgarmaydi.",
++    cancelReason: "Bekor qilish sababi",
++    cancelPlaceholder: "Masalan: mijoz buyurtmadan voz kechdi",
++    cancelConfirm: "Buyurtmani bekor qilish",
++    cancelBack: "Orqaga",
++    cancelNote: "Bosma boshlangandan keyin bekor qilish v0.1 da yo‘q (D-57 hali tasdiqlanmagan).",
++    statusChanged: "Holat o‘zgartirildi",
++    deliveryBlocked: "«Yetkazildi» uchun topshirish dalili (QR va mijoz imzosi, D-55) kerak — hali amalga oshirilmagan.",
++    deliveryTestOnly: "Lokal sinov rejimi: «Yetkazildi» dalilsiz belgilanadi (D-55 production'dan oldin majburiy).",
++    history: "Holat tarixi",
++    historyCreated: "Buyurtma qabul qilindi",
++    historyBy: "kim: {name}",
++    allStatuses: "Barchasi",
++    filterEmpty: "Bu holatda buyurtma yo‘q",
+   },
+   common: { required: "Majburiy", error: "Xatolik yuz berdi", denied: "Bu bo‘lim uchun ruxsatingiz yo‘q" },
+ } as const;
+
+diff --printora a/src/instrumentation.ts b/src/instrumentation.ts
+--- /dev/null
++++ b/src/instrumentation.ts
+@@ -1,0 +1,9 @@
++/**
++ * Next.js calls register() once when the server starts (dev and `next start`).
++ * PO decision 2026-11-09: if local test mode is switched on in production, refuse to start.
++ */
++export async function register() {
++  const { assertSafeStartup } = await import("@/lib/testMode");
++  assertSafeStartup();
++}
++
+
+diff --printora a/src/lib/auth/permissions.ts b/src/lib/auth/permissions.ts
+--- a/src/lib/auth/permissions.ts
++++ b/src/lib/auth/permissions.ts
+@@ -10,8 +10,12 @@
+   PRINTORA_ADMIN: ["customers.register", "books.manage", "orders.manage"],
+ };
+ 
++/**
++ * K-24 (PO decision 2026-11-09): orders.manage only for PLATFORM_OWNER and PRINTORA_ADMIN.
++ * Any role not listed above (unknown value, customer role, prototype key) has no permission.
++ */
+ export function hasPermission(role: InternalRole | null | undefined, perm: Permission): boolean {
+-  if (!role) return false;
++  if (!role || !Object.hasOwn(ROLE_PERMISSIONS, role)) return false;
+   const p = ROLE_PERMISSIONS[role];
+   return p === "*" || p.includes(perm);
+ }
+
+diff --printora a/src/lib/orderNumber.ts b/src/lib/orderNumber.ts
+--- /dev/null
++++ b/src/lib/orderNumber.ts
+@@ -1,0 +1,8 @@
++/** D-66: displayed order number = organisation prefix + per-organisation sequence, e.g. TMA-000001. */
++export function orderCode(prefix: string, orgNumber: number): string {
++  return `${prefix}-${String(orgNumber).padStart(6, "0")}`; // never truncated: 1 000 000 → TMA-1000000
++}
++
++/** Q-50: 2–4 capital Latin letters (input is upper-cased first). */
++export const ORDER_PREFIX_RE = /^[A-Z]{2,4}$/;
++
+
+diff --printora a/src/lib/services/books.ts b/src/lib/services/books.ts
+--- a/src/lib/services/books.ts
++++ b/src/lib/services/books.ts
+@@ -2,6 +2,7 @@
+ import { withContext, type Ctx } from "@/lib/db";
+ import { audit } from "@/lib/audit";
+ import { MAX_PRICE_TIYIN, parseSomToTiyin } from "@/lib/money";
++import { localTestMode } from "@/lib/testMode";
+ 
+ export interface Book {
+   id: string;
+@@ -89,15 +90,17 @@
+ export type BookInput = z.infer<typeof bookInput>;
+ 
+ export async function createBook(ctx: Ctx, input: BookInput) {
++  // is_test is decided by the server only (local test mode), never by the request (PO 2026-11-09)
++  const isTest = localTestMode();
+   return withContext(ctx, async (db) => {
+     const r = await db.query(
+-      `insert into books(title, subject, level, description, pages, price_tiyin, is_active, created_by)
+-       values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`,
+-      [input.title, input.subject, input.level, input.description, input.pages, input.price, input.isActive, ctx.userId],
++      `insert into books(title, subject, level, description, pages, price_tiyin, is_active, created_by, is_test)
++       values ($1,$2,$3,$4,$5,$6,$7,$8,$9) returning id`,
++      [input.title, input.subject, input.level, input.description, input.pages, input.price, input.isActive, ctx.userId, isTest],
+     );
+     const id = r.rows[0].id as string;
+     await db.query("insert into book_prices(book_id, price_tiyin, set_by) values ($1,$2,$3)", [id, input.price, ctx.userId]);
+-    await audit(db, { zone: ctx.zone, actorUserId: ctx.userId, action: "book.create", entity: "book", entityId: id, details: { title: input.title, price_tiyin: input.price } });
++    await audit(db, { zone: ctx.zone, actorUserId: ctx.userId, action: "book.create", entity: "book", entityId: id, details: { title: input.title, price_tiyin: input.price, is_test: isTest } });
+     return id;
+   });
+ }
+
+diff --printora a/src/lib/services/customers.ts b/src/lib/services/customers.ts
+--- a/src/lib/services/customers.ts
++++ b/src/lib/services/customers.ts
+@@ -2,6 +2,8 @@
+ import { withContext, type Ctx } from "@/lib/db";
+ import { audit } from "@/lib/audit";
+ import { normalizePhone } from "@/lib/phone";
++import { ORDER_PREFIX_RE } from "@/lib/orderNumber";
++import { localTestMode } from "@/lib/testMode";
+ 
+ const phone = z.string().transform((s, ctx) => {
+   const p = normalizePhone(s);
+@@ -18,28 +20,57 @@
+   address: z.string().trim().max(300).optional().transform((s) => (s ? s : null)),
+   ownerName: z.string().trim().min(2, "Kamida 2 belgi").max(120),
+   ownerPhone: phone,
++  // Q-50 / D-66: order number prefix — given now, unique, never changed afterwards (enforced by the database)
++  orderPrefix: z.string().trim().transform((s) => s.toUpperCase())
++    .pipe(z.string().regex(ORDER_PREFIX_RE, "2–4 ta lotin harfi (A–Z), masalan: TMA")),
+ });
+ export type CustomerInput = z.infer<typeof customerInput>;
+ 
+ export class PhoneTakenError extends Error {}
++export class PrefixTakenError extends Error {}
++/** The owner phone belongs to a test account but the new organisation is real (or the other way round). */
++export class TestDataMixError extends Error {}
+ 
++/**
++ * D-64: PRINTORA registers a customer organisation and its owner.
++ * is_test is decided ONLY by the server (local test mode, PO 2026-11-09) — `input` has no such field and
++ * customerInput strips unknown keys, so a request cannot set it. The database refuses mixing test and
++ * real data in memberships and orders (008_test_data_separation.sql).
++ */
+ export async function registerCustomer(ctx: Ctx, input: CustomerInput) {
++  const isTest = localTestMode();
+   return withContext(ctx, async (db) => {
+-    const org = await db.query(
+-      "insert into organizations(org_type, name, contact_phone, address, created_by) values ('CENTER',$1,$2,$3,$4) returning id",
+-      [input.orgName, input.ownerPhone, input.address, ctx.userId],
+-    );
++    const taken = await db.query("select 1 from organizations where order_prefix = $1", [input.orderPrefix]);
++    if (taken.rowCount) throw new PrefixTakenError(`«${input.orderPrefix}» prefiksi boshqa mijozga berilgan`);
++    let org;
++    try {
++      org = await db.query(
++        "insert into organizations(org_type, name, contact_phone, address, created_by, order_prefix, is_test) values ('CENTER',$1,$2,$3,$4,$5,$6) returning id",
++        [input.orgName, input.ownerPhone, input.address, ctx.userId, input.orderPrefix, isTest],
++      );
++    } catch (e) {
++      // two registrations with the same prefix at the same moment: the unique constraint decides
++      if ((e as { code?: string; constraint?: string }).constraint === "organizations_order_prefix_uniq") {
++        throw new PrefixTakenError(`«${input.orderPrefix}» prefiksi boshqa mijozga berilgan`);
++      }
++      throw e;
++    }
+     const orgId = org.rows[0].id as string;
+     let userId: string;
+-    const existing = await db.query("select id, (select count(*) from internal_roles ir where ir.user_id = users.id)::int as internal from users where phone = $1", [input.ownerPhone]);
++    const existing = await db.query("select id, is_test, (select count(*) from internal_roles ir where ir.user_id = users.id)::int as internal from users where phone = $1", [input.ownerPhone]);
+     if (existing.rowCount) {
+       if (existing.rows[0].internal) throw new PhoneTakenError("Bu raqam PRINTORA xodimiga tegishli");
++      if (existing.rows[0].is_test !== isTest) {
++        throw new TestDataMixError(isTest
++          ? "Bu raqam haqiqiy akkauntga tegishli — uni sinov tashkilotiga ulab bo‘lmaydi"
++          : "Bu raqam sinov akkauntiga tegishli — uni haqiqiy tashkilotga ulab bo‘lmaydi");
++      }
+       userId = existing.rows[0].id; // one global account may belong to several organisations
+     } else {
+-      userId = (await db.query("insert into users(phone, full_name) values ($1,$2) returning id", [input.ownerPhone, input.ownerName])).rows[0].id;
++      userId = (await db.query("insert into users(phone, full_name, is_test) values ($1,$2,$3) returning id", [input.ownerPhone, input.ownerName, isTest])).rows[0].id;
+     }
+     await db.query("insert into memberships(user_id, org_id, role) values ($1,$2,'OWNER')", [userId, orgId]);
+-    await audit(db, { zone: ctx.zone, actorUserId: ctx.userId, orgId, action: "customer.register", entity: "organization", entityId: orgId, details: { name: input.orgName, owner_user_id: userId } });
++    await audit(db, { zone: ctx.zone, actorUserId: ctx.userId, orgId, action: "customer.register", entity: "organization", entityId: orgId, details: { name: input.orgName, owner_user_id: userId, order_prefix: input.orderPrefix, is_test: isTest } });
+     return orgId;
+   });
+ }
+@@ -47,7 +78,7 @@
+ export async function listCustomers(ctx: Ctx) {
+   return withContext(ctx, async (db) => {
+     const r = await db.query(
+-      `select o.id, o.name, o.address, o.status, o.is_test, o.created_at,
++      `select o.id, o.name, o.address, o.status, o.is_test, o.created_at, o.order_prefix,
+               (select string_agg(u.full_name || ' · ' || regexp_replace(u.phone, '^\\+998(\\d{2})(\\d{3})(\\d{2})(\\d{2})$', '+998 \\1 \\2 \\3 \\4'), ', ' order by u.full_name)
+                  from memberships m join users u on u.id = m.user_id where m.org_id = o.id and m.role = 'OWNER') as owners
+          from organizations o order by o.created_at desc`,
+@@ -55,6 +86,7 @@
+     return r.rows.map((x) => ({
+       id: x.id as string, name: x.name as string, address: (x.address as string) ?? null, status: x.status as string,
+       isTest: x.is_test as boolean, createdAt: x.created_at as Date, owners: (x.owners as string) ?? "",
++      orderPrefix: x.order_prefix as string,
+     }));
+   });
+ }
+
+diff --printora a/src/lib/services/orders.ts b/src/lib/services/orders.ts
+--- a/src/lib/services/orders.ts
++++ b/src/lib/services/orders.ts
+@@ -1,6 +1,7 @@
+ import { z } from "zod";
+ import { withContext, type Ctx } from "@/lib/db";
+ import { audit } from "@/lib/audit";
++import { orderCode } from "@/lib/orderNumber";
+ 
+ export const ORDER_STATUSES = ["NEW", "CONFIRMED", "PRINTING", "READY", "DELIVERED", "CANCELLED"] as const;
+ export type OrderStatus = (typeof ORDER_STATUSES)[number];
+@@ -22,27 +23,105 @@
+ export const internalOrderInput = orderInput.extend({ orgId: z.string().uuid("Mijozni tanlang") });
+ 
+ export class OrderError extends Error {
+-  constructor(public code: "book_unavailable" | "org_unavailable", message: string) { super(message); }
++  constructor(
++    public code: "book_unavailable" | "org_unavailable" | "not_found" | "status_not_allowed" | "status_conflict" | "delivery_evidence_required" | "test_data_mix",
++    message: string,
++    public current?: OrderStatus,
++  ) { super(message); }
+ }
+ 
+ /**
++ * Step 3 — allowed status changes (v0.1 technical default, PROPOSED DEFAULT; mirrors
++ * order_status_allowed() in db/migrations/006_order_status.sql, which the database enforces).
++ * Cancelling after printing has started needs D-57 (PROPOSED DEFAULT) and is not offered in v0.1.
++ */
++export const STATUS_FLOW: Record<OrderStatus, readonly OrderStatus[]> = {
++  NEW: ["CONFIRMED", "CANCELLED"],
++  CONFIRMED: ["PRINTING", "CANCELLED"],
++  PRINTING: ["READY"],
++  READY: ["DELIVERED"],
++  DELIVERED: [],
++  CANCELLED: [],
++};
++export const MAX_STATUS_NOTE = 500;
++
++/**
++ * K-23 (PO decision 2026-11-09): D-55 handover evidence (QR scan + customer e-signature) is not
++ * implemented yet, so marking an order DELIVERED without evidence is allowed ONLY in local testing:
++ * ALLOW_UNVERIFIED_DELIVERY=1 and NODE_ENV is not "production". Otherwise the server refuses.
++ * D-55 must be implemented before any real (production) use.
++ */
++export function unverifiedDeliveryAllowed(env: Record<string, string | undefined> = process.env): boolean {
++  return env.ALLOW_UNVERIFIED_DELIVERY === "1" && env.NODE_ENV !== "production";
++}
++
++export const statusInput = z.object({
++  from: z.enum(ORDER_STATUSES),
++  to: z.enum(ORDER_STATUSES),
++  note: z.string().trim().max(MAX_STATUS_NOTE, `Ko‘pi bilan ${MAX_STATUS_NOTE} belgi`).optional().transform((s) => (s ? s : null)),
++}).superRefine((v, c) => {
++  if (v.to === "CANCELLED" && !v.note) c.addIssue({ code: "custom", path: ["note"], message: "Bekor qilish sababini yozing" });
++});
++export type StatusInput = z.infer<typeof statusInput>;
++
++/**
++ * Changes an order status (PRINTORA staff only). `from` is the status the user saw: if the order
++ * was changed meanwhile, nothing is written and status_conflict is returned (no lost updates).
++ * The database checks the transition again and writes the history row itself (trigger).
++ */
++export async function changeOrderStatus(ctx: Ctx, id: string, input: StatusInput): Promise<{ status: OrderStatus }> {
++  if (ctx.zone !== "internal") throw new OrderError("status_not_allowed", "Holatni faqat PRINTORA xodimi o‘zgartiradi");
++  if (!STATUS_FLOW[input.from].includes(input.to)) throw new OrderError("status_not_allowed", "Bu holatga o‘tkazib bo‘lmaydi");
++  if (input.to === "DELIVERED" && !unverifiedDeliveryAllowed()) {
++    throw new OrderError("delivery_evidence_required", "«Yetkazildi» uchun topshirish dalili (QR va mijoz imzosi, D-55) kerak. Hozir faqat lokal sinov rejimida mumkin.");
++  }
++  return withContext(ctx, async (db) => {
++    await db.query("select set_config('app.status_note', $1, true)", [input.note ?? ""]);
++    const r = await db.query(
++      "update orders o set status = $2, updated_at = now() from organizations g where o.id = $1 and o.status = $3 and g.id = o.org_id returning o.org_id, o.org_number, g.order_prefix",
++      [id, input.to, input.from],
++    );
++    if (!r.rowCount) {
++      const cur = await db.query("select status from orders where id = $1", [id]);
++      if (!cur.rowCount) throw new OrderError("not_found", "Buyurtma topilmadi");
++      throw new OrderError("status_conflict", "Buyurtma holati boshqa xodim tomonidan o‘zgartirilgan. Sahifani yangilang.", cur.rows[0].status);
++    }
++    await audit(db, {
++      zone: ctx.zone, actorUserId: ctx.userId, orgId: r.rows[0].org_id, action: "order.status", entity: "order", entityId: id,
++      details: { code: orderCode(r.rows[0].order_prefix, r.rows[0].org_number), from: input.from, to: input.to, note: input.note },
++    });
++    return { status: input.to };
++  });
++}
++
++/**
+  * Places an order. Prices come ONLY from the database at the moment of ordering and are
+  * frozen into order_items (D-37); the client never sends prices.
+  * - zone "workspace": order for the caller's active organisation (RLS enforces org_id).
+  * - zone "internal": PRINTORA staff place an order on behalf of a customer (placed_via = PRINTORA).
+  */
+-export async function placeOrder(ctx: Ctx, orgId: string, input: OrderInput): Promise<{ id: string; number: number; totalTiyin: number }> {
++export async function placeOrder(ctx: Ctx, orgId: string, input: OrderInput): Promise<{ id: string; code: string; orgNumber: number; totalTiyin: number }> {
+   if (ctx.zone === "workspace" && ctx.orgId !== orgId) throw new Error("workspace order must target the active organisation");
+   return withContext(ctx, async (db) => {
+-    const org = await db.query("select id from organizations where id = $1 and status = 'ACTIVE'", [orgId]);
++    const org = await db.query("select id, order_prefix, is_test from organizations where id = $1 and status = 'ACTIVE'", [orgId]);
+     if (!org.rowCount) throw new OrderError("org_unavailable", "Mijoz topilmadi yoki faol emas");
++    // PO 2026-11-09: a test account cannot place an order for a real organisation and vice versa
++    // (the database refuses it too — orders_test_data_separation)
++    if (ctx.userId) {
++      const u = await db.query("select is_test from users where id = $1", [ctx.userId]);
++      if (u.rowCount && u.rows[0].is_test !== org.rows[0].is_test) {
++        throw new OrderError("test_data_mix", "Sinov va haqiqiy ma’lumotlarni aralashtirib bo‘lmaydi: hisob va tashkilot turi har xil");
++      }
++    }
+ 
+     const ids = input.items.map((i) => i.bookId);
+     // K-13: shared lock per book (in id order). A price change takes the exclusive lock, so the
+     // price read here is the price in force when this order commits. Advisory locks need no UPDATE
+     // right, unlike FOR SHARE under RLS.
+     await db.query("select pg_advisory_xact_lock_shared(hashtextextended('book:' || x::text, 0)) from unnest($1::uuid[]) x order by x", [ids]);
+-    const books = await db.query("select id, title, price_tiyin from books where id = any($1::uuid[]) and is_active", [ids]);
++    // PO 2026-11-09: test organisations order only test books, real organisations only real books
++    // (also enforced by the database, 008_test_data_separation.sql)
++    const books = await db.query("select id, title, price_tiyin from books where id = any($1::uuid[]) and is_active and is_test = $2", [ids, org.rows[0].is_test]);
+     if (books.rowCount !== ids.length) throw new OrderError("book_unavailable", "Tanlangan kitoblardan biri katalogda yo‘q yoki yashirilgan");
+     const byId = new Map(books.rows.map((b) => [b.id as string, b]));
+ 
+@@ -54,10 +133,11 @@
+     const total = lines.reduce((s, l) => s + l.total, 0n);
+ 
+     const o = await db.query(
+-      "insert into orders(org_id, total_tiyin, note, created_by, placed_via) values ($1,$2,$3,$4,$5) returning id, number",
++      "insert into orders(org_id, total_tiyin, note, created_by, placed_via) values ($1,$2,$3,$4,$5) returning id, org_number",
+       [orgId, total.toString(), input.note, ctx.userId, ctx.zone === "internal" ? "PRINTORA" : "WORKSPACE"],
+     );
+-    const { id, number } = o.rows[0];
++    const { id, org_number: orgNumber } = o.rows[0]; // D-66: assigned by the database (per organisation)
++    const code = orderCode(org.rows[0].order_prefix, orgNumber);
+     for (const l of lines) {
+       await db.query(
+         `insert into order_items(order_id, org_id, book_id, title_snapshot, unit_price_tiyin, quantity, line_total_tiyin)
+@@ -67,32 +147,35 @@
+     }
+     await audit(db, {
+       zone: ctx.zone, actorUserId: ctx.userId, orgId, action: "order.create", entity: "order", entityId: id,
+-      details: { number: Number(number), total_tiyin: total.toString(), lines: lines.length, placed_via: ctx.zone === "internal" ? "PRINTORA" : "WORKSPACE" },
++      details: { code, total_tiyin: total.toString(), lines: lines.length, placed_via: ctx.zone === "internal" ? "PRINTORA" : "WORKSPACE" },
+     });
+-    return { id, number: Number(number), totalTiyin: Number(total) };
++    return { id, code, orgNumber, totalTiyin: Number(total) };
+   });
+ }
+ 
+ export interface OrderRow {
+-  id: string; number: number; status: OrderStatus; totalTiyin: number; createdAt: Date;
++  /** D-66: displayed number, e.g. TMA-000001 (prefix + per-organisation sequence). */
++  code: string; orgNumber: number;
++  id: string; status: OrderStatus; totalTiyin: number; createdAt: Date;
+   placedVia: "WORKSPACE" | "PRINTORA"; orgId: string; orgName: string; lines: number; copies: number;
+ }
+ 
+-export async function listOrders(ctx: Ctx, filter: { orgId?: string } = {}): Promise<OrderRow[]> {
++export async function listOrders(ctx: Ctx, filter: { orgId?: string; status?: OrderStatus } = {}): Promise<OrderRow[]> {
+   return withContext(ctx, async (db) => {
+     const r = await db.query(
+-      `select o.id, o.number, o.status, o.total_tiyin, o.created_at, o.placed_via, o.org_id, g.name as org_name,
++      `select o.id, o.org_number, g.order_prefix, o.status, o.total_tiyin, o.created_at, o.placed_via, o.org_id, g.name as org_name,
+               count(i.id)::int as lines, coalesce(sum(i.quantity), 0)::int as copies
+          from orders o join organizations g on g.id = o.org_id
+          left join order_items i on i.order_id = o.id
+         where ($1::uuid is null or o.org_id = $1)
+-        group by o.id, g.name
++          and ($2::text is null or o.status = $2)
++        group by o.id, g.name, g.order_prefix
+         order by o.created_at desc
+         limit 200`,
+-      [filter.orgId ?? null],
++      [filter.orgId ?? null, filter.status ?? null],
+     );
+     return r.rows.map((x) => ({
+-      id: x.id, number: Number(x.number), status: x.status, totalTiyin: Number(x.total_tiyin), createdAt: x.created_at,
++      id: x.id, code: orderCode(x.order_prefix, x.org_number), orgNumber: x.org_number, status: x.status, totalTiyin: Number(x.total_tiyin), createdAt: x.created_at,
+       placedVia: x.placed_via, orgId: x.org_id, orgName: x.org_name, lines: x.lines, copies: x.copies,
+     }));
+   });
+@@ -101,7 +184,7 @@
+ export async function getOrder(ctx: Ctx, id: string) {
+   return withContext(ctx, async (db) => {
+     const o = await db.query(
+-      `select o.*, g.name as org_name, u.full_name as creator
++      `select o.*, g.name as org_name, g.order_prefix, u.full_name as creator
+          from orders o join organizations g on g.id = o.org_id
+          left join users u on u.id = o.created_by
+         where o.id = $1`,
+@@ -112,12 +195,25 @@
+       "select title_snapshot, unit_price_tiyin, quantity, line_total_tiyin from order_items where order_id = $1 order by title_snapshot",
+       [id],
+     );
++    // Status history. Staff names are shown only inside PRINTORA (like `creator`, which RLS already hides from customers).
++    const ev = await db.query(
++      `select e.from_status, e.to_status, e.note, e.changed_at, ${ctx.zone === "internal" ? "u.full_name" : "null"} as changed_by_name
++         from order_status_events e left join users u on u.id = e.changed_by
++        where e.order_id = $1
++        order by e.id`,
++      [id],
++    );
+     const x = o.rows[0];
+     return {
+-      id: x.id as string, number: Number(x.number), status: x.status as OrderStatus, totalTiyin: Number(x.total_tiyin),
+-      note: (x.note as string) ?? null, createdAt: x.created_at as Date, placedVia: x.placed_via as "WORKSPACE" | "PRINTORA",
++      id: x.id as string, code: orderCode(x.order_prefix, x.org_number), orgNumber: x.org_number as number, status: x.status as OrderStatus, totalTiyin: Number(x.total_tiyin),
++      note: (x.note as string) ?? null, createdAt: x.created_at as Date, updatedAt: x.updated_at as Date,
++      placedVia: x.placed_via as "WORKSPACE" | "PRINTORA",
+       orgId: x.org_id as string, orgName: x.org_name as string, creator: (x.creator as string) ?? null,
+       items: items.rows.map((i) => ({ title: i.title_snapshot as string, unitTiyin: Number(i.unit_price_tiyin), quantity: i.quantity as number, totalTiyin: Number(i.line_total_tiyin) })),
++      history: ev.rows.map((e) => ({
++        from: e.from_status as OrderStatus, to: e.to_status as OrderStatus, note: (e.note as string) ?? null,
++        at: e.changed_at as Date, by: (e.changed_by_name as string) ?? null,
++      })),
+     };
+   });
+ }
+
+diff --printora a/src/lib/testMode.ts b/src/lib/testMode.ts
+--- /dev/null
++++ b/src/lib/testMode.ts
+@@ -1,0 +1,31 @@
++/**
++ * Local test mode (PO decision 2026-11-09). Controlled ONLY on the server by the environment —
++ * never by a form field or API input.
++ *
++ * - PRINTORA_LOCAL_TEST_MODE=1 and NODE_ENV is not "production": organisations, their new owner
++ *   accounts and books created through the interface are stored as TEST data (is_test = true).
++ * - Otherwise (normal local mode, production): is_test = false.
++ * - In production the setting is refused outright: the server does not start (see src/instrumentation.ts),
++ *   and even if it did, localTestMode() still returns false.
++ */
++type Env = Record<string, string | undefined>;
++
++export function localTestMode(env: Env = process.env): boolean {
++  return env.PRINTORA_LOCAL_TEST_MODE === "1" && env.NODE_ENV !== "production";
++}
++
++/** Settings that must never be active in production. Any value other than empty or "0" counts as set. */
++export function startupProblems(env: Env = process.env): string[] {
++  if (env.NODE_ENV !== "production") return [];
++  const v = env.PRINTORA_LOCAL_TEST_MODE;
++  return v !== undefined && v !== "" && v !== "0"
++    ? ["PRINTORA_LOCAL_TEST_MODE is set in production — local test mode is not allowed there"]
++    : [];
++}
++
++/** Called once when the server starts (src/instrumentation.ts). Throws, so the server refuses to start. */
++export function assertSafeStartup(env: Env = process.env): void {
++  const problems = startupProblems(env);
++  if (problems.length) throw new Error("PRINTORA: refusing to start — " + problems.join("; "));
++}
++
+
+diff --printora a/tests/books.test.ts b/tests/books.test.ts
+--- a/tests/books.test.ts
++++ b/tests/books.test.ts
+@@ -1,4 +1,4 @@
+-import { afterAll, beforeEach, describe, expect, it } from "vitest";
++import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+ import { closePool, withContext } from "@/lib/db";
+ import { bookInput, createBook, getBook, listCatalog, updateBook } from "@/lib/services/books";
+ import { customerInput, registerCustomer, PhoneTakenError } from "@/lib/services/customers";
+@@ -7,7 +7,9 @@
+ import { fixtures, resetDb } from "./helpers";
+ 
+ let f: Awaited<ReturnType<typeof fixtures>>;
+-beforeEach(async () => { await resetDb(); f = await fixtures(); });
++// fixtures are TEST data, so registrations here run in local test mode (independent of the developer's .env)
++beforeEach(async () => { vi.stubEnv("PRINTORA_LOCAL_TEST_MODE", "1"); await resetDb(); f = await fixtures(); });
++afterEach(() => { vi.unstubAllEnvs(); });
+ afterAll(async () => { await closePool(); });
+ const internal = () => ({ zone: "internal" as const, userId: f.admin });
+ 
+@@ -67,7 +69,7 @@
+ 
+ describe("customer registration (D-64)", () => {
+   it("creates organisation, owner account and OWNER membership", async () => {
+-    const orgId = await registerCustomer(internal(), customerInput.parse({ orgName: "Yangi markaz", ownerName: "Ali Valiyev", ownerPhone: "93 111 22 33" }));
++    const orgId = await registerCustomer(internal(), customerInput.parse({ orgName: "Yangi markaz", ownerName: "Ali Valiyev", ownerPhone: "93 111 22 33", orderPrefix: "YM" }));
+     const r = await withContext({ zone: "internal", userId: f.admin }, (db) =>
+       db.query("select o.name, u.phone, m.role from memberships m join users u on u.id=m.user_id join organizations o on o.id=m.org_id where o.id=$1", [orgId]),
+     );
+@@ -75,13 +77,13 @@
+   });
+ 
+   it("an existing customer account can own a second organisation (one global account)", async () => {
+-    await registerCustomer(internal(), customerInput.parse({ orgName: "Ikkinchi markaz", ownerName: "Owner A", ownerPhone: "90 000 00 11" }));
++    await registerCustomer(internal(), customerInput.parse({ orgName: "Ikkinchi markaz", ownerName: "Owner A", ownerPhone: "90 000 00 11", orderPrefix: "IM" }));
+     const n = await withContext({ zone: "internal", userId: f.admin }, (db) => db.query("select count(*)::int n from memberships where user_id = $1", [f.userA]));
+     expect(n.rows[0].n).toBe(2);
+   });
+ 
+   it("a PRINTORA staff phone cannot be made a customer owner", async () => {
+-    await expect(registerCustomer(internal(), customerInput.parse({ orgName: "X markaz", ownerName: "Admin", ownerPhone: "90 000 00 01" }))).rejects.toBeInstanceOf(PhoneTakenError);
++    await expect(registerCustomer(internal(), customerInput.parse({ orgName: "X markaz", ownerName: "Admin", ownerPhone: "90 000 00 01", orderPrefix: "XM" }))).rejects.toBeInstanceOf(PhoneTakenError);
+   });
+ });
+ 
+
+diff --printora a/tests/db_roles.test.ts b/tests/db_roles.test.ts
+--- a/tests/db_roles.test.ts
++++ b/tests/db_roles.test.ts
+@@ -1,7 +1,7 @@
+ /** K-08 (review №2): practical verification of database role configuration on a live PostgreSQL. */
+ import { describe, expect, it } from "vitest";
+ import pg from "pg";
+-import { appUrl, migratorUrl } from "./helpers";
++import { appUrl, expectPgError, migratorUrl, PG } from "./helpers";
+ 
+ async function as<T>(url: string, fn: (c: pg.Client) => Promise<T>): Promise<T> {
+   const c = new pg.Client({ connectionString: url });
+@@ -23,7 +23,7 @@
+   it("printora_app is not a member of any other role (cannot SET ROLE to the owner)", async () => {
+     const r = await app((c) => c.query("select count(*)::int n from pg_auth_members m join pg_roles r on r.oid = m.member where r.rolname = 'printora_app'"));
+     expect(r.rows[0].n).toBe(0);
+-    await expect(app((c) => c.query("set role printora_migrator"))).rejects.toThrow(/permission denied/);
++    await expectPgError(app((c) => c.query("set role printora_migrator")), PG.setRoleDenied);
+   });
+ 
+   it("printora_app owns no tables, functions or sequences", async () => {
+@@ -35,19 +35,19 @@
+ });
+ 
+ describe("K-08: printora_app cannot change structure or security", () => {
+-  const denied = [
+-    ["create table", "create table x(id int)"],
+-    ["create temp table", "create temp table x(id int)"],
+-    ["create function", "create function f() returns int language sql as 'select 1'"],
+-    ["alter policy / disable RLS", "alter table orders disable row level security"],
+-    ["drop policy", "drop policy orders_select on orders"],
+-    ["truncate tenant table", "truncate orders"],
+-    ["write internal roles", "insert into internal_roles(user_id, role) values (gen_random_uuid(),'PLATFORM_OWNER')"],
+-    ["read migrations table", "select * from schema_migrations"],
++  const denied: [string, string, typeof PG.denied | typeof PG.tempDenied][] = [
++    ["create table", "create table x(id int)", PG.denied],
++    ["create temp table", "create temp table x(id int)", PG.tempDenied],
++    ["create function", "create function f() returns int language sql as 'select 1'", PG.denied],
++    ["alter policy / disable RLS", "alter table orders disable row level security", PG.denied],
++    ["drop policy", "drop policy orders_select on orders", PG.denied],
++    ["truncate tenant table", "truncate orders", PG.denied],
++    ["write internal roles", "insert into internal_roles(user_id, role) values (gen_random_uuid(),'PLATFORM_OWNER')", PG.denied],
++    ["read migrations table", "select * from schema_migrations", PG.denied],
+   ];
+-  for (const [name, sql] of denied) {
++  for (const [name, sql, want] of denied) {
+     it(`denied: ${name}`, async () => {
+-      await expect(app((c) => c.query(sql))).rejects.toThrow(/permission denied|must be owner|not owner/);
++      await expectPgError(app((c) => c.query(sql)), want);
+     });
+   }
+   it("GRANT by a non-owner has no effect (PostgreSQL only warns, so the privilege is checked)", async () => {
+@@ -58,7 +58,7 @@
+   it("cannot turn row security off for itself", async () => {
+     await app(async (c) => {
+       await c.query("set row_security = off");
+-      await expect(c.query("select * from orders")).rejects.toThrow(/row-level security/);
++      await expectPgError(c.query("select * from orders"), PG.rlsOff);
+     });
+   });
+ });
+
+diff --printora a/tests/helpers.ts b/tests/helpers.ts
+--- a/tests/helpers.ts
++++ b/tests/helpers.ts
+@@ -1,5 +1,43 @@
+ import pg from "pg";
++import { expect } from "vitest";
+ 
++/**
++ * K-21: PostgreSQL errors are checked by SQLSTATE and by the server routine that raised them —
++ * never by message text, which depends on the server's lc_messages (e.g. Russian on a localised install).
++ */
++export const PG = {
++  /** 42501 from the privilege check: missing GRANT, not the owner, SET ROLE refused. */
++  denied: { code: "42501", routine: "aclcheck_error" },
++  /** 42501 when SET ROLE to a role the user is not a member of. */
++  setRoleDenied: { code: "42501", routine: "call_string_check_hook" },
++  /** 42501 when the role has no TEMP privilege on the database. */
++  tempDenied: { code: "42501", routine: "InitTempTableNamespace" },
++  /** 42501 from a row-level security WITH CHECK policy (new row refused). */
++  rls: { code: "42501", routine: "ExecWithCheckOptions" },
++  /** 42501 because the query would be filtered by RLS while row_security = off. */
++  rlsOff: { code: "42501", routine: "check_enable_rls" },
++  /** P0001 from our own RAISE EXCEPTION in a trigger (message text is ours, not localised). */
++  raised: { code: "P0001" },
++  check: (constraint: string) => ({ code: "23514", constraint }),
++  foreignKey: (constraint: string) => ({ code: "23503", constraint }),
++} as const;
++
++type Want = { code: string; routine?: string; constraint?: string; message?: RegExp };
++
++/** Awaits a promise that must fail with the given PostgreSQL error. */
++export async function expectPgError(p: Promise<unknown>, want: Want) {
++  const err = (await p.then(
++    () => { throw new Error("expected a PostgreSQL error, but the statement succeeded"); },
++    (e: unknown) => e,
++  )) as { code?: string; routine?: string; constraint?: string; message?: string };
++  const got: Record<string, unknown> = { code: err.code };
++  if (want.routine) got.routine = err.routine;
++  if (want.constraint) got.constraint = err.constraint;
++  const { message, ...rest } = want;
++  expect(got, `PostgreSQL error: ${err.message}`).toEqual(rest);
++  if (message) expect(err.message).toMatch(message);
++}
++
+ const e = process.env;
+ export const migratorUrl = () =>
+   `postgres://printora_migrator:${encodeURIComponent(e.DB_MIGRATOR_PASSWORD!)}@${e.DB_HOST}:${e.DB_PORT}/${e.DB_NAME}`;
+@@ -9,7 +47,7 @@
+ export async function resetDb() {
+   const c = new pg.Client({ connectionString: migratorUrl() });
+   await c.connect();
+-  await c.query(`truncate audit_log, order_items, orders, book_prices, books, sessions, otp_challenges,
++  await c.query(`truncate audit_log, order_status_events, order_items, order_number_counters, orders, book_prices, books, sessions, otp_challenges,
+                  memberships, organizations, internal_roles, users restart identity cascade`);
+   await c.end();
+ }
+@@ -26,8 +64,8 @@
+     const ins = async (sql: string, p: unknown[]) => (await db.query(sql, p)).rows[0].id as string;
+     const admin = await ins("insert into users(phone, full_name, is_test) values ('+998900000001','Admin',true) returning id", []);
+     await db.query("insert into internal_roles(user_id, role) values ($1,'PRINTORA_ADMIN')", [admin]);
+-    const orgA = await ins("insert into organizations(name, is_test) values ('Org A', true) returning id", []);
+-    const orgB = await ins("insert into organizations(name, is_test) values ('Org B', true) returning id", []);
++    const orgA = await ins("insert into organizations(name, is_test, order_prefix) values ('Org A', true, 'OA') returning id", []);
++    const orgB = await ins("insert into organizations(name, is_test, order_prefix) values ('Org B', true, 'OB') returning id", []);
+     const userA = await ins("insert into users(phone, full_name, is_test) values ('+998900000011','Owner A',true) returning id", []);
+     const userB = await ins("insert into users(phone, full_name, is_test) values ('+998900000012','Owner B',true) returning id", []);
+     await db.query("insert into memberships(user_id, org_id, role) values ($1,$2,'OWNER'), ($3,$4,'OWNER')", [userA, orgA, userB, orgB]);
+
+diff --printora a/tests/order_numbers.test.ts b/tests/order_numbers.test.ts
+--- /dev/null
++++ b/tests/order_numbers.test.ts
+@@ -1,0 +1,136 @@
++/** D-66 / Q-50: per-organisation order numbers with a prefix (PO decisions 2026-11-09). Rules: db/migrations/007_order_numbers.sql. */
++import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
++import pg from "pg";
++import { NextRequest } from "next/server";
++import { closePool, withContext } from "@/lib/db";
++import { createSession } from "@/lib/auth/session";
++import { orderCode } from "@/lib/orderNumber";
++import { customerInput, PrefixTakenError, registerCustomer } from "@/lib/services/customers";
++import { getOrder, listOrders, orderInput, placeOrder } from "@/lib/services/orders";
++import { POST as customersRoute } from "@/app/api/v1/internal/customers/route";
++import { expectPgError, fixtures, migratorUrl, PG, resetDb } from "./helpers";
++
++let f: Awaited<ReturnType<typeof fixtures>>;
++// fixtures are TEST data, so registrations here run in local test mode (independent of the developer's .env)
++beforeEach(async () => { vi.stubEnv("PRINTORA_LOCAL_TEST_MODE", "1"); await resetDb(); f = await fixtures(); });
++afterEach(() => { vi.unstubAllEnvs(); });
++afterAll(async () => { await closePool(); });
++const A = () => ({ zone: "workspace" as const, orgId: f.orgA, userId: f.userA });
++const B = () => ({ zone: "workspace" as const, orgId: f.orgB, userId: f.userB });
++const I = () => ({ zone: "internal" as const, userId: f.admin });
++const one = () => orderInput.parse({ items: [{ bookId: f.book1, quantity: 1 }] });
++async function owner<T>(fn: (c: pg.Client) => Promise<T>): Promise<T> {
++  const c = new pg.Client({ connectionString: migratorUrl() });
++  await c.connect();
++  try { return await fn(c); } finally { await c.end(); }
++}
++const reg = (orgName: string, phone: string, orderPrefix: string) =>
++  registerCustomer(I(), customerInput.parse({ orgName, ownerName: "Mas'ul", ownerPhone: phone, orderPrefix }));
++
++describe("D-66: displayed order number", () => {
++  it("prefix + 6-digit per-organisation number, never truncated", () => {
++    expect(orderCode("TMA", 1)).toBe("TMA-000001");
++    expect(orderCode("AB", 123456)).toBe("AB-123456");
++    expect(orderCode("ABCD", 1234567)).toBe("ABCD-1234567");
++  });
++});
++
++describe("Q-50: prefix is given at registration — 2–4 capital Latin letters, unique, never changed", () => {
++  it("validation: upper-cases input; refuses wrong length, digits, non-Latin letters, empty", () => {
++    const base = { orgName: "Markaz", ownerName: "Mas'ul", ownerPhone: "93 000 00 01" };
++    expect(customerInput.parse({ ...base, orderPrefix: " tma " }).orderPrefix).toBe("TMA");
++    for (const p of ["AB", "ABC", "ABCD"]) expect(customerInput.safeParse({ ...base, orderPrefix: p }).success).toBe(true);
++    for (const p of ["", "A", "ABCDE", "A1", "A-B", "ТМА", "ŞAM", "A B"]) {
++      expect([p, customerInput.safeParse({ ...base, orderPrefix: p }).success]).toEqual([p, false]);
++    }
++    expect(customerInput.safeParse(base).success).toBe(false); // mandatory (PO 2026-11-09, item 4)
++  });
++
++  it("registration stores the prefix; the same prefix for a second organisation is refused", async () => {
++    const id = await reg("Yangi markaz", "93 111 22 33", "ym");
++    const r = await withContext(I(), (db) => db.query("select order_prefix from organizations where id = $1", [id]));
++    expect(r.rows[0].order_prefix).toBe("YM");
++    await expect(reg("Boshqa markaz", "93 111 22 34", "YM")).rejects.toBeInstanceOf(PrefixTakenError);
++    await expect(reg("Uchinchi markaz", "93 111 22 35", "OA")).rejects.toBeInstanceOf(PrefixTakenError); // fixture org A
++    const n = await withContext(I(), (db) => db.query("select count(*)::int n from organizations where name in ('Boshqa markaz','Uchinchi markaz')"));
++    expect(n.rows[0].n).toBe(0); // nothing half-created
++  });
++
++  it("API: duplicate prefix → 409 prefix_taken on the orderPrefix field", async () => {
++    const { token } = await createSession(f.admin);
++    const req = new NextRequest("http://localhost:3000/api/v1/internal/customers", {
++      method: "POST",
++      headers: { "content-type": "application/json", host: "localhost:3000", origin: "http://localhost:3000", cookie: `printora_session=${token}` },
++      body: JSON.stringify({ orgName: "Nusxa markaz", ownerName: "Mas'ul", ownerPhone: "93 222 33 44", orderPrefix: "ob" }),
++    });
++    const res = await customersRoute(req);
++    const body = await res.json();
++    expect([res.status, body.error.code, Object.keys(body.error.details)]).toEqual([409, "prefix_taken", ["orderPrefix"]]);
++  });
++
++  it("database: prefix is required, must match the format and be unique", async () => {
++    await owner(async (c) => {
++      await expectPgError(c.query("insert into organizations(name, is_test) values ('No prefix', true)"), { code: "23502" });
++      await expectPgError(c.query("insert into organizations(name, is_test, order_prefix) values ('Lower', true, 'ab')"), PG.check("organizations_order_prefix_format"));
++      await expectPgError(c.query("insert into organizations(name, is_test, order_prefix) values ('Long', true, 'ABCDE')"), PG.check("organizations_order_prefix_format"));
++      await expectPgError(c.query("insert into organizations(name, is_test, order_prefix) values ('Dup', true, 'OA')"), { code: "23505", constraint: "organizations_order_prefix_uniq" });
++    });
++  });
++
++  it("database: the prefix can never be changed — not by staff, not even by the owner role", async () => {
++    await expectPgError(withContext(I(), (db) => db.query("update organizations set order_prefix = 'ZZ' where id = $1", [f.orgA])), { ...PG.raised, message: /cannot be changed/ });
++    await owner(async (c) => {
++      await expectPgError(c.query("update organizations set order_prefix = 'ZZ' where id = $1", [f.orgA]), { ...PG.raised, message: /cannot be changed/ });
++    });
++    // other fields of the organisation can still be edited by staff
++    expect((await withContext(I(), (db) => db.query("update organizations set address = 'Yangi manzil' where id = $1", [f.orgA]))).rowCount).toBe(1);
++  });
++});
++
++describe("D-66: numbers are sequential per organisation", () => {
++  it("each organisation counts from 1 on its own (A-000001 and B-000001 can coexist)", async () => {
++    expect((await placeOrder(A(), f.orgA, one())).code).toBe("OA-000001");
++    expect((await placeOrder(A(), f.orgA, one())).code).toBe("OA-000002");
++    expect((await placeOrder(B(), f.orgB, one())).code).toBe("OB-000002"); // OB-000001 is the fixture order
++    expect((await placeOrder(I(), f.orgA, one())).code).toBe("OA-000003"); // PRINTORA on behalf of A uses A's sequence
++    const mine = await listOrders(A());
++    expect(mine.map((o) => o.code).sort()).toEqual(["OA-000001", "OA-000002", "OA-000003"]);
++  });
++
++  it("parallel orders of one organisation get distinct consecutive numbers", async () => {
++    const r = await Promise.all(Array.from({ length: 10 }, () => placeOrder(A(), f.orgA, one())));
++    expect(r.map((x) => x.orgNumber).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
++  });
++
++  it("the caller cannot choose a number; nobody in the app can change it", async () => {
++    const r = await withContext(I(), async (db) => {
++      const o = await db.query("insert into orders(org_id, total_tiyin, created_by, placed_via, org_number) values ($1, 3500000, $2, 'PRINTORA', 999) returning id, org_number", [f.orgA, f.admin]);
++      await db.query("insert into order_items(order_id, org_id, book_id, title_snapshot, unit_price_tiyin, quantity, line_total_tiyin) values ($1,$2,$3,'Book 1',3500000,1,3500000)", [o.rows[0].id, f.orgA, f.book1]);
++      return o.rows[0];
++    });
++    expect(r.org_number).toBe(1);
++    await expectPgError(withContext(I(), (db) => db.query("update orders set org_number = 5 where id = $1", [r.id])), PG.denied); // K-15 column rights
++  });
++
++  it("a refused or rolled-back order does not use up a number", async () => {
++    // RLS refuses org A inserting an order for org B — after the trigger already ran
++    await expectPgError(withContext(A(), (db) => db.query("insert into orders(org_id, created_by, placed_via) values ($1, $2, 'WORKSPACE')", [f.orgB, f.userA])), PG.rls);
++    // an empty order is refused at commit (K-11)
++    await expectPgError(withContext(I(), (db) => db.query("insert into orders(org_id, total_tiyin, created_by, placed_via) values ($1, 0, $2, 'PRINTORA')", [f.orgB, f.admin])), { ...PG.raised, message: /has no lines/ });
++    expect((await placeOrder(B(), f.orgB, one())).code).toBe("OB-000002");
++  });
++
++  it("the counter table is not readable or writable by the application role", async () => {
++    await expectPgError(withContext(I(), (db) => db.query("select * from order_number_counters")), PG.denied);
++    await expectPgError(withContext(I(), (db) => db.query("update order_number_counters set last_number = 0")), PG.denied);
++  });
++
++  it("the old global number is no longer shown or returned", async () => {
++    const r = await placeOrder(A(), f.orgA, one());
++    expect(Object.keys(r)).not.toContain("number");
++    expect(Object.keys((await getOrder(A(), r.id))!)).not.toContain("number");
++    expect(Object.keys((await listOrders(A()))[0])).not.toContain("number");
++    expect((await getOrder(A(), r.id))!.code).toBe("OA-000001");
++  });
++});
++
+
+diff --printora a/tests/order_status.test.ts b/tests/order_status.test.ts
+--- /dev/null
++++ b/tests/order_status.test.ts
+@@ -1,0 +1,197 @@
++/** Step 3: order statuses (PO decision 2026-11-09 item 5). Rules: db/migrations/006_order_status.sql. */
++import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
++import pg from "pg";
++import { closePool, withContext } from "@/lib/db";
++import { changeOrderStatus, getOrder, listOrders, orderInput, OrderError, placeOrder, STATUS_FLOW, statusInput, type OrderStatus } from "@/lib/services/orders";
++import { expectPgError, fixtures, migratorUrl, PG, resetDb } from "./helpers";
++
++let f: Awaited<ReturnType<typeof fixtures>>;
++// K-23: DELIVERED needs the local-test switch; these tests run the full path in local-test mode.
++beforeEach(async () => { vi.stubEnv("ALLOW_UNVERIFIED_DELIVERY", "1"); await resetDb(); f = await fixtures(); });
++afterEach(() => { vi.unstubAllEnvs(); });
++afterAll(async () => { await closePool(); });
++const A = () => ({ zone: "workspace" as const, orgId: f.orgA, userId: f.userA });
++const B = () => ({ zone: "workspace" as const, orgId: f.orgB, userId: f.userB });
++const I = () => ({ zone: "internal" as const, userId: f.admin });
++const myOrder = async () => (await placeOrder(A(), f.orgA, orderInput.parse({ items: [{ bookId: f.book1, quantity: 2 }] }))).id;
++const move = (id: string, from: OrderStatus, to: OrderStatus, note?: string) => changeOrderStatus(I(), id, statusInput.parse({ from, to, note }));
++const errCode = (p: Promise<unknown>) => p.then(() => "ok", (e) => (e instanceof OrderError ? e.code : String(e)));
++const rawStatus = (ctx: Parameters<typeof withContext>[0], id: string, to: string) =>
++  withContext(ctx, (db) => db.query("update orders set status = $2 where id = $1", [id, to]));
++
++describe("step 3: the normal path, recorded in history and audit", () => {
++  it("NEW → CONFIRMED → PRINTING → READY → DELIVERED by PRINTORA staff", async () => {
++    const id = await myOrder();
++    const path: OrderStatus[] = ["NEW", "CONFIRMED", "PRINTING", "READY", "DELIVERED"];
++    for (let k = 1; k < path.length; k++) expect(await move(id, path[k - 1], path[k])).toEqual({ status: path[k] });
++    const o = (await getOrder(I(), id))!;
++    expect(o.status).toBe("DELIVERED");
++    expect(o.history.map((h) => [h.from, h.to, h.by])).toEqual([
++      ["NEW", "CONFIRMED", "Admin"], ["CONFIRMED", "PRINTING", "Admin"], ["PRINTING", "READY", "Admin"], ["READY", "DELIVERED", "Admin"],
++    ]);
++    const a = await withContext(I(), (db) => db.query("select details->>'from' f, details->>'to' t, actor_user_id from audit_log where action = 'order.status' and entity_id = $1 order by id", [id]));
++    expect(a.rows).toEqual([
++      { f: "NEW", t: "CONFIRMED", actor_user_id: f.admin }, { f: "CONFIRMED", t: "PRINTING", actor_user_id: f.admin },
++      { f: "PRINTING", t: "READY", actor_user_id: f.admin }, { f: "READY", t: "DELIVERED", actor_user_id: f.admin },
++    ]);
++  });
++
++  it("the service flow table matches the database rule for every pair of statuses", async () => {
++    const all = Object.keys(STATUS_FLOW) as OrderStatus[];
++    const r = await withContext(I(), (db) => db.query(
++      "select a, b, order_status_allowed(a, b) ok from unnest($1::text[]) a cross join unnest($1::text[]) b", [all]));
++    for (const row of r.rows) expect([row.a, row.b, row.ok]).toEqual([row.a, row.b, STATUS_FLOW[row.a as OrderStatus].includes(row.b)]);
++  });
++});
++
++describe("step 3: transitions that are refused", () => {
++  it("skipping a step is refused by the service and by the database", async () => {
++    const id = await myOrder();
++    expect(await errCode(move(id, "NEW", "READY"))).toBe("status_not_allowed");
++    await expectPgError(rawStatus(I(), id, "READY"), { ...PG.raised, message: /NEW -> READY is not allowed/ });
++    expect((await getOrder(I(), id))!.status).toBe("NEW");
++  });
++
++  it("going back is refused (CONFIRMED → NEW)", async () => {
++    const id = await myOrder();
++    await move(id, "NEW", "CONFIRMED");
++    expect(await errCode(move(id, "CONFIRMED", "NEW"))).toBe("status_not_allowed");
++    await expectPgError(rawStatus(I(), id, "NEW"), { ...PG.raised, message: /CONFIRMED -> NEW is not allowed/ });
++  });
++
++  it("DELIVERED and CANCELLED are final", async () => {
++    const d = await myOrder();
++    for (const [from, to] of [["NEW", "CONFIRMED"], ["CONFIRMED", "PRINTING"], ["PRINTING", "READY"], ["READY", "DELIVERED"]] as const) await move(d, from, to);
++    const c = await myOrder();
++    await move(c, "NEW", "CANCELLED", "Mijoz voz kechdi");
++    for (const to of ["NEW", "CONFIRMED", "PRINTING", "READY", "CANCELLED"]) {
++      await expectPgError(rawStatus(I(), d, to), PG.raised);
++    }
++    for (const to of ["NEW", "CONFIRMED", "PRINTING", "READY", "DELIVERED"]) {
++      await expectPgError(rawStatus(I(), c, to), PG.raised);
++    }
++  });
++
++  it("cancelling after printing has started is not offered in v0.1 (D-57 PROPOSED DEFAULT)", async () => {
++    const id = await myOrder();
++    await move(id, "NEW", "CONFIRMED");
++    await move(id, "CONFIRMED", "PRINTING");
++    expect(await errCode(move(id, "PRINTING", "CANCELLED", "kech"))).toBe("status_not_allowed");
++    await expectPgError(rawStatus(I(), id, "CANCELLED"), PG.raised);
++  });
++});
++
++describe("step 3: cancellation needs a reason", () => {
++  it("validation requires a reason; the database refuses a cancel without one", async () => {
++    expect(statusInput.safeParse({ from: "NEW", to: "CANCELLED" }).success).toBe(false);
++    expect(statusInput.safeParse({ from: "NEW", to: "CANCELLED", note: "   " }).success).toBe(false);
++    expect(statusInput.safeParse({ from: "NEW", to: "CANCELLED", note: "x".repeat(501) }).success).toBe(false);
++    const id = await myOrder();
++    await expectPgError(rawStatus(I(), id, "CANCELLED"), PG.check("order_status_events_cancel_note"));
++    expect((await getOrder(I(), id))!.status).toBe("NEW");
++  });
++
++  it("the reason is stored and shown to the customer, without the staff member's name", async () => {
++    const id = await myOrder();
++    await move(id, "NEW", "CANCELLED", "Kitob tirajdan chiqarildi");
++    const mine = (await getOrder(A(), id))!;
++    expect(mine.status).toBe("CANCELLED");
++    expect(mine.history).toMatchObject([{ from: "NEW", to: "CANCELLED", note: "Kitob tirajdan chiqarildi", by: null }]);
++    expect((await getOrder(I(), id))!.history[0].by).toBe("Admin");
++  });
++});
++
++describe("step 3: only PRINTORA staff change statuses", () => {
++  it("the customer cannot: service refuses, raw UPDATE changes 0 rows, history stays empty", async () => {
++    const id = await myOrder();
++    expect(await errCode(changeOrderStatus(A(), id, statusInput.parse({ from: "NEW", to: "CONFIRMED" })))).toBe("status_not_allowed");
++    expect((await rawStatus(A(), id, "CONFIRMED")).rowCount).toBe(0);
++    const o = (await getOrder(A(), id))!;
++    expect([o.status, o.history]).toEqual(["NEW", []]);
++  });
++
++  it("a customer user id in the internal zone (no PRINTORA role) cannot either (K-02)", async () => {
++    const id = await myOrder();
++    expect(await errCode(changeOrderStatus({ zone: "internal", userId: f.userA }, id, statusInput.parse({ from: "NEW", to: "CONFIRMED" })))).toBe("not_found");
++    expect((await getOrder(I(), id))!.status).toBe("NEW");
++  });
++
++  it("unknown order: not_found", async () => {
++    expect(await errCode(move("00000000-0000-0000-0000-000000000000", "NEW", "CONFIRMED"))).toBe("not_found");
++  });
++});
++
++describe("step 3: concurrent changes do not overwrite each other", () => {
++  it("a change based on an old status is refused with status_conflict and the current status", async () => {
++    const id = await myOrder();
++    await move(id, "NEW", "CONFIRMED");
++    const e = await move(id, "NEW", "CANCELLED", "eski sahifa").then(() => null, (x) => x as OrderError);
++    expect([e?.code, e?.current]).toEqual(["status_conflict", "CONFIRMED"]);
++    expect((await getOrder(I(), id))!.history).toHaveLength(1);
++  });
++
++  it("two staff members pressing at the same time: exactly one wins", async () => {
++    const id = await myOrder();
++    const r = await Promise.all([errCode(move(id, "NEW", "CONFIRMED")), errCode(move(id, "NEW", "CANCELLED", "parallel"))]);
++    expect(r.sort()).toEqual(["ok", "status_conflict"]);
++    expect((await getOrder(I(), id))!.history).toHaveLength(1);
++  });
++});
++
++describe("step 3: status history cannot be forged, changed or deleted", () => {
++  it("runtime role cannot write history directly — not even PRINTORA staff", async () => {
++    const id = await myOrder();
++    const ins = "insert into order_status_events(order_id, org_id, from_status, to_status, changed_by) values ($1,$2,'NEW','DELIVERED',$3)";
++    await expectPgError(withContext(I(), (db) => db.query(ins, [id, f.orgA, f.admin])), PG.denied);
++    await expectPgError(withContext(A(), (db) => db.query(ins, [id, f.orgA, f.userA])), PG.denied);
++  });
++
++  it("history rows cannot be updated or deleted by the runtime role", async () => {
++    const id = await myOrder();
++    await move(id, "NEW", "CONFIRMED");
++    await expectPgError(withContext(I(), (db) => db.query("update order_status_events set to_status = 'DELIVERED' where order_id = $1", [id])), PG.denied);
++    await expectPgError(withContext(I(), (db) => db.query("delete from order_status_events where order_id = $1", [id])), PG.denied);
++  });
++
++  it("history is written even when the status is changed outside the service", async () => {
++    const id = await myOrder();
++    await rawStatus(I(), id, "CONFIRMED");
++    expect((await getOrder(I(), id))!.history.map((h) => [h.from, h.to, h.by])).toEqual([["NEW", "CONFIRMED", "Admin"]]);
++  });
++
++  it("a history row must belong to the same organisation as its order", async () => {
++    const id = await myOrder();
++    const c = new pg.Client({ connectionString: migratorUrl() });
++    await c.connect();
++    try {
++      await expectPgError(
++        c.query("insert into order_status_events(order_id, org_id, from_status, to_status) values ($1,$2,'NEW','CONFIRMED')", [id, f.orgB]),
++        PG.foreignKey("order_status_events_order_org_fk"),
++      );
++    } finally { await c.end(); }
++  });
++});
++
++describe("step 3: tenant isolation of history", () => {
++  it("another customer sees neither the order nor its history", async () => {
++    const id = await myOrder();
++    await move(id, "NEW", "CONFIRMED");
++    expect(await getOrder(B(), id)).toBeNull();
++    const r = await withContext(B(), (db) => db.query("select count(*)::int n from order_status_events where order_id = $1", [id]));
++    expect(r.rows[0].n).toBe(0);
++    const own = await withContext(A(), (db) => db.query("select count(*)::int n from order_status_events where order_id = $1", [id]));
++    expect(own.rows[0].n).toBe(1);
++  });
++});
++
++describe("step 3: PRINTORA order list filter", () => {
++  it("filters by status", async () => {
++    const a = await myOrder();
++    await myOrder();
++    await move(a, "NEW", "CONFIRMED");
++    expect((await listOrders(I(), { status: "CONFIRMED" })).map((o) => o.id)).toEqual([a]);
++    expect((await listOrders(I(), { status: "NEW" })).length).toBe(2); // the other new order + fixture order of org B
++    expect(await listOrders(I(), { status: "DELIVERED" })).toEqual([]);
++  });
++});
++
+
+diff --printora a/tests/orders.test.ts b/tests/orders.test.ts
+--- a/tests/orders.test.ts
++++ b/tests/orders.test.ts
+@@ -3,7 +3,7 @@
+ import { closePool, withContext } from "@/lib/db";
+ import { getOrder, internalOrderInput, listOrders, orderInput, OrderError, placeOrder } from "@/lib/services/orders";
+ import { bookInput, updateBook } from "@/lib/services/books";
+-import { fixtures, resetDb } from "./helpers";
++import { expectPgError, fixtures, PG, resetDb } from "./helpers";
+ 
+ let f: Awaited<ReturnType<typeof fixtures>>;
+ beforeEach(async () => { await resetDb(); f = await fixtures(); });
+@@ -46,7 +46,7 @@
+   it("a customer cannot place an order for another organisation", async () => {
+     await expect(placeOrder(A(), f.orgB, orderInput.parse({ items: [{ bookId: f.book1, quantity: 1 }] }))).rejects.toThrow(/active organisation/);
+     // even bypassing the service guard, RLS refuses the insert
+-    await expect(withContext(A(), (db) => db.query("insert into orders(org_id) values ($1)", [f.orgB]))).rejects.toThrow(/row-level security/);
++    await expectPgError(withContext(A(), (db) => db.query("insert into orders(org_id) values ($1)", [f.orgB])), PG.rls);
+   });
+ });
+ 
+@@ -86,15 +86,15 @@
+ 
+ describe("database integrity", () => {
+   it("order total must equal the sum of its lines (checked at commit)", async () => {
+-    await expect(withContext(I(), async (db) => {
++    await expectPgError(withContext(I(), async (db) => {
+       const o = await db.query("insert into orders(org_id, total_tiyin, created_by, placed_via) values ($1, 999, $2, 'PRINTORA') returning id", [f.orgA, f.admin]);
+       await db.query("insert into order_items(order_id, org_id, book_id, title_snapshot, unit_price_tiyin, quantity, line_total_tiyin) values ($1,$2,$3,'x',100,1,100)", [o.rows[0].id, f.orgA, f.book1]);
+-    })).rejects.toThrow(/does not match lines/);
++    }), { ...PG.raised, message: /does not match lines/ });
+   });
+   it("an order line cannot point to another organisation's order", async () => {
+-    await expect(withContext(I(), (db) =>
++    await expectPgError(withContext(I(), (db) =>
+       db.query("insert into order_items(order_id, org_id, book_id, title_snapshot, unit_price_tiyin, quantity, line_total_tiyin) values ($1,$2,$3,'x',100,1,100)", [f.orderB, f.orgA, f.book1]),
+-    )).rejects.toThrow(/order_items_order_org_fk/);
++    ), PG.foreignKey("order_items_order_org_fk"));
+   });
+ });
+ 
+
+diff --printora a/tests/review3_fixes.test.ts b/tests/review3_fixes.test.ts
+--- a/tests/review3_fixes.test.ts
++++ b/tests/review3_fixes.test.ts
+@@ -4,7 +4,7 @@
+ import { closePool, withContext } from "@/lib/db";
+ import { getOrder, orderInput, placeOrder } from "@/lib/services/orders";
+ import { bookInput } from "@/lib/services/books";
+-import { fixtures, migratorUrl, resetDb } from "./helpers";
++import { expectPgError, fixtures, migratorUrl, PG, resetDb } from "./helpers";
+ 
+ let f: Awaited<ReturnType<typeof fixtures>>;
+ beforeEach(async () => { await resetDb(); f = await fixtures(); });
+@@ -25,26 +25,26 @@
+       expect((await db.query("update orders set status = 'DELIVERED' where id = $1", [id])).rowCount).toBe(0);
+     });
+     // since K-15 the total column is not updatable at all
+-    await expect(withContext(A(), (db) => db.query("update orders set total_tiyin = 1 where id = $1", [id]))).rejects.toThrow(/permission denied/);
++    await expectPgError(withContext(A(), (db) => db.query("update orders set total_tiyin = 1 where id = $1", [id])), PG.denied);
+     expect((await getOrder(A(), id))!.status).toBe("NEW");
+   });
+   it("DELETE of orders and UPDATE/DELETE of lines are not permitted at all", async () => {
+     const id = await myOrder();
+-    await expect(withContext(A(), (db) => db.query("delete from orders where id = $1", [id]))).rejects.toThrow(/permission denied/);
+-    await expect(withContext(A(), (db) => db.query("update order_items set quantity = 1 where order_id = $1", [id]))).rejects.toThrow(/permission denied/);
+-    await expect(withContext(A(), (db) => db.query("delete from order_items where order_id = $1", [id]))).rejects.toThrow(/permission denied/);
++    await expectPgError(withContext(A(), (db) => db.query("delete from orders where id = $1", [id])), PG.denied);
++    await expectPgError(withContext(A(), (db) => db.query("update order_items set quantity = 1 where order_id = $1", [id])), PG.denied);
++    await expectPgError(withContext(A(), (db) => db.query("delete from order_items where order_id = $1", [id])), PG.denied);
+   });
+   it("PRINTORA staff can update an order (status changes come in step 3), but cannot delete it", async () => {
+     const id = await myOrder();
+     expect((await withContext(I(), (db) => db.query("update orders set status = 'CONFIRMED' where id = $1", [id]))).rowCount).toBe(1);
+-    await expect(withContext(I(), (db) => db.query("delete from orders where id = $1", [id]))).rejects.toThrow(/permission denied/);
++    await expectPgError(withContext(I(), (db) => db.query("delete from orders where id = $1", [id])), PG.denied);
+   });
+ });
+ 
+ describe("K-10: order lines cannot be moved between orders", () => {
+   it("the app role has no UPDATE right on lines", async () => {
+     const id = await myOrder();
+-    await expect(withContext(I(), (db) => db.query("update order_items set quantity = 5 where order_id = $1", [id]))).rejects.toThrow(/permission denied/);
++    await expectPgError(withContext(I(), (db) => db.query("update order_items set quantity = 5 where order_id = $1", [id])), PG.denied);
+   });
+   it("even the table owner changes 0 lines (FORCE RLS, no UPDATE/DELETE policy on order_items)", async () => {
+     const a1 = await myOrder();
+@@ -61,12 +61,12 @@
+ describe("K-11: an order must have at least one line and a matching total", () => {
+   it("an empty order (total 0, no lines) is refused at commit — for customers and staff", async () => {
+     // valid author/channel (K-14), so only the "no lines" rule decides
+-    await expect(withContext(I(), (db) => db.query("insert into orders(org_id, total_tiyin, created_by, placed_via) values ($1, 0, $2, 'PRINTORA')", [f.orgA, f.admin]))).rejects.toThrow(/has no lines/);
+-    await expect(withContext(A(), (db) => db.query("insert into orders(org_id, total_tiyin, created_by, placed_via) values ($1, 0, $2, 'WORKSPACE')", [f.orgA, f.userA]))).rejects.toThrow(/has no lines/);
++    await expectPgError(withContext(I(), (db) => db.query("insert into orders(org_id, total_tiyin, created_by, placed_via) values ($1, 0, $2, 'PRINTORA')", [f.orgA, f.admin])), { ...PG.raised, message: /has no lines/ });
++    await expectPgError(withContext(A(), (db) => db.query("insert into orders(org_id, total_tiyin, created_by, placed_via) values ($1, 0, $2, 'WORKSPACE')", [f.orgA, f.userA])), { ...PG.raised, message: /has no lines/ });
+   });
+   it("staff cannot change an order total away from the sum of its lines", async () => {
+     const id = await myOrder();
+-    await expect(withContext(I(), (db) => db.query("update orders set total_tiyin = 0 where id = $1", [id]))).rejects.toThrow(/does not match lines|permission denied/); // since K-15 refused even earlier
++    await expectPgError(withContext(I(), (db) => db.query("update orders set total_tiyin = 0 where id = $1", [id])), PG.denied); // since K-15 refused even earlier
+   });
+ });
+ 
+@@ -74,7 +74,7 @@
+   it("prices above 100 000 000 so'm are refused by validation and by the database", async () => {
+     expect(bookInput.safeParse({ title: "Big", subject: "Math", price: "100000001" }).success).toBe(false);
+     expect(bookInput.safeParse({ title: "Ok", subject: "Math", price: "100000000" }).success).toBe(true);
+-    await expect(withContext(I(), (db) => db.query("update books set price_tiyin = 10000000001 where id = $1", [f.book1]))).rejects.toThrow(/books_price_cap/);
++    await expectPgError(withContext(I(), (db) => db.query("update books set price_tiyin = 10000000001 where id = $1", [f.book1])), PG.check("books_price_cap"));
+   });
+   it("the largest possible order (50 lines × 10 000 × max price) stays below Number.MAX_SAFE_INTEGER", () => {
+     expect(50 * 10000 * 10_000_000_000).toBeLessThan(Number.MAX_SAFE_INTEGER);
+
+diff --printora a/tests/review4_fixes.test.ts b/tests/review4_fixes.test.ts
+--- a/tests/review4_fixes.test.ts
++++ b/tests/review4_fixes.test.ts
+@@ -2,7 +2,7 @@
+ import { afterAll, beforeEach, describe, expect, it } from "vitest";
+ import { closePool, withContext } from "@/lib/db";
+ import { orderInput, placeOrder } from "@/lib/services/orders";
+-import { fixtures, resetDb } from "./helpers";
++import { expectPgError, fixtures, PG, resetDb } from "./helpers";
+ 
+ let f: Awaited<ReturnType<typeof fixtures>>;
+ beforeEach(async () => { await resetDb(); f = await fixtures(); });
+@@ -17,21 +17,21 @@
+ 
+ describe("K-14: author and channel of an order are enforced by the database", () => {
+   it("customer cannot record another user as the author", async () => {
+-    await expect(withContext(A(), rawOrder(f.userB, "WORKSPACE"))).rejects.toThrow(/row-level security/);
+-    await expect(withContext(A(), rawOrder(null, "WORKSPACE"))).rejects.toThrow(/row-level security/);
++    await expectPgError(withContext(A(), rawOrder(f.userB, "WORKSPACE")), PG.rls);
++    await expectPgError(withContext(A(), rawOrder(null, "WORKSPACE")), PG.rls);
+   });
+   it("customer cannot mark an order as placed by PRINTORA", async () => {
+-    await expect(withContext(A(), rawOrder(f.userA, "PRINTORA"))).rejects.toThrow(/row-level security/);
++    await expectPgError(withContext(A(), rawOrder(f.userA, "PRINTORA")), PG.rls);
+   });
+   it("staff must record themselves and channel PRINTORA", async () => {
+-    await expect(withContext(I(), rawOrder(f.admin, "WORKSPACE"))).rejects.toThrow(/row-level security/);
+-    await expect(withContext(I(), rawOrder(f.userA, "PRINTORA"))).rejects.toThrow(/row-level security/);
++    await expectPgError(withContext(I(), rawOrder(f.admin, "WORKSPACE")), PG.rls);
++    await expectPgError(withContext(I(), rawOrder(f.userA, "PRINTORA")), PG.rls);
+   });
+   it("the correct combinations work (customer and staff)", async () => {
+     await withContext(A(), rawOrder(f.userA, "WORKSPACE"));
+     await withContext(I(), rawOrder(f.admin, "PRINTORA"));
+     const r = await placeOrder(I(), f.orgB, orderInput.parse({ items: [{ bookId: f.book1, quantity: 1 }] }));
+-    expect(r.number).toBeGreaterThan(0);
++    expect(r.code).toBe("OB-000002"); // D-66: per-organisation number (fixture order of org B is OB-000001)
+   });
+ });
+ 
+@@ -47,7 +47,7 @@
+   for (const [name, set] of cols) {
+     it(`UPDATE of ${name} is refused`, async () => {
+       const id = (await placeOrder(A(), f.orgA, orderInput.parse({ items: [{ bookId: f.book1, quantity: 1 }] }))).id;
+-      await expect(withContext(I(), (db) => db.query(`update orders set ${set} where id = $1`, [id]))).rejects.toThrow(/permission denied/);
++      await expectPgError(withContext(I(), (db) => db.query(`update orders set ${set} where id = $1`, [id])), PG.denied);
+     });
+   }
+   it("UPDATE of status and updated_at is allowed", async () => {
+
+diff --printora a/tests/review5_fixes.test.ts b/tests/review5_fixes.test.ts
+--- /dev/null
++++ b/tests/review5_fixes.test.ts
+@@ -1,0 +1,161 @@
++/** ChatGPT review of step 3 (K-23, K-24) and PO decision K-24 (2026-11-09). */
++import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
++import pg from "pg";
++import { NextRequest } from "next/server";
++import { closePool, withContext } from "@/lib/db";
++import { createSession } from "@/lib/auth/session";
++import { hasPermission, type InternalRole } from "@/lib/auth/permissions";
++import { changeOrderStatus, getOrder, orderInput, OrderError, placeOrder, statusInput, unverifiedDeliveryAllowed, type OrderStatus } from "@/lib/services/orders";
++import { POST as statusRoute } from "@/app/api/v1/internal/orders/[id]/status/route";
++import { expectPgError, fixtures, migratorUrl, PG, resetDb } from "./helpers";
++
++let f: Awaited<ReturnType<typeof fixtures>>;
++beforeEach(async () => { await resetDb(); f = await fixtures(); });
++afterEach(() => { vi.unstubAllEnvs(); });
++afterAll(async () => { await closePool(); });
++const A = () => ({ zone: "workspace" as const, orgId: f.orgA, userId: f.userA });
++const I = () => ({ zone: "internal" as const, userId: f.admin });
++const myOrder = async () => (await placeOrder(A(), f.orgA, orderInput.parse({ items: [{ bookId: f.book1, quantity: 1 }] }))).id;
++const move = (id: string, from: OrderStatus, to: OrderStatus, note?: string) => changeOrderStatus(I(), id, statusInput.parse({ from, to, note }));
++const errCode = (p: Promise<unknown>) => p.then(() => "ok", (e) => (e instanceof OrderError ? e.code : String(e)));
++async function readyOrder() {
++  const id = await myOrder();
++  for (const [from, to] of [["NEW", "CONFIRMED"], ["CONFIRMED", "PRINTING"], ["PRINTING", "READY"]] as const) await move(id, from, to);
++  return id;
++}
++async function owner<T>(fn: (c: pg.Client) => Promise<T>): Promise<T> {
++  const c = new pg.Client({ connectionString: migratorUrl() });
++  await c.connect();
++  try { return await fn(c); } finally { await c.end(); }
++}
++/** Calls the real API route as a browser would (same-origin, session cookie). */
++async function callStatus(id: string, body: unknown, opts: { token?: string; origin?: string } = {}) {
++  const headers: Record<string, string> = { "content-type": "application/json", host: "localhost:3000", origin: opts.origin ?? "http://localhost:3000" };
++  if (opts.token) headers.cookie = `printora_session=${opts.token}`;
++  const req = new NextRequest(`http://localhost:3000/api/v1/internal/orders/${id}/status`, { method: "POST", headers, body: JSON.stringify(body) });
++  const res = await statusRoute(req, { params: Promise.resolve({ id }) });
++  return { status: res.status, body: await res.json() };
++}
++
++describe("K-23: DELIVERED without D-55 evidence only in local testing", () => {
++  it("the switch: ALLOW_UNVERIFIED_DELIVERY=1 AND NODE_ENV not production", () => {
++    expect(unverifiedDeliveryAllowed({ ALLOW_UNVERIFIED_DELIVERY: "1", NODE_ENV: "development" })).toBe(true);
++    expect(unverifiedDeliveryAllowed({ ALLOW_UNVERIFIED_DELIVERY: "1", NODE_ENV: "test" })).toBe(true);
++    expect(unverifiedDeliveryAllowed({ ALLOW_UNVERIFIED_DELIVERY: "1", NODE_ENV: "production" })).toBe(false);
++    expect(unverifiedDeliveryAllowed({ NODE_ENV: "development" })).toBe(false);
++    for (const v of ["0", "true", "yes", ""]) expect(unverifiedDeliveryAllowed({ ALLOW_UNVERIFIED_DELIVERY: v, NODE_ENV: "development" })).toBe(false);
++  });
++
++  it("switch off: the server refuses DELIVERED; the order stays READY and no history row is written", async () => {
++    vi.stubEnv("ALLOW_UNVERIFIED_DELIVERY", "");
++    const id = await readyOrder();
++    expect(await errCode(move(id, "READY", "DELIVERED"))).toBe("delivery_evidence_required");
++    const o = (await getOrder(I(), id))!;
++    expect([o.status, o.history.length]).toEqual(["READY", 3]);
++  });
++
++  it("switch on but NODE_ENV=production: refused", async () => {
++    const id = await readyOrder();
++    vi.stubEnv("ALLOW_UNVERIFIED_DELIVERY", "1");
++    vi.stubEnv("NODE_ENV", "production");
++    expect(await errCode(move(id, "READY", "DELIVERED"))).toBe("delivery_evidence_required");
++    expect((await getOrder(I(), id))!.status).toBe("READY");
++  });
++
++  it("switch on in local testing: allowed", async () => {
++    vi.stubEnv("ALLOW_UNVERIFIED_DELIVERY", "1");
++    const id = await readyOrder();
++    expect(await move(id, "READY", "DELIVERED")).toEqual({ status: "DELIVERED" });
++  });
++
++  it("the API answers 422 delivery_evidence_required when the switch is off", async () => {
++    vi.stubEnv("ALLOW_UNVERIFIED_DELIVERY", "");
++    const id = await readyOrder();
++    const { token } = await createSession(f.admin);
++    const r = await callStatus(id, { from: "READY", to: "DELIVERED" }, { token });
++    expect([r.status, r.body.error.code]).toEqual([422, "delivery_evidence_required"]);
++    expect((await getOrder(I(), id))!.status).toBe("READY");
++  });
++
++  it("other transitions do not depend on the switch", async () => {
++    vi.stubEnv("ALLOW_UNVERIFIED_DELIVERY", "");
++    const id = await myOrder();
++    expect(await move(id, "NEW", "CONFIRMED")).toEqual({ status: "CONFIRMED" });
++  });
++});
++
++describe("K-24 (PO decision): orders.manage only for PLATFORM_OWNER and PRINTORA_ADMIN", () => {
++  it("permission table: only the two internal roles have orders.manage", () => {
++    expect(hasPermission("PLATFORM_OWNER", "orders.manage")).toBe(true);
++    expect(hasPermission("PRINTORA_ADMIN", "orders.manage")).toBe(true);
++    expect(hasPermission(null, "orders.manage")).toBe(false);
++    expect(hasPermission(undefined, "orders.manage")).toBe(false);
++    for (const other of ["PRINTORA_STAFF", "OWNER", "ADMIN", "SUPER_ADMIN", "", "constructor", "toString", "__proto__"]) {
++      expect(hasPermission(other as InternalRole, "orders.manage")).toBe(false);
++    }
++  });
++
++  it("the database accepts no other internal role", async () => {
++    await owner(async (c) => {
++      const u = (await c.query("insert into users(phone, full_name, is_test) values ('+998900000099','Other',true) returning id")).rows[0].id;
++      for (const role of ["PRINTORA_STAFF", "SUPER_ADMIN", "OWNER"]) {
++        await expectPgError(c.query("insert into internal_roles(user_id, role) values ($1,$2)", [u, role]), PG.check("internal_roles_role_check"));
++      }
++    });
++  });
++
++  it("API: PRINTORA_ADMIN and PLATFORM_OWNER may change a status", async () => {
++    const platformOwner = await owner(async (c) => {
++      await c.query("begin");
++      await c.query("select set_config('app.zone','internal',true)");
++      const id = (await c.query("insert into users(phone, full_name, is_test) values ('+998900000098','Owner P',true) returning id")).rows[0].id;
++      await c.query("insert into internal_roles(user_id, role) values ($1,'PLATFORM_OWNER')", [id]);
++      await c.query("commit");
++      return id as string;
++    });
++    const id = await myOrder();
++    const admin = await createSession(f.admin);
++    expect((await callStatus(id, { from: "NEW", to: "CONFIRMED" }, { token: admin.token })).status).toBe(200);
++    const po = await createSession(platformOwner);
++    expect((await callStatus(id, { from: "CONFIRMED", to: "PRINTING" }, { token: po.token })).status).toBe(200);
++    expect((await getOrder(I(), id))!.history.map((h) => h.by)).toEqual(["Admin", "Owner P"]);
++  });
++
++  it("API: a customer OWNER is refused (403 forbidden), status unchanged", async () => {
++    const id = await myOrder();
++    const { token } = await createSession(f.userA);
++    const r = await callStatus(id, { from: "NEW", to: "CONFIRMED" }, { token });
++    expect([r.status, r.body.error.code]).toEqual([403, "forbidden"]);
++    expect((await getOrder(I(), id))!.status).toBe("NEW");
++  });
++
++  it("API: a customer ADMIN (membership role ADMIN) is refused (403 forbidden)", async () => {
++    const custAdmin = await owner(async (c) => {
++      const id = (await c.query("insert into users(phone, full_name, is_test) values ('+998900000021','Admin A',true) returning id")).rows[0].id;
++      await c.query("insert into memberships(user_id, org_id, role) values ($1,$2,'ADMIN')", [id, f.orgA]);
++      return id as string;
++    });
++    const id = await myOrder();
++    const { token } = await createSession(custAdmin);
++    const r = await callStatus(id, { from: "NEW", to: "CANCELLED", note: "x" }, { token });
++    expect([r.status, r.body.error.code]).toEqual([403, "forbidden"]);
++    expect((await getOrder(I(), id))!.status).toBe("NEW");
++  });
++
++  it("API: no session → 401; foreign origin → 403 even for an admin", async () => {
++    const id = await myOrder();
++    expect((await callStatus(id, { from: "NEW", to: "CONFIRMED" })).status).toBe(401);
++    const { token } = await createSession(f.admin);
++    const r = await callStatus(id, { from: "NEW", to: "CONFIRMED" }, { token, origin: "https://evil.example" });
++    expect([r.status, r.body.error.code]).toEqual([403, "bad_origin"]);
++    expect((await getOrder(I(), id))!.status).toBe("NEW");
++  });
++
++  it("database: a user without an internal role cannot change a status even in the internal zone", async () => {
++    const id = await myOrder();
++    const r = await withContext({ zone: "internal", userId: f.userA }, (db) => db.query("update orders set status = 'CONFIRMED' where id = $1", [id]));
++    expect(r.rowCount).toBe(0);
++    expect((await getOrder(I(), id))!.history).toEqual([]);
++  });
++});
++
+
+diff --printora a/tests/review_fixes.test.ts b/tests/review_fixes.test.ts
+--- a/tests/review_fixes.test.ts
++++ b/tests/review_fixes.test.ts
+@@ -4,7 +4,7 @@
+ import { closePool, withContext } from "@/lib/db";
+ import { requestOtp, verifyOtp, OTP_MAX_FAILED_PER_DAY, OTP_MAX_SENDS, OTP_MAX_SENDS_PER_SOURCE } from "@/lib/auth/otp";
+ import { sameOrigin } from "@/lib/http";
+-import { fixtures, resetDb } from "./helpers";
++import { expectPgError, fixtures, PG, resetDb } from "./helpers";
+ 
+ let f: Awaited<ReturnType<typeof fixtures>>;
+ beforeEach(async () => { await resetDb(); f = await fixtures(); process.env.DEV_OTP_ECHO = "1"; });
+@@ -38,16 +38,17 @@
+       expect((await db.query("select * from organizations where id = $1", [f.orgB])).rowCount).toBe(0);
+       expect((await db.query("update books set price_tiyin = 1 where id = $1", [f.book1])).rowCount).toBe(0);
+     });
+-    await expect(withContext({ zone: "internal", userId: f.userA }, (db) => db.query("insert into organizations(name) values ('Hack')"))).rejects.toThrow(/row-level security/);
++    await expectPgError(withContext({ zone: "internal", userId: f.userA }, (db) => db.query("insert into organizations(name) values ('Hack')")), PG.rls);
+   });
+   it("a real PRINTORA admin still has internal access", async () => {
+     const n = await withContext({ zone: "internal", userId: f.admin }, (db) => db.query("select count(*)::int n from organizations"));
+     expect(n.rows[0].n).toBe(2);
+   });
+   it("the runtime role cannot grant internal roles, even as an internal admin", async () => {
+-    await expect(
++    await expectPgError(
+       withContext({ zone: "internal", userId: f.admin }, (db) => db.query("insert into internal_roles(user_id, role) values ($1,'PLATFORM_OWNER')", [f.userA])),
+-    ).rejects.toThrow(/permission denied/);
++      PG.denied,
++    );
+   });
+ });
+ 
+
+diff --printora a/tests/security.test.ts b/tests/security.test.ts
+--- a/tests/security.test.ts
++++ b/tests/security.test.ts
+@@ -1,7 +1,7 @@
+ import { afterAll, beforeAll, describe, expect, it } from "vitest";
+ import pg from "pg";
+ import { closePool, withContext } from "@/lib/db";
+-import { appUrl, fixtures, migratorUrl, resetDb } from "./helpers";
++import { appUrl, expectPgError, fixtures, migratorUrl, PG, resetDb } from "./helpers";
+ 
+ let f: Awaited<ReturnType<typeof fixtures>>;
+ beforeAll(async () => { await resetDb(); f = await fixtures(); });
+@@ -77,39 +77,40 @@
+   });
+ 
+   it("org A cannot insert an order for org B (even with a valid author and channel)", async () => {
+-    await expect(
++    await expectPgError(
+       withContext(A(), (db) => db.query("insert into orders(org_id, created_by, placed_via) values ($1, $2, 'WORKSPACE')", [f.orgB, f.userA])),
+-    ).rejects.toThrow(/row-level security/);
++      PG.rls,
++    );
+   });
+ 
+   it("org A cannot update (0 rows) or delete (no right at all, K-09) org B orders", async () => {
+     await withContext(A(), async (db) => {
+       expect((await db.query("update orders set status='CANCELLED' where id = $1", [f.orderB])).rowCount).toBe(0);
+     });
+-    await expect(withContext(A(), (db) => db.query("delete from orders where id = $1", [f.orderB]))).rejects.toThrow(/permission denied/);
++    await expectPgError(withContext(A(), (db) => db.query("delete from orders where id = $1", [f.orderB])), PG.denied);
+     await withContext({ zone: "internal", userId: f.admin }, async (db) => {
+       expect((await db.query("select status from orders where id = $1", [f.orderB])).rows[0].status).toBe("NEW");
+     });
+   });
+ 
+   it("org A cannot move an order to org B (no UPDATE right on org_id at all, K-09/K-15)", async () => {
+-    await expect(withContext(A(), (db) => db.query("update orders set org_id = $1 where org_id = $2", [f.orgB, f.orgA]))).rejects.toThrow(/permission denied/);
++    await expectPgError(withContext(A(), (db) => db.query("update orders set org_id = $1 where org_id = $2", [f.orgB, f.orgA])), PG.denied);
+   });
+ 
+   it("workspace users cannot change the catalogue or prices", async () => {
+     await withContext(A(), async (db) => {
+       expect((await db.query("update books set price_tiyin = 1 where id = $1", [f.book1])).rowCount).toBe(0);
+     });
+-    await expect(withContext(A(), (db) => db.query("insert into books(title, subject, price_tiyin) values ('X','Y',1)"))).rejects.toThrow(/row-level security/);
++    await expectPgError(withContext(A(), (db) => db.query("insert into books(title, subject, price_tiyin) values ('X','Y',1)")), PG.rls);
+   });
+ 
+   it("workspace users cannot register organisations or memberships", async () => {
+-    await expect(withContext(A(), (db) => db.query("insert into organizations(name) values ('Hack')"))).rejects.toThrow(/row-level security/);
+-    await expect(withContext(A(), (db) => db.query("insert into memberships(user_id, org_id, role) values ($1,$2,'ADMIN')", [f.userA, f.orgB]))).rejects.toThrow(/row-level security/);
++    await expectPgError(withContext(A(), (db) => db.query("insert into organizations(name) values ('Hack')")), PG.rls);
++    await expectPgError(withContext(A(), (db) => db.query("insert into memberships(user_id, org_id, role) values ($1,$2,'ADMIN')", [f.userA, f.orgB])), PG.rls);
+   });
+ 
+   it("audit log is append-only for the runtime role", async () => {
+-    await expect(withContext({ zone: "internal", userId: f.admin }, (db) => db.query("delete from audit_log"))).rejects.toThrow(/permission denied/);
++    await expectPgError(withContext({ zone: "internal", userId: f.admin }, (db) => db.query("delete from audit_log")), PG.denied);
+   });
+ });
+ 
+
+diff --printora a/tests/test_mode.test.ts b/tests/test_mode.test.ts
+--- /dev/null
++++ b/tests/test_mode.test.ts
+@@ -1,0 +1,201 @@
++/**
++ * PO decision 2026-11-09: local test mode (PRINTORA_LOCAL_TEST_MODE) and strict separation of test and
++ * real data. Server: src/lib/testMode.ts, src/instrumentation.ts; database: 008_test_data_separation.sql.
++ */
++import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
++import pg from "pg";
++import { NextRequest } from "next/server";
++import { closePool, withContext } from "@/lib/db";
++import { createSession } from "@/lib/auth/session";
++import { assertSafeStartup, localTestMode, startupProblems } from "@/lib/testMode";
++import { register } from "@/instrumentation";
++import { bookInput, createBook } from "@/lib/services/books";
++import { customerInput, registerCustomer, TestDataMixError } from "@/lib/services/customers";
++import { orderInput, OrderError, placeOrder } from "@/lib/services/orders";
++import { POST as customersRoute } from "@/app/api/v1/internal/customers/route";
++import { expectPgError, fixtures, migratorUrl, PG, resetDb } from "./helpers";
++
++let f: Awaited<ReturnType<typeof fixtures>>;
++beforeEach(async () => { await resetDb(); f = await fixtures(); });
++afterEach(() => { vi.unstubAllEnvs(); });
++afterAll(async () => { await resetDb(); await closePool(); }); // leave no real rows behind (verify guard)
++const I = () => ({ zone: "internal" as const, userId: f.admin });
++const testMode = () => { vi.stubEnv("PRINTORA_LOCAL_TEST_MODE", "1"); vi.stubEnv("NODE_ENV", "development"); };
++const normalMode = () => { vi.stubEnv("PRINTORA_LOCAL_TEST_MODE", ""); vi.stubEnv("NODE_ENV", "development"); };
++const prodWithFlag = () => { vi.stubEnv("PRINTORA_LOCAL_TEST_MODE", "1"); vi.stubEnv("NODE_ENV", "production"); };
++const errCode = (p: Promise<unknown>) => p.then(() => "ok", (e) => (e instanceof OrderError ? e.code : e instanceof TestDataMixError ? "test_data_mix" : String(e)));
++async function owner<T>(fn: (c: pg.Client) => Promise<T>): Promise<T> {
++  const c = new pg.Client({ connectionString: migratorUrl() });
++  await c.connect();
++  try {
++    await c.query("begin");
++    await c.query("select set_config('app.zone','internal',true)");
++    const r = await fn(c);
++    await c.query("commit");
++    return r;
++  } catch (e) { await c.query("rollback").catch(() => undefined); throw e; } finally { await c.end(); }
++}
++const flags = (sql: string, id: string) => withContext(I(), (db) => db.query(sql, [id])).then((r) => r.rows[0]);
++const reg = (orgName: string, phone: string, orderPrefix: string) =>
++  registerCustomer(I(), customerInput.parse({ orgName, ownerName: "Mas'ul shaxs", ownerPhone: phone, orderPrefix }));
++async function apiRegister(body: Record<string, unknown>) {
++  const { token } = await createSession(f.admin);
++  const req = new NextRequest("http://localhost:3000/api/v1/internal/customers", {
++    method: "POST",
++    headers: { "content-type": "application/json", host: "localhost:3000", origin: "http://localhost:3000", cookie: `printora_session=${token}` },
++    body: JSON.stringify(body),
++  });
++  const res = await customersRoute(req);
++  return { status: res.status, body: await res.json() };
++}
++/** A real organisation with a real owner and a real book, created by the owner role (outside test mode). */
++async function realWorld() {
++  return owner(async (c) => {
++    const org = (await c.query("insert into organizations(name, is_test, order_prefix) values ('Real org', false, 'RO') returning id")).rows[0].id as string;
++    const user = (await c.query("insert into users(phone, full_name, is_test) values ('+998977700001', 'Real owner', false) returning id")).rows[0].id as string;
++    await c.query("insert into memberships(user_id, org_id, role) values ($1, $2, 'OWNER')", [user, org]);
++    const book = (await c.query("insert into books(title, subject, price_tiyin, is_test) values ('Real book', 'Math', 100000, false) returning id")).rows[0].id as string;
++    return { org, user, book };
++  });
++}
++
++describe("the switch is server-side and works only outside production", () => {
++  it("localTestMode(): exactly \"1\" and NODE_ENV not production", () => {
++    expect(localTestMode({ PRINTORA_LOCAL_TEST_MODE: "1", NODE_ENV: "development" })).toBe(true);
++    expect(localTestMode({ PRINTORA_LOCAL_TEST_MODE: "1", NODE_ENV: "test" })).toBe(true);
++    expect(localTestMode({ PRINTORA_LOCAL_TEST_MODE: "1", NODE_ENV: "production" })).toBe(false);
++    for (const v of [undefined, "", "0", "true", "yes", "on"]) {
++      expect(localTestMode({ PRINTORA_LOCAL_TEST_MODE: v, NODE_ENV: "development" })).toBe(false);
++    }
++  });
++
++  it("production with the setting switched on: the server refuses to start", async () => {
++    for (const v of ["1", "true", "yes"]) {
++      expect(startupProblems({ PRINTORA_LOCAL_TEST_MODE: v, NODE_ENV: "production" })).toHaveLength(1);
++      expect(() => assertSafeStartup({ PRINTORA_LOCAL_TEST_MODE: v, NODE_ENV: "production" })).toThrow(/refusing to start/);
++    }
++    for (const v of [undefined, "", "0"]) expect(startupProblems({ PRINTORA_LOCAL_TEST_MODE: v, NODE_ENV: "production" })).toEqual([]);
++    expect(startupProblems({ PRINTORA_LOCAL_TEST_MODE: "1", NODE_ENV: "development" })).toEqual([]);
++    prodWithFlag();
++    await expect(register()).rejects.toThrow(/refusing to start/); // the real Next.js startup hook
++    normalMode();
++    await expect(register()).resolves.toBeUndefined();
++  });
++});
++
++describe("is_test of organisations, owners and books created through the interface", () => {
++  it("local test mode: organisation, its new owner and a new book are TEST data", async () => {
++    testMode();
++    const org = await reg("Sinov markaz", "93 500 00 01", "SM");
++    expect(await flags("select o.is_test org, u.is_test owner from organizations o join memberships m on m.org_id = o.id join users u on u.id = m.user_id where o.id = $1", org))
++      .toEqual({ org: true, owner: true });
++    const book = await createBook(I(), bookInput.parse({ title: "Sinov kitob", subject: "Math", price: "1000" }));
++    expect(await flags("select is_test from books where id = $1", book)).toEqual({ is_test: true });
++  });
++
++  it("normal local mode: is_test = false", async () => {
++    normalMode();
++    const org = await reg("Oddiy markaz", "93 500 00 02", "OM");
++    expect(await flags("select o.is_test org, u.is_test owner from organizations o join memberships m on m.org_id = o.id join users u on u.id = m.user_id where o.id = $1", org))
++      .toEqual({ org: false, owner: false });
++    const book = await createBook(I(), bookInput.parse({ title: "Oddiy kitob", subject: "Math", price: "1000" }));
++    expect(await flags("select is_test from books where id = $1", book)).toEqual({ is_test: false });
++  });
++
++  it("production: test mode does not work even if the setting is on (is_test = false)", async () => {
++    prodWithFlag();
++    expect(localTestMode()).toBe(false);
++    const org = await reg("Prod markaz", "93 500 00 03", "PM");
++    expect(await flags("select is_test from organizations where id = $1", org)).toEqual({ is_test: false });
++  });
++});
++
++describe("a request cannot choose is_test", () => {
++  it("normal mode: is_test / isTest = true in the API body is ignored", async () => {
++    normalMode();
++    const r = await apiRegister({ orgName: "Soxta sinov", ownerName: "Mas'ul", ownerPhone: "93 500 00 04", orderPrefix: "ST", is_test: true, isTest: true });
++    expect(r.status).toBe(201);
++    expect(await flags("select is_test from organizations where id = $1", r.body.id)).toEqual({ is_test: false });
++  });
++
++  it("test mode: is_test / isTest = false in the API body is ignored", async () => {
++    testMode();
++    const r = await apiRegister({ orgName: "Soxta haqiqiy", ownerName: "Mas'ul", ownerPhone: "93 500 00 05", orderPrefix: "SH", is_test: false, isTest: false });
++    expect(r.status).toBe(201);
++    expect(await flags("select is_test from organizations where id = $1", r.body.id)).toEqual({ is_test: true });
++  });
++
++  it("the validated input has no is_test field at all", () => {
++    const parsed = customerInput.parse({ orgName: "X markaz", ownerName: "Mas'ul", ownerPhone: "93 500 00 06", orderPrefix: "XM", is_test: true, isTest: true });
++    expect(Object.keys(parsed).sort()).toEqual(["address", "orderPrefix", "orgName", "ownerName", "ownerPhone"]);
++  });
++});
++
++describe("test and real data never mix — service", () => {
++  it("normal mode: a TEST account's phone cannot own a real organisation (409 test_data_mix)", async () => {
++    normalMode();
++    expect(await errCode(reg("Haqiqiy markaz", "90 000 00 11", "HM"))).toBe("test_data_mix"); // fixture owner A is test
++    const r = await apiRegister({ orgName: "Haqiqiy markaz", ownerName: "Mas'ul", ownerPhone: "90 000 00 11", orderPrefix: "HM" });
++    expect([r.status, r.body.error.code]).toEqual([409, "test_data_mix"]);
++    expect(await withContext(I(), (db) => db.query("select count(*)::int n from organizations where order_prefix = 'HM'")).then((x) => x.rows[0].n)).toBe(0);
++  });
++
++  it("test mode: a REAL account's phone cannot own a test organisation", async () => {
++    await realWorld();
++    testMode();
++    expect(await errCode(reg("Sinov markaz 2", "97 770 00 01", "SN"))).toBe("test_data_mix");
++  });
++
++  it("orders: test organisations order only test books, real ones only real books; a test account cannot order for a real organisation", async () => {
++    const real = await realWorld();
++    const A = { zone: "workspace" as const, orgId: f.orgA, userId: f.userA };
++    const R = { zone: "workspace" as const, orgId: real.org, userId: real.user };
++    const items = (bookId: string) => orderInput.parse({ items: [{ bookId, quantity: 1 }] });
++    expect(await errCode(placeOrder(A, f.orgA, items(real.book)))).toBe("book_unavailable");
++    expect(await errCode(placeOrder(R, real.org, items(f.book1)))).toBe("book_unavailable");
++    expect(await errCode(placeOrder(I(), real.org, items(real.book)))).toBe("test_data_mix"); // test staff account
++    expect((await placeOrder(R, real.org, items(real.book))).code).toBe("RO-000001");
++    expect((await placeOrder(A, f.orgA, items(f.book1))).code).toBe("OA-000001");
++  });
++});
++
++describe("test and real data never mix — database (whoever runs the statement)", () => {
++  it("is_test of organisations, users and books cannot be changed — not by staff, not by the owner role", async () => {
++    for (const [tbl, id] of [["organizations", f.orgA], ["users", f.userA], ["books", f.book1]] as const) {
++      await expectPgError(withContext(I(), (db) => db.query(`update ${tbl} set is_test = false where id = $1`, [id])), { ...PG.raised, message: /is_test cannot be changed/ });
++      await expectPgError(owner((c) => c.query(`update ${tbl} set is_test = false where id = $1`, [id])), { ...PG.raised, message: /is_test cannot be changed/ });
++    }
++  });
++
++  it("membership: a real user cannot join a test organisation (and vice versa)", async () => {
++    const real = await realWorld();
++    await expectPgError(owner((c) => c.query("insert into memberships(user_id, org_id, role) values ($1, $2, 'ADMIN')", [real.user, f.orgA])), PG.check("memberships_test_data_separation"));
++    await expectPgError(owner((c) => c.query("insert into memberships(user_id, org_id, role) values ($1, $2, 'ADMIN')", [f.userA, real.org])), PG.check("memberships_test_data_separation"));
++  });
++
++  it("order line: a test organisation's order cannot contain a real book (and vice versa)", async () => {
++    const real = await realWorld();
++    const line = (orgId: string, bookId: string) => owner(async (c) => {
++      const o = await c.query("insert into orders(org_id, total_tiyin) values ($1, 100) returning id", [orgId]);
++      await c.query("insert into order_items(order_id, org_id, book_id, title_snapshot, unit_price_tiyin, quantity, line_total_tiyin) values ($1,$2,$3,'x',100,1,100)", [o.rows[0].id, orgId, bookId]);
++    });
++    await expectPgError(line(f.orgA, real.book), PG.check("order_items_test_data_separation"));
++    await expectPgError(line(real.org, f.book1), PG.check("order_items_test_data_separation"));
++  });
++
++  it("order author: a test account cannot be recorded as the author of a real organisation's order (and vice versa)", async () => {
++    const real = await realWorld();
++    await expectPgError(owner((c) => c.query("insert into orders(org_id, total_tiyin, created_by) values ($1, 0, $2)", [real.org, f.admin])), PG.check("orders_test_data_separation"));
++    await expectPgError(owner((c) => c.query("insert into orders(org_id, total_tiyin, created_by) values ($1, 0, $2)", [f.orgA, real.user])), PG.check("orders_test_data_separation"));
++  });
++
++  it("the check sees related rows hidden by RLS: a customer cannot sneak a real book into a test order", async () => {
++    const real = await realWorld();
++    const A = { zone: "workspace" as const, orgId: f.orgA, userId: f.userA };
++    await expectPgError(withContext(A, async (db) => {
++      const o = await db.query("insert into orders(org_id, total_tiyin, created_by, placed_via) values ($1, 100000, $2, 'WORKSPACE') returning id", [f.orgA, f.userA]);
++      await db.query("insert into order_items(order_id, org_id, book_id, title_snapshot, unit_price_tiyin, quantity, line_total_tiyin) values ($1,$2,$3,'x',100000,1,100000)", [o.rows[0].id, f.orgA, real.book]);
++    }), PG.check("order_items_test_data_separation"));
++  });
++});
++
+
+diff --printora a/tests/verify_guard.test.ts b/tests/verify_guard.test.ts
+--- a/tests/verify_guard.test.ts
++++ b/tests/verify_guard.test.ts
+@@ -34,7 +34,8 @@
+       if (sql) {
+         await c.query("begin");
+         await c.query("select set_config('app.zone','internal',true)");
+-        await c.query(sql, params);
++        // without parameters the simple protocol allows several statements in one string
++        if (params.length) await c.query(sql, params); else await c.query(sql);
+         await c.query("commit");
+       }
+       return await checkTestDb(c);
+@@ -53,15 +54,29 @@
+     expect(t.filter((x: string) => !(x in TABLE_CHECKS))).toEqual([]);
+   });
+ 
++  const REAL_ORDER = `insert into organizations(name, is_test, order_prefix) values ('Real org', false, 'RO');
++    insert into books(title, subject, price_tiyin, is_test) values ('Real book', 'Math', 100, false);
++    insert into orders(org_id, total_tiyin) select id, 100 from organizations where order_prefix = 'RO';
++    insert into order_items(order_id, org_id, book_id, title_snapshot, unit_price_tiyin, quantity, line_total_tiyin)
++      select o.id, o.org_id, b.id, 'Real book', 100, 1, 100 from orders o, books b
++       where o.org_id = (select id from organizations where order_prefix = 'RO') and b.title = 'Real book'`;
++  const REAL_MEMBER = `insert into organizations(name, is_test, order_prefix) values ('Real org', false, 'RM');
++    insert into users(phone, full_name, is_test) values ('+998977777702', 'Real owner', false);
++    insert into memberships(user_id, org_id, role)
++      select u.id, o.id, 'OWNER' from users u, organizations o where u.phone = '+998977777702' and o.order_prefix = 'RM'`;
+   const cases: [string, string, (f: Awaited<ReturnType<typeof fixtures>>) => unknown[], RegExp][] = [
+     ["users", "insert into users(phone, full_name, is_test) values ('+998977777777','Real person', false)", () => [], /"users" has 1/],
+-    ["organizations", "insert into organizations(name, is_test) values ('Real center', false)", () => [], /"organizations" has 1/],
++    ["organizations", "insert into organizations(name, is_test, order_prefix) values ('Real center', false, 'RC')", () => [], /"organizations" has 1/],
+     ["books", "insert into books(title, subject, price_tiyin, is_test) values ('Real book','Math',100,false)", () => [], /"books" has 1/],
+     ["book_prices (price of a real book)", "with b as (insert into books(title, subject, price_tiyin, is_test) values ('Real','Math',100,false) returning id) insert into book_prices(book_id, price_tiyin) select id, 100 from b", () => [], /"book_prices" has 1/],
+-    ["orders (order of a real customer)", "update organizations set is_test = false where id = $1", (f) => [f.orgB], /"orders" has 1/],
+-    ["order_items (real book in an order)", "update books set is_test = false where id = $1", (f) => [f.book1], /"order_items" has 1/],
+-    ["memberships (real user in a test org)", "update users set is_test = false where id = $1", (f) => [f.userA], /"memberships" has 1/],
+-    ["internal_roles (real staff member)", "update users set is_test = false where id = $1", (f) => [f.admin], /"internal_roles" has 1/],
++    // Since 008 is_test cannot be flipped and test/real data cannot be mixed, so real data is simulated by
++    // inserting a separate, consistent set of REAL rows (real organisation, owner, book, order).
++    ["orders (order of a real customer)", REAL_ORDER, () => [], /"orders" has 1/],
++    ["order_items (real book in an order)", REAL_ORDER, () => [], /"order_items" has 1/],
++    ["memberships (real user in a real org)", REAL_MEMBER, () => [], /"memberships" has 1/],
++    ["internal_roles (real staff member)", "with u as (insert into users(phone, full_name, is_test) values ('+998977777701','Real staff', false) returning id) insert into internal_roles(user_id, role) select id, 'PRINTORA_ADMIN' from u", () => [], /"internal_roles" has 1/],
++    ["order_number_counters (counter of a real customer)", REAL_ORDER, () => [], /"order_number_counters" has 1/],
++    ["order_status_events (status change of a real customer's order)", REAL_ORDER + "; update orders set status = 'CONFIRMED' where org_id = (select id from organizations where order_prefix = 'RO')", () => [], /"order_status_events" has 1/],
+     ["audit_log (entry about a real customer)", "insert into audit_log(org_id, zone, action, entity) values (gen_random_uuid(), 'internal', 'x', 'y')", () => [], /"audit_log" has 1/],
+   ];
+   for (const [name, sql, params, expected] of cases) {

@@ -1,0 +1,210 @@
+diff -ruN '--exclude=node_modules' '--exclude=.next' '--exclude=.env' '--exclude=*.tsbuildinfo' '--exclude=next-env.d.ts' '--exclude=docs' '--exclude=CHANGELOG.md' a/scripts/db-setup.mjs ./scripts/db-setup.mjs
+--- a/scripts/db-setup.mjs	2026-11-07 23:41:31.000000000 +0500
++++ ./scripts/db-setup.mjs	2026-11-08 19:52:02.668363562 +0500
+@@ -22,6 +22,8 @@
+   await c.query("alter schema public owner to printora_migrator");
+   await c.query("revoke all on database " + name + " from public");
+   await c.query("grant connect on database " + name + " to printora_app");
++  // K-18: only the test database carries the marker that allows `npm run verify` to drop it.
++  await c.query(`comment on database ${name} is ${test ? "'PRINTORA_TEST_DATABASE'" : "null"}`);
+   await c.end();
+   console.log("database ready:", name);
+ }
+diff -ruN '--exclude=node_modules' '--exclude=.next' '--exclude=.env' '--exclude=*.tsbuildinfo' '--exclude=next-env.d.ts' '--exclude=docs' '--exclude=CHANGELOG.md' a/scripts/verify-guard.mjs ./scripts/verify-guard.mjs
+--- a/scripts/verify-guard.mjs	2026-11-08 19:45:10.000000000 +0500
++++ ./scripts/verify-guard.mjs	2026-11-08 19:52:37.360051987 +0500
+@@ -1,28 +1,54 @@
+-// K-18: safety checks before `npm run verify` drops and recreates the TEST database.
++// K-18 / K-20: safety checks before `npm run verify` drops and recreates the TEST database.
++// Three independent conditions, all required:
++//   1) name:    the database is exactly <DB_NAME>_test and DB_NAME itself is valid;
++//   2) marker:  the database carries the comment PRINTORA_TEST_DATABASE (set only by db:setup,
++//               only on the test database) — so a main database is never accepted;
++//   3) content: EVERY table in the public schema is known to this guard and contains only test data.
++//               A table the guard does not know about makes it refuse (new tables must be added here).
++export const TEST_DB_MARKER = "PRINTORA_TEST_DATABASE";
+ const NAME = /^[a-z][a-z0-9_]{0,40}$/;
+ 
+-/** Pure name check. Returns null if safe, otherwise the reason. */
+ export function checkTestDbName(mainName, testName) {
+   if (!mainName || !NAME.test(mainName)) return `DB_NAME "${mainName ?? ""}" is missing or invalid`;
+   if (mainName.endsWith("_test")) return `DB_NAME "${mainName}" already ends with _test — refusing (it may be the main database)`;
+   if (testName !== `${mainName}_test`) return `test database must be exactly "${mainName}_test", got "${testName}"`;
+-  if (testName === mainName) return "test database equals the main database";
+   return null;
+ }
+ 
+-/**
+- * Data check on the database that is about to be dropped: refuse if it contains
+- * anything that is not marked as test data.
+- */
+-export async function checkTestDbContent(client) {
+-  const t = await client.query("select to_regclass('public.users') is not null as users, to_regclass('public.organizations') is not null as orgs");
+-  if (!t.rows[0].users) return null; // empty / fresh database
++/** For each table: SQL counting rows that are NOT test data. */
++export const TABLE_CHECKS = {
++  schema_migrations: null, // migration bookkeeping, no business data
++  otp_challenges: null, // short-lived login codes, no business data
++  users: "select count(*) from users where not is_test",
++  organizations: "select count(*) from organizations where not is_test",
++  books: "select count(*) from books where not is_test",
++  internal_roles: "select count(*) from internal_roles r join users u on u.id = r.user_id where not u.is_test",
++  memberships: "select count(*) from memberships m join organizations o on o.id = m.org_id join users u on u.id = m.user_id where not (o.is_test and u.is_test)",
++  sessions: "select count(*) from sessions s join users u on u.id = s.user_id where not u.is_test",
++  book_prices: "select count(*) from book_prices p join books b on b.id = p.book_id where not b.is_test",
++  orders: "select count(*) from orders o join organizations g on g.id = o.org_id where not g.is_test",
++  order_items: "select count(*) from order_items i join organizations g on g.id = i.org_id join books b on b.id = i.book_id where not (g.is_test and b.is_test)",
++  audit_log: "select count(*) from audit_log a left join organizations g on g.id = a.org_id left join users u on u.id = a.actor_user_id where (a.org_id is not null and not coalesce(g.is_test, false)) or (a.actor_user_id is not null and not coalesce(u.is_test, false))",
++};
++
++/** Returns a list of problems (empty = safe to drop). `client` must be connected to the test DB as the owner. */
++export async function checkTestDb(client) {
++  const problems = [];
++  const marker = await client.query("select shobj_description(oid, 'pg_database') as c from pg_database where datname = current_database()");
++  if (marker.rows[0]?.c !== TEST_DB_MARKER) problems.push(`database is not marked ${TEST_DB_MARKER}`);
++  const tables = (await client.query("select tablename from pg_tables where schemaname = 'public' order by 1")).rows.map((r) => r.tablename);
+   await client.query("begin");
+-  await client.query("select set_config('app.zone','internal',true)"); // runs as owner: sees all rows
+-  const r = await client.query(
+-    "select (select count(*) from users where not is_test)::int u, (select count(*) from organizations where not is_test)::int o",
+-  );
+-  await client.query("rollback");
+-  const { u, o } = r.rows[0];
+-  return u || o ? `test database contains ${u} non-test users and ${o} non-test organisations — refusing to drop` : null;
++  try {
++    await client.query("select set_config('app.zone','internal',true)"); // owner: sees all rows through RLS
++    for (const t of tables) {
++      if (!(t in TABLE_CHECKS)) { problems.push(`unknown table "${t}" — add it to scripts/verify-guard.mjs`); continue; }
++      const sql = TABLE_CHECKS[t];
++      if (!sql) continue;
++      const n = Number((await client.query(sql)).rows[0].count);
++      if (n) problems.push(`table "${t}" has ${n} non-test row(s)`);
++    }
++  } finally {
++    await client.query("rollback");
++  }
++  return problems;
+ }
+diff -ruN '--exclude=node_modules' '--exclude=.next' '--exclude=.env' '--exclude=*.tsbuildinfo' '--exclude=next-env.d.ts' '--exclude=docs' '--exclude=CHANGELOG.md' a/scripts/verify.mjs ./scripts/verify.mjs
+--- a/scripts/verify.mjs	2026-11-08 19:45:10.000000000 +0500
++++ ./scripts/verify.mjs	2026-11-08 19:52:02.667833712 +0500
+@@ -5,7 +5,7 @@
+ import fs from "node:fs";
+ import pg from "pg";
+ import { adminUrl, dbName, url } from "./env.mjs";
+-import { checkTestDbContent, checkTestDbName } from "./verify-guard.mjs";
++import { checkTestDb, checkTestDbName } from "./verify-guard.mjs";
+ 
+ const out = [];
+ const log = (s) => { out.push(s); console.log(s); };
+@@ -22,8 +22,8 @@
+   const c = new pg.Client({ connectionString: url("printora_migrator", true) });
+   try {
+     await c.connect();
+-    const dataProblem = await checkTestDbContent(c);
+-    if (dataProblem) { console.error("REFUSED:", dataProblem); process.exit(2); }
++    const problems = await checkTestDb(c);
++    if (problems.length) { console.error("REFUSED:\n - " + problems.join("\n - ")); process.exit(2); }
+   } catch (e) {
+     if (!/does not exist/.test(e.message)) { console.error("REFUSED: cannot inspect test database:", e.message); process.exit(2); }
+   } finally { await c.end().catch(() => {}); }
+diff -ruN '--exclude=node_modules' '--exclude=.next' '--exclude=.env' '--exclude=*.tsbuildinfo' '--exclude=next-env.d.ts' '--exclude=docs' '--exclude=CHANGELOG.md' a/tests/verify_guard.test.ts ./tests/verify_guard.test.ts
+--- a/tests/verify_guard.test.ts	2026-11-08 19:46:07.000000000 +0500
++++ ./tests/verify_guard.test.ts	2026-11-08 19:52:20.956569263 +0500
+@@ -1,9 +1,9 @@
+-/** K-18: `npm run verify` must never drop anything but a test database with test data only. */
++/** K-18 / K-20: `npm run verify` must never drop anything but a marked test database holding test data only. */
+ import { afterAll, beforeEach, describe, expect, it } from "vitest";
+ import pg from "pg";
+ // @ts-expect-error plain ESM script without types
+-import { checkTestDbContent, checkTestDbName } from "../scripts/verify-guard.mjs";
+-import { closePool, withContext } from "@/lib/db";
++import { checkTestDb, checkTestDbName, TABLE_CHECKS } from "../scripts/verify-guard.mjs";
++import { closePool } from "@/lib/db";
+ import { fixtures, migratorUrl, resetDb } from "./helpers";
+ 
+ describe("K-18: test database name checks", () => {
+@@ -20,21 +20,73 @@
+   });
+ });
+ 
+-describe("K-18: test database content check", () => {
++describe("K-18 / K-20: marker and content of the test database", () => {
+   let f: Awaited<ReturnType<typeof fixtures>>;
+   beforeEach(async () => { await resetDb(); f = await fixtures(); });
+   // leave no non-test data behind, otherwise `npm run verify` (correctly) refuses to run
+   afterAll(async () => { await resetDb(); await closePool(); });
+-  const check = async () => {
++
++  /** Runs `sql` as the owner inside an internal context, then the guard; everything is rolled back except the check result. */
++  async function guardAfter(sql?: string, params: unknown[] = []): Promise<string[]> {
++    const c = new pg.Client({ connectionString: migratorUrl() });
++    await c.connect();
++    try {
++      if (sql) {
++        await c.query("begin");
++        await c.query("select set_config('app.zone','internal',true)");
++        await c.query(sql, params);
++        await c.query("commit");
++      }
++      return await checkTestDb(c);
++    } finally { await c.end(); }
++  }
++
++  it("marked test database with test data only: no problems", async () => {
++    expect(await guardAfter()).toEqual([]);
++  });
++
++  it("every table in the schema is known to the guard", async () => {
++    const c = new pg.Client({ connectionString: migratorUrl() });
++    await c.connect();
++    const t = (await c.query("select tablename from pg_tables where schemaname='public'")).rows.map((r) => r.tablename);
++    await c.end();
++    expect(t.filter((x: string) => !(x in TABLE_CHECKS))).toEqual([]);
++  });
++
++  const cases: [string, string, (f: Awaited<ReturnType<typeof fixtures>>) => unknown[], RegExp][] = [
++    ["users", "insert into users(phone, full_name, is_test) values ('+998977777777','Real person', false)", () => [], /"users" has 1/],
++    ["organizations", "insert into organizations(name, is_test) values ('Real center', false)", () => [], /"organizations" has 1/],
++    ["books", "insert into books(title, subject, price_tiyin, is_test) values ('Real book','Math',100,false)", () => [], /"books" has 1/],
++    ["book_prices (price of a real book)", "with b as (insert into books(title, subject, price_tiyin, is_test) values ('Real','Math',100,false) returning id) insert into book_prices(book_id, price_tiyin) select id, 100 from b", () => [], /"book_prices" has 1/],
++    ["orders (order of a real customer)", "update organizations set is_test = false where id = $1", (f) => [f.orgB], /"orders" has 1/],
++    ["order_items (real book in an order)", "update books set is_test = false where id = $1", (f) => [f.book1], /"order_items" has 1/],
++    ["memberships (real user in a test org)", "update users set is_test = false where id = $1", (f) => [f.userA], /"memberships" has 1/],
++    ["internal_roles (real staff member)", "update users set is_test = false where id = $1", (f) => [f.admin], /"internal_roles" has 1/],
++    ["audit_log (entry about a real customer)", "insert into audit_log(org_id, zone, action, entity) values (gen_random_uuid(), 'internal', 'x', 'y')", () => [], /"audit_log" has 1/],
++  ];
++  for (const [name, sql, params, expected] of cases) {
++    it(`refuses when ${name} contains non-test data`, async () => {
++      const problems = await guardAfter(sql, params(f));
++      expect(problems.join("\n")).toMatch(expected);
++    });
++  }
++
++  it("refuses an unknown table (new tables must be added to the guard)", async () => {
++    const problems = await guardAfter("create table if not exists real_payments(id int)");
++    await guardAfter("drop table real_payments");
++    expect(problems.join("\n")).toMatch(/unknown table "real_payments"/);
++  });
++
++  it("refuses a database without the test marker (e.g. the main database)", async () => {
+     const c = new pg.Client({ connectionString: migratorUrl() });
+     await c.connect();
+-    try { return await checkTestDbContent(c); } finally { await c.end(); }
+-  };
+-  it("only test-marked data: allowed", async () => {
+-    expect(await check()).toBeNull();
+-  });
+-  it("any non-test user or organisation: refused", async () => {
+-    await withContext({ zone: "internal", userId: f.admin }, (db) => db.query("insert into organizations(name, is_test) values ('Real center', false)"));
+-    expect(await check()).toMatch(/non-test/);
++    const db = (await c.query("select current_database() d")).rows[0].d;
++    await c.query(`comment on database ${db} is null`);
++    try {
++      expect((await checkTestDb(c)).join("\n")).toMatch(/not marked/);
++    } finally {
++      await c.query(`comment on database ${db} is 'PRINTORA_TEST_DATABASE'`);
++      await c.end();
++    }
+   });
+ });

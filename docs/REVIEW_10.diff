@@ -1,0 +1,1360 @@
+# Files changed (review10 package -> step 4 (payments, D-41))
+# M CHANGELOG.md
+# A db\migrations\009_payments.sql
+# M docs\IMPLEMENTATION_STATUS.md
+# A docs\LOCAL_VERIFY_2026-11-09_step4.txt (binary)
+# M docs\REVIEW_LOG_05.md
+# A docs\STEP_REPORT_05.md
+# M docs\TESTING.md
+# M scripts\verify-guard.mjs
+# A src\app\api\v1\internal\orders\[id]\payments\route.ts
+# M src\app\api\v1\internal\orders\[id]\status\route.ts
+# A src\app\api\v1\internal\payments\[id]\void\route.ts
+# M src\app\globals.css
+# A src\app\internal\debts\page.tsx
+# M src\app\internal\layout.tsx
+# M src\app\internal\orders\[id]\page.tsx
+# A src\app\workspace\balance\page.tsx
+# M src\app\workspace\layout.tsx
+# M src\app\workspace\orders\[id]\page.tsx
+# M src\components\OrderDetail.tsx
+# M src\components\OrdersTable.tsx
+# A src\components\PaymentsPanel.tsx
+# M src\i18n\messages\uz-Latn.ts
+# M src\lib\auth\permissions.ts
+# M src\lib\services\orders.ts
+# A src\lib\services\payments.ts
+# M tests\helpers.ts
+# A tests\payments.test.ts
+
+diff --printora a/CHANGELOG.md b/CHANGELOG.md
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -1,5 +1,8 @@
+ # Changelog
+ 
++## 0.1.0-step4 — 2026-11-09 (Product Owner kompyuterida, D-67)
++- 4-qadam (D-41): to'lov kiritish va mijoz qarzi — `009_payments.sql` (qoldiqdan ortiq to'lov yo'q, faqat «Tasdiqlandi» dan, sabab bilan bekor qilish, to'lovli buyurtmani bekor qilib bo'lmaydi), `payments.ts`, 2 ta API, to'lovlar paneli, «Qarzlar» (PRINTORA) va «Hisob-kitob» (mijoz) sahifalari, ro'yxatlarda qoldiq. Batafsil: `docs/STEP_REPORT_05.md`. Testlar: 174 → 194.
++
+ ## 0.1.0-d66-review9 — 2026-11-09
+ - ChatGPT tekshiruvi (D-66 + lokal sinov rejimi, qabulga tavsiya — HA): K-25 — `STEP_REPORT_04.md` yakuniy holatga moslandi (001–008, 174/174), oraliq natijalar sana bilan ajratildi; K-26 — ROLLBACK da raqam qaytishi testi. Batafsil: `docs/REVIEW_LOG_05.md`. Testlar: 173 → 174.
+ 
+
+diff --printora a/db/migrations/009_payments.sql b/db/migrations/009_payments.sql
+--- /dev/null
++++ b/db/migrations/009_payments.sql
+@@ -1,0 +1,116 @@
++-- 009_payments — step 4: recording customer payments and PRINTORA receivables (D-41, Kitob buyurtmalari v0.1).
++-- PO decisions 09.11.2026:
++--   * debt counts only orders from CONFIRMED on (CONFIRMED, PRINTING, READY, DELIVERED) — not NEW, not CANCELLED;
++--   * a payment is linked to ONE order (no automatic spreading over other orders);
++--   * a payment larger than the order's remaining amount is refused (no advances in v0.1);
++--   * a wrong payment is never deleted or edited — it is VOIDED with a reason.
++-- Local only (D-65/D-67): these are test records of payments, not real money (no payment gateway).
++-- Amounts in integer tiyin, UZS (D-61).
++
++create table payments (
++  id            uuid primary key default gen_random_uuid(),
++  org_id        uuid not null,
++  order_id      uuid not null,
++  amount_tiyin  bigint not null check (amount_tiyin > 0 and amount_tiyin <= 9000000000000000),
++  method        text not null check (method in ('CASH', 'BANK_TRANSFER', 'CARD')),
++  paid_on       date not null,
++  note          text check (note is null or length(note) <= 500),
++  created_by    uuid not null references users(id),
++  created_at    timestamptz not null default now(),
++  voided_at     timestamptz,
++  voided_by     uuid references users(id),
++  void_reason   text,
++  -- a payment belongs to the same organisation as its order (tenant integrity)
++  constraint payments_order_org_fk foreign key (order_id, org_id) references orders(id, org_id),
++  -- either active (no void data) or voided with who, when and a non-empty reason.
++  -- coalesce(): a CHECK that evaluates to NULL counts as passed, so a NULL reason must become FALSE explicitly.
++  constraint payments_void_complete check (coalesce(
++    (voided_at is null and voided_by is null and void_reason is null)
++    or (voided_at is not null and voided_by is not null and length(btrim(void_reason)) > 0 and length(void_reason) <= 500),
++    false))
++);
++create index payments_order_idx on payments(order_id) where voided_at is null;
++create index payments_org_idx on payments(org_id, created_at desc);
++
++alter table payments enable row level security;
++alter table payments force row level security;
++-- read: PRINTORA staff, or the customer organisation that owns the order (customer cabinet, D-41)
++create policy payments_select on payments for select
++  using (app_is_internal() or (app_zone() = 'workspace' and org_id = app_org_id()));
++-- write: only verified PRINTORA staff, recorded as themselves
++create policy payments_insert on payments for insert
++  with check (current_user = 'printora_migrator' or (app_is_internal() and created_by = app_user_id()));
++create policy payments_update on payments for update
++  using (app_is_internal()) with check (app_is_internal());
++-- runtime role: read, add, and void (only the three void columns); never delete
++grant select, insert on payments to printora_app;
++grant update (voided_at, voided_by, void_reason) on payments to printora_app;
++
++-- Money rules, checked by the database for every insert. SECURITY DEFINER: sees the order and all of its
++-- payments regardless of the caller's RLS view; locks the order row so two payments entered at the same
++-- moment cannot together exceed the remaining amount.
++create function check_payment_insert() returns trigger
++  language plpgsql security definer set search_path = public, pg_temp as $$
++declare
++  o record;
++  paid bigint;
++  author_test boolean;
++begin
++  if new.voided_at is not null or new.voided_by is not null or new.void_reason is not null then
++    raise exception 'a payment cannot be created already voided';
++  end if;
++  select id, org_id, status, total_tiyin into o from orders where id = new.order_id for update;
++  if o.id is null then raise exception 'order % not found', new.order_id; end if;
++  if o.status not in ('CONFIRMED', 'PRINTING', 'READY', 'DELIVERED') then
++    raise exception 'order % is %: payments are accepted only from CONFIRMED on', o.id, o.status;
++  end if;
++  select coalesce(sum(amount_tiyin), 0) into paid from payments where order_id = o.id and voided_at is null;
++  if paid + new.amount_tiyin > o.total_tiyin then
++    raise exception 'payment % exceeds the remaining amount % of order %', new.amount_tiyin, o.total_tiyin - paid, o.id
++      using errcode = 'check_violation', constraint = 'payments_not_above_remaining';
++  end if;
++  -- test and real data never mix (PO 2026-11-09, like 008)
++  select is_test into author_test from users where id = new.created_by;
++  if author_test is distinct from (select is_test from organizations where id = new.org_id) then
++    raise exception 'test and real data cannot be mixed: payment author and organisation differ'
++      using errcode = 'check_violation', constraint = 'payments_test_data_separation';
++  end if;
++  return new;
++end $$;
++revoke all on function check_payment_insert() from public;
++create trigger payments_check_insert before insert on payments
++  for each row execute function check_payment_insert();
++
++-- A payment is immutable except for being voided once; a voided payment stays voided.
++create function check_payment_update() returns trigger language plpgsql as $$
++begin
++  if old.voided_at is not null then
++    raise exception 'payment % is already voided and cannot be changed', old.id;
++  end if;
++  if (new.org_id, new.order_id, new.amount_tiyin, new.method, new.paid_on, new.note, new.created_by, new.created_at)
++     is distinct from (old.org_id, old.order_id, old.amount_tiyin, old.method, old.paid_on, old.note, old.created_by, old.created_at) then
++    raise exception 'payment % cannot be edited — void it with a reason and enter a new one', old.id;
++  end if;
++  if current_user <> 'printora_migrator' and new.voided_by is distinct from app_user_id() then
++    raise exception 'payment % must be voided in the name of the current user', old.id;
++  end if;
++  return new;
++end $$;
++create trigger payments_check_update before update on payments
++  for each row execute function check_payment_update();
++
++-- An order with active payments cannot be cancelled: void its payments first (no money left hanging
++-- on a cancelled order). Same transition rules as 006, plus this check.
++create or replace function check_order_status_change() returns trigger language plpgsql as $$
++begin
++  if new.status is distinct from old.status and not order_status_allowed(old.status, new.status) then
++    raise exception 'order % status change % -> % is not allowed', old.id, old.status, new.status;
++  end if;
++  if new.status = 'CANCELLED' and old.status <> 'CANCELLED'
++     and exists (select 1 from payments where order_id = old.id and voided_at is null) then
++    raise exception 'order % has active payments — void them before cancelling', old.id
++      using errcode = 'check_violation', constraint = 'orders_no_cancel_with_payments';
++  end if;
++  return new;
++end $$;
++
+
+diff --printora a/docs/IMPLEMENTATION_STATUS.md b/docs/IMPLEMENTATION_STATUS.md
+--- a/docs/IMPLEMENTATION_STATUS.md
++++ b/docs/IMPLEMENTATION_STATUS.md
+@@ -88,7 +88,7 @@
+ | Qadam | Holat |
+ |---|---|
+ | D-66 / Q-50: tashkilot bo'yicha buyurtma raqami va prefiks | **Bajarildi (2026-11-09):** `007_order_numbers.sql`, prefiks majburiy, kod `TMA-000001`; `npm run verify` ALL PASSED 157/157 (`docs/LOCAL_VERIFY_2026-11-09_d66.txt`). Hisobot: `docs/STEP_REPORT_04.md`. **ChatGPT tekshiruvi va PO qabuli kutilmoqda.** Asosiy bazadagi sinov tashkilotlari TAA/TAB, yangi seed — TMA/TMB |
+-| 4. To'lov kiritish va mijoz qarzi (D-41) | Navbatda |
++| 4. To'lov kiritish va mijoz qarzi (D-41) | **Bajarildi (09.11.2026):** `009_payments.sql`, verify ALL PASSED 194/194 (`docs/LOCAL_VERIFY_2026-11-09_step4.txt`), `docs/STEP_REPORT_05.md`. ChatGPT tekshiruvi kutilmoqda |
+ | D-55: topshirishda QR + elektron imzo | Production'dan oldin majburiy (PO, 2026-11-09); hozir cheklov |
+ | D-60: holat o'zgarishi haqida Telegram xabari | Keyinroq, alohida qadamda (PO, 2026-11-09) |
+ 
+@@ -110,7 +110,10 @@
+ ## Ochiq
+ - **Savollar (OPEN_QUESTIONS v1.8):** Q-04, Q-06, Q-18, Q-31, Q-32, Q-43, Q-44, Q-47. Q-50 — PO qarori berildi (2026-11-09), D-66 bilan amalga oshiriladi; Q-51 yopilgan.
+ - **ChatGPT 3-qadam tekshiruvi:** K-22, K-23, K-24 — Claude tuzatdi, **ChatGPT tasdiqladi (2026-11-09)**; ChatGPT tavsiyasi: 3-qadamni v0.1 lokal ishlab chiqish bosqichi sifatida qabul qilish mumkin (production, hosting, haqiqiy mijoz va to'lovlarga ruxsat emas; D-55 siz haqiqiy yetkazib berish yo'q). Matn — `docs/REVIEW_LOG_04.md`. **3-qadamni qabul qilish — PO qarori kutilmoqda.**
+-- **ChatGPT D-66 + lokal sinov rejimi tekshiruvi (2026-11-09):** qabul qilishga texnik tavsiya — HA; K-25 (hisobotdagi eski raqamlar) va K-26 (ROLLBACK testi) — Claude tuzatdi, `npm run verify` ALL PASSED 174/174 (`docs/LOCAL_VERIFY_2026-11-09_review9.txt`), ChatGPT tasdig'i kutilmoqda. `docs/REVIEW_LOG_05.md`. **D-66 va lokal sinov rejimini qabul qilish — PO qarori kutilmoqda.**
++- **ChatGPT D-66 + lokal sinov rejimi tekshiruvi (2026-11-09):** qabul qilishga texnik tavsiya — HA; K-25 (hisobotdagi eski raqamlar) va K-26 (ROLLBACK testi) — Claude tuzatdi, `npm run verify` ALL PASSED 174/174 (`docs/LOCAL_VERIFY_2026-11-09_review9.txt`), **ChatGPT qayta tekshirib YOPDI (2026-11-09), yangi topilma yo'q; yakuniy texnik tavsiya — HA.**
++- **PO qarori 09.11.2026 (ish tartibi va maqsad; ADR v1.9 ga):** (1) D-66 va lokal sinov rejimi **qabul qilindi**. (2) Maqsad: **11.11.2026** gacha prezentatsiya/pilot uchun «Kitob buyurtmalari — to'lov va qarz bilan, lokal demo». (3) Ish tartibi: a) texnik masalalarni Claude o'zi hal qiladi va hisobotda yozadi; PO dan faqat biznes, xavfsizlik, pul, shaxsiy ma'lumot va ishga tushirish masalalarida so'raladi; b) har qadamga bitta ruxsat, Claude qadamni oxirigacha bajaradi; c) ChatGPT har qadam oxirida bir marta tekshiradi — o'rta/yuqori topilmalar shu qadamda, past topilmalar keyingi qadamda; d) qarorlar shu faylga qisqa yoziladi, ADR haftada bir marta yangilanadi. (4) **4-qadam (to'lov kiritish va mijoz qarzi, D-41) — ruxsat berildi.** (5) Cheklovlar o'zgarmaydi: faqat lokal; production, hosting, haqiqiy mijozlar va real to'lovlar yo'q; D-55 production'dan oldin majburiy. Manba: PO xabari, Claude desktop (Code) sessiyasi, PO kompyuteri, 09.11.2026.
++- **4-qadam bo'yicha PO javoblari (09.11.2026, pul masalalari):** qarzga «Tasdiqlandi» dan boshlab (Tasdiqlandi, Bosmada, Tayyor, Yetkazildi) buyurtmalar kiradi — «Yangi» va «Bekor qilindi» kirmaydi; to'lov **aniq buyurtmaga** bog'lanadi; buyurtma qoldig'idan ortiq to'lov **rad etiladi** (avans yo'q); xato to'lov o'chirilmaydi/tahrirlanmaydi — **sabab bilan bekor qilinadi**.
++- ~~**Keyingi sessiya shu yerdan boshlanadi (2026-11-09 holati):**~~ (1)–(3) yuqoridagi qaror bilan hal qilindi; (4) ochiq qoladi. (1) D-66 va lokal sinov rejimini qabul qilish — PO qarori; (2) 2026-11-09 dagi PO qarorlarini ADR v1.9 ga kiritish; (3) keyingi qadamni tanlash — 4-qadam (to'lov va qarz, D-41), D-55 (QR + imzo) yoki D-60 (Telegram); (4) eslatma: K-23 ning production darajasidagi DB himoyasi alohida hal qilinadi. `docs/REVIEW_LOG_05.md`. **D-66 va lokal sinov rejimini qabul qilish — PO qarori kutilmoqda.**
+ - **K-23 cheklovi (production uchun):** «Yetkazildi» taqiqi server darajasida; ma'lumotlar bazasi darajasida emas.
+ - **K-21 texnik eslatmalari** (OPEN_QUESTIONS v1.8 §15, 2–4): verify'dan oldin `db:setup`; `.env.example` porti; npm `esbuild` ogohlantirishi.
+ - **Cheklovlar:** D-55 (QR + imzo) — production'dan oldin majburiy; D-60 (Telegram) — alohida qadam.
+
+diff --printora a/docs/REVIEW_LOG_05.md b/docs/REVIEW_LOG_05.md
+--- a/docs/REVIEW_LOG_05.md
++++ b/docs/REVIEW_LOG_05.md
+@@ -33,6 +33,27 @@
+ ## Tekshiruv
+ `npm run verify` (PO kompyuteri, 2026-11-09T06:05Z): db:setup OK; migratsiyalar **001–008**; **Test Files 13 passed, Tests 174 passed (174)**; typecheck OK; build OK; **RESULT: ALL PASSED**. Dalil: `docs/LOCAL_VERIFY_2026-11-09_review9.txt`. Avvalgi `LOCAL_VERIFY_*` fayllari o'zgarmagan (hash bilan tekshirildi).
+ 
++## ChatGPT qayta tekshiruvi — 2026-11-09 (paket `PRINTORA_v0.1_d66_review10_ChatGPT.zip`, SHA-256 `BEB15F2E355FFA090B5B5B84C2FB7CC6173F086FD89AE4338EB9B9B4F6E885C8`)
++
++- **K-25 — YOPILDI.** ChatGPT: «eski va yangi natijalar chalkashib ketmaydigan tarzda ajratilgan. K-25 yopilgan.» Dalil: `STEP_REPORT_04.md` «Yakuniy holat» bloki, §3, §3.1; `LOCAL_VERIFY_2026-11-09_review9.txt`.
++- **K-26 — YOPILDI.** ChatGPT: «K-26 ning avval so'ralgan olti bandli isboti mavjud. K-26 yopilgan.» Dalil: `tests/order_numbers.test.ts` «K-26: …» testi (ikki holat), teskari tekshiruvlar.
++- **REVIEW_09.diff chegarasi — tasdiqlandi:** faqat hujjatlar, test va verify hisoboti; `src/`, `db/migrations/` va D-66 biznes mantiqi o'zgarmagan.
++- **Yangi topilmalar:** «Yangi topilma yo'q» (K-27+ yo'q).
++- **Yakuniy texnik tavsiya (so'zma-so'z):**
++  > D-66 + lokal sinov rejimi
++  > TEXNIK QABULGA TAVSIYA
++  > HA
++  > K-25 — yopildi. K-26 — yopildi.
++  > PRINTORA — Kitob buyurtmalari v0.1 doirasida D-66 va lokal sinov rejimini lokal ishlab chiqish bosqichi sifatida texnik qabul qilishga tavsiya beraman.
++  > Saqlanadigan cheklovlar:
++  > - Faqat lokal ishlab chiqish.
++  > - Production va hostingga hali ruxsat yo'q.
++  > - Haqiqiy mijozlar va real to'lovlar bilan ishlashga ruxsat yo'q.
++  > - D-55 — QR-kod va mijoz elektron imzosi bajarilmaguncha haqiqiy yetkazib berish yo'q.
++  > - K-23 bo'yicha production darajasidagi DB himoyasi hali alohida hal qilinishi kerak.
++  > Muhim: bu yakuniy texnik tavsiya. D-66 va lokal sinov rejimini rasmiy qabul qilish hamda keyingi ish bosqichiga o'tish qarori sizga — Product Owner'ga tegishli.
++- Holat: K-25, K-26 — **YOPILDI (ChatGPT tasdiqladi)**. D-66 va lokal sinov rejimini qabul qilish — **PO qarori kutilmoqda**.
++
+ ## O'zgargan fayllar
+ `tests/order_numbers.test.ts` (K-26 testi); `docs/STEP_REPORT_04.md` (K-25); shu jurnal; `docs/IMPLEMENTATION_STATUS.md`, `docs/TESTING.md`, `CHANGELOG.md`; yangi `docs/LOCAL_VERIFY_2026-11-09_review9.txt`. Ilova kodi, migratsiyalar va ma'lumotlar bazasi ma'lumotlari o'zgarmadi; production'ga tegilmadi.
+ 
+
+diff --printora a/docs/STEP_REPORT_05.md b/docs/STEP_REPORT_05.md
+--- /dev/null
++++ b/docs/STEP_REPORT_05.md
+@@ -1,0 +1,53 @@
++# Qadam hisoboti №5 — 4-qadam: to'lov kiritish va mijoz qarzi (D-41)
++
++**Sana:** 2026-11-09 · **Muallif:** Claude Code, Product Owner kompyuterida (D-67)
++
++> **Yakuniy holat (oxirgi `npm run verify`, 2026-11-09T12:58Z):** migratsiyalar **001–009**; testlar **194/194** (14 fayl); typecheck — OK; build — OK; **RESULT: ALL PASSED**. Dalil: `docs/LOCAL_VERIFY_2026-11-09_step4.txt` (verify skripti har bosqichning oxirgi 8 qatorini yozadi — shuning uchun faylda 001 ko'rinmaydi; toza test bazasida 001–009 hammasi qo'llanadi). Kod farqi: `docs/REVIEW_10.diff` (ChatGPT tekshirgan review10 paketi → 4-qadam).
++
++**Asos:** PO qarori 09.11.2026 (ish tartibi; 4-qadamga ruxsat; maqsad — 11.11.2026 gacha «Kitob buyurtmalari — to'lov va qarz bilan, lokal demo») va 4-qadam bo'yicha PO javoblari (pul masalalari) — so'zma-so'z `docs/IMPLEMENTATION_STATUS.md` da. D-41 (ACCEPTED, v0.1): PRINTORA mijozlari bilan hisob-kitob — markaz o'quvchilari to'lovi emas. D-61: UZS, tiyin. D-65/D-67: faqat lokal; real to'lov qabul qilinmaydi — faqat qayd yoziladi.
++
++## 1. PO qarorlari va ularning bajarilishi
++| PO qarori (09.11.2026) | Qanday bajarildi | Kim tekshiradi |
++|---|---|---|
++| Qarzga «Tasdiqlandi» dan boshlab (Tasdiqlandi, Bosmada, Tayyor, Yetkazildi) kiradi; «Yangi», «Bekor qilindi» — yo'q | `DEBT_STATUSES`; to'lov faqat shu holatdagi buyurtmaga | servis + DB trigger |
++| To'lov aniq buyurtmaga bog'lanadi | `payments.order_id` majburiy; to'lov va buyurtma bir tashkilotda (composite FK) | DB |
++| Qoldiqdan ortiq to'lov rad etiladi (avans yo'q) | servis tekshiruvi + DB trigger buyurtma qatorini qulflab qayta tekshiradi (parallel to'lovlar ham oshmaydi) | servis + DB |
++| Xato to'lov o'chirilmaydi/tahrirlanmaydi — sabab bilan bekor qilinadi | runtime rolda DELETE yo'q, UPDATE faqat 3 ta «bekor qilish» ustuniga; trigger: bekor qilingan to'lov o'zgarmaydi, boshqa maydonlar hech kim tomonidan o'zgarmaydi, bekor qilish joriy xodim nomidan; sabab majburiy (CHECK) | DB |
++
++## 2. Nima qilindi
++- **Migratsiya `009_payments.sql`:** `payments` jadvali (summa > 0, usul: Naqd / Bank o'tkazmasi / Karta, to'lov sanasi, izoh, kiritgan xodim, bekor qilish ma'lumotlari); RLS + FORCE RLS — o'qish: PRINTORA xodimi yoki buyurtma egasi tashkilot; yozish: faqat tasdiqlangan xodim o'z nomidan. `check_payment_insert()` (SECURITY DEFINER): holat, qoldiq (qulf bilan), sinov/haqiqiy ajratish. `check_payment_update()`: o'zgarmaslik. **To'lovi bor buyurtmani bekor qilib bo'lmaydi** (`check_order_status_change` yangilandi) — avval to'lovlar sabab bilan bekor qilinadi (texnik qaror: bekor qilingan buyurtmada pul «osilib» qolmasligi uchun).
++- **Servis `src/lib/services/payments.ts`:** `recordPayment`, `voidPayment`, `listPayments`, `orderBalance`, `listDebts`; xatolar aniq kodlar bilan (`status_not_payable`, `above_remaining`, `already_voided`, `test_data_mix`, …); har bir to'lov va bekor qilish auditda.
++- **API:** `POST /api/v1/internal/orders/{id}/payments`, `POST /api/v1/internal/payments/{id}/void` — ruxsat `payments.manage` (PLATFORM_OWNER, PRINTORA_ADMIN).
++- **Ekranlar:**
++  - PRINTORA buyurtma sahifasi: «To'lovlar» paneli — buyurtma summasi, to'langan, qoldiq; to'lovlar ro'yxati (kim kiritgan); «To'lov kiritish» formasi (qoldiqdan oshmaydi, sana bugundan keyin emas); «Bekor qilish» — sabab bilan.
++  - PRINTORA «Qarzlar» sahifasi (yangi menyu bandi): mijozlar bo'yicha hisoblangan / to'langan / qarz / to'lanmagan buyurtmalar, jami qarz, «faqat qarzdorlar» filtri.
++  - Mijoz kabineti: buyurtma sahifasida to'lovlar va qoldiq (xodim ismisiz, faqat o'qish); yangi «Hisob-kitob» sahifasi — o'z qarzi va qarzdor buyurtmalari.
++  - Buyurtmalar ro'yxatlarida «Qoldiq (qarz)» ustuni.
++- **Verify himoyasi:** `payments` jadvali qo'shildi (sinov bo'lmagan to'lov bo'lsa rad).
++
++## 3. Testlar
++- `tests/payments.test.ts` (20): PO ning 4 qoidasi; holat bo'yicha qabul; qoldiqdan ortiq — servis va DB; parallel ikki to'lov; validatsiya; composite FK; bekor qilish va qayta kiritish; ikki marta bekor qilish, tahrirlash, o'chirish — rad; boshqa xodim nomidan bekor qilish — rad; to'lovli buyurtmani bekor qilish — rad, to'lov bekor qilingach — mumkin; mijoz kabineti (o'z ma'lumoti, xodim ismisiz, boshqa mijoz ko'rmaydi, mijoz yozolmaydi); sinov/haqiqiy aralashmaydi; API 201/422/409/403/401; audit.
++- **Test topgan nuqson:** `payments_void_complete` CHECK sababsiz bekor qilishni o'tkazib yuborardi (NULL sabab → CHECK natijasi NULL → PostgreSQL buni «o'tdi» deb hisoblaydi). `coalesce(…, false)` bilan tuzatildi (asosiy bazaga qo'llashdan oldin).
++- **Teskari tekshiruvlar** (test bazasida): to'lov qoidalari triggeri o'chirildi → 3 test yiqildi; o'zgarmaslik triggeri → 3; runtime rolga summa tahrirlash huquqi → 1; bekor qilishdagi to'lov tekshiruvi → 1; qaytarilganda 20/20.
++- **Mavjud ma'lumot:** 009 lokal asosiy bazaga qo'llandi; 8 jadval md5 izi oldin va keyin bir xil.
++- **Brauzerda:** «Qarzlar» sahifasi — Test markaz A, `TAA-000001` bo'yicha 35 000 so'm; buyurtma sahifasida «To'lovlar» paneli va forma.
++- **`npm run verify`:** pastdagi «Verify» qatoriga qarang.
++
++## 4. Texnik tanlovlar (PROPOSED DEFAULT, Claude hal qildi — ish tartibi 3a)
++| Masala | v0.1 dagi qiymat |
++|---|---|
++| To'lov usullari | Naqd, Bank o'tkazmasi, Karta |
++| Ruxsat | `payments.manage` — PLATFORM_OWNER, PRINTORA_ADMIN |
++| To'lov sanasi | Kiritiladi (bugun yoki oldin); kelajak sana — rad |
++| Bekor qilish sababi | 3–500 belgi |
++| To'lovli buyurtmani bekor qilish | Rad — avval to'lovlar bekor qilinadi |
++
++## 5. Cheklovlar va ochiq masalalar
++- Real to'lov (Click, Payme, Uzum — D-13) yo'q; faqat lokal qayd.
++- Kredit limiti, muddat, kechikish (Q-44) — yo'q.
++- Qaytarish (refund), chegirma — yo'q (ADR §D.14, PROPOSED).
++- D-55, D-60, K-23 production DB himoyasi — avvalgidek ochiq.
++
++## Verify
++`npm run verify` (PO kompyuteri, 2026-11-09T12:58Z): db:setup OK; migratsiyalar 001–009; Test Files 14 passed, **Tests 194 passed (194)** = 174 (oldingi) + 20 (`payments.test.ts`); typecheck OK; build OK; **RESULT: ALL PASSED**. Avvalgi `LOCAL_VERIFY_*` fayllari o'zgarmagan (hash bilan tekshirildi).
++
+
+diff --printora a/docs/TESTING.md b/docs/TESTING.md
+--- a/docs/TESTING.md
++++ b/docs/TESTING.md
+@@ -1,7 +1,7 @@
+ # Testlar
+ 
+ ```bash
+-npm test         # 174 ta test
++npm test         # 194 ta test
+ npm run verify   # mustaqil tekshiruv: test bazasi noldan + test + typecheck + build → docs/LOCAL_VERIFY_<sana>.txt, printora_test bazasida
+ npm run typecheck
+ ```
+@@ -19,6 +19,7 @@
+ | tests/review5_fixes.test.ts | ChatGPT 3-qadam tekshiruvi: K-23 «Yetkazildi» faqat `ALLOW_UNVERIFIED_DELIVERY=1` va production emas (servis, API 422); K-24 `orders.manage` faqat PLATFORM_OWNER va PRINTORA_ADMIN — mijoz OWNER/ADMIN 403, sessiyasiz 401, begona Origin 403, bazada boshqa ichki rol yo'q |
+ | tests/order_numbers.test.ts | D-66 / Q-50: `TMA-000001` formati; prefiks validatsiyasi va majburiyligi; band prefiks (servis va API 409); bazada format/noyoblik; prefiks o'zgarmaydi; tashkilot bo'yicha alohida ketma-ketlik; parallel buyurtmalar; raqamni tanlab/o'zgartirib bo'lmaydi; rad etilgan buyurtma raqam yemaydi; K-26: muvaffaqiyatli yozilib keyin ROLLBACK qilingan buyurtma raqami hisoblagichga qaytadi (takror va bo'shliq yo'q); hisoblagich ilovaga yopiq; global raqam qaytarilmaydi |
+ | tests/test_mode.test.ts | Lokal sinov rejimi (`PRINTORA_LOCAL_TEST_MODE`): faqat `1` va production emas; production'da server ishga tushmaydi; sinov/oddiy/production rejimida `is_test`; API orqali `is_test` ni soxtalashtirib bo'lmaydi; sinov va haqiqiy ma'lumot aralashmaydi (servis va baza: `is_test` o'zgarmaydi, a'zolik, buyurtma qatori, buyurtma muallifi) |
++| tests/payments.test.ts | 4-qadam (D-41): qarz «Tasdiqlandi» dan; to'lov bitta buyurtmaga; qoldiqdan ortiq — rad (servis, DB, parallel); validatsiya; sabab bilan bekor qilish, tahrirlash/o'chirish yo'q; to'lovli buyurtmani bekor qilib bo'lmaydi; mijoz kabineti; sinov/haqiqiy ajratish; API va ruxsatlar; audit |
+ | tests/verify_guard.test.ts | K-18/K-20: verify faqat belgilangan test bazasini, barcha jadvallarida faqat test ma'lumotlari bo'lsa o'chiradi; noma'lum jadval va belgisiz baza — rad |
+ | tests/books.test.ts | Pul va telefon formatlari; katalog filtri; narx tarixi va buyurtma snapshoti (D-37); mijoz ro'yxatdan o'tkazish (D-64) |
+ 
+
+diff --printora a/scripts/verify-guard.mjs b/scripts/verify-guard.mjs
+--- a/scripts/verify-guard.mjs
++++ b/scripts/verify-guard.mjs
+@@ -29,7 +29,8 @@
+   orders: "select count(*) from orders o join organizations g on g.id = o.org_id where not g.is_test",
+   order_items: "select count(*) from order_items i join organizations g on g.id = i.org_id join books b on b.id = i.book_id where not (g.is_test and b.is_test)",
+   order_number_counters: "select count(*) from order_number_counters c join organizations g on g.id = c.org_id where not g.is_test",
+-  order_status_events:"select count(*) from order_status_events e join organizations g on g.id = e.org_id left join users u on u.id = e.changed_by where not g.is_test or (e.changed_by is not null and not coalesce(u.is_test, false))",
++  payments: "select count(*) from payments p join organizations g on g.id = p.org_id join users u on u.id = p.created_by where not (g.is_test and u.is_test)",
++  order_status_events: "select count(*) from order_status_events e join organizations g on g.id = e.org_id left join users u on u.id = e.changed_by where not g.is_test or (e.changed_by is not null and not coalesce(u.is_test, false))",
+   audit_log: "select count(*) from audit_log a left join organizations g on g.id = a.org_id left join users u on u.id = a.actor_user_id where (a.org_id is not null and not coalesce(g.is_test, false)) or (a.actor_user_id is not null and not coalesce(u.is_test, false))",
+ };
+ 
+
+diff --printora a/src/app/api/v1/internal/orders/[id]/payments/route.ts b/src/app/api/v1/internal/orders/[id]/payments/route.ts
+--- /dev/null
++++ b/src/app/api/v1/internal/orders/[id]/payments/route.ts
+@@ -1,0 +1,27 @@
++import type { NextRequest } from "next/server";
++import { NextResponse } from "next/server";
++import { z } from "zod";
++import { apiError, internalApi, readJson } from "@/lib/http";
++import { PaymentError, paymentInput, recordPayment } from "@/lib/services/payments";
++
++/** Step 4 (D-41): PRINTORA staff record a customer payment for one order. */
++export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
++  const g = await internalApi(req, "payments.manage");
++  if ("error" in g) return g.error;
++  const { id } = await params;
++  if (!z.string().uuid().safeParse(id).success) return apiError(404, "not_found", "Buyurtma topilmadi");
++  const parsed = await readJson(req, paymentInput);
++  if ("error" in parsed) return parsed.error;
++  try {
++    const r = await recordPayment({ zone: "internal", userId: g.session.userId }, id, parsed.data);
++    return NextResponse.json({ ok: true, ...r }, { status: 201 });
++  } catch (e) {
++    if (e instanceof PaymentError) {
++      if (e.code === "not_found") return apiError(404, e.code, e.message);
++      if (e.code === "above_remaining") return apiError(422, e.code, e.message, { amount: [e.message] });
++      return apiError(409, e.code, e.message);
++    }
++    throw e;
++  }
++}
++
+
+diff --printora a/src/app/api/v1/internal/orders/[id]/status/route.ts b/src/app/api/v1/internal/orders/[id]/status/route.ts
+--- a/src/app/api/v1/internal/orders/[id]/status/route.ts
++++ b/src/app/api/v1/internal/orders/[id]/status/route.ts
+@@ -17,7 +17,7 @@
+     return NextResponse.json({ ok: true, ...r });
+   } catch (e) {
+     if (e instanceof OrderError) {
+-      const status = e.code === "not_found" ? 404 : e.code === "status_conflict" ? 409 : 422;
++      const status = e.code === "not_found" ? 404 : e.code === "status_conflict" || e.code === "has_payments" ? 409 : 422;
+       return apiError(status, e.code, e.message, e.current ? { current: [e.current] } : undefined);
+     }
+     throw e;
+
+diff --printora a/src/app/api/v1/internal/payments/[id]/void/route.ts b/src/app/api/v1/internal/payments/[id]/void/route.ts
+--- /dev/null
++++ b/src/app/api/v1/internal/payments/[id]/void/route.ts
+@@ -1,0 +1,23 @@
++import type { NextRequest } from "next/server";
++import { NextResponse } from "next/server";
++import { z } from "zod";
++import { apiError, internalApi, readJson } from "@/lib/http";
++import { PaymentError, voidInput, voidPayment } from "@/lib/services/payments";
++
++/** Step 4: void a wrongly entered payment with a reason (PO 09.11.2026: never delete or edit). */
++export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
++  const g = await internalApi(req, "payments.manage");
++  if ("error" in g) return g.error;
++  const { id } = await params;
++  if (!z.string().uuid().safeParse(id).success) return apiError(404, "not_found", "To‘lov topilmadi");
++  const parsed = await readJson(req, voidInput);
++  if ("error" in parsed) return parsed.error;
++  try {
++    await voidPayment({ zone: "internal", userId: g.session.userId }, id, parsed.data.reason);
++    return NextResponse.json({ ok: true });
++  } catch (e) {
++    if (e instanceof PaymentError) return apiError(e.code === "not_found" ? 404 : 409, e.code, e.message);
++    throw e;
++  }
++}
++
+
+diff --printora a/src/app/globals.css b/src/app/globals.css
+--- a/src/app/globals.css
++++ b/src/app/globals.css
+@@ -236,3 +236,19 @@
+ /* local test mode (PO 2026-11-09): impossible to miss */
+ .test-banner.test-mode { background: var(--brand-yellow); color: var(--brand-ink); font-size: 13px; padding: 6px 16px; border-bottom: 2px solid var(--brand-ink); }
+ 
++/* ---------- step 4: payments and debt (D-41) ---------- */
++.owed { color: var(--danger); }
++.kv.money dd { font-variant-numeric: tabular-nums; }
++.pay-list { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
++.pay-list li { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
++.pay-list li.voided { background: var(--head-bg); }
++.pay-list li.voided .pay-row strong { text-decoration: line-through; color: var(--muted); }
++.pay-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
++.pay-row .small-btn { margin-left: auto; min-height: 28px; padding: 2px 8px; color: var(--danger); }
++.pay-form { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 4px; }
++.void-form { margin-top: 8px; }
++.total-card { padding: 10px 16px; }
++.total-card .total, .balance-cards .total { font-size: 22px; font-weight: 800; }
++.balance-cards { display: grid; grid-template-columns: 1fr; gap: 12px; }
++@media (min-width: 640px) { .balance-cards { grid-template-columns: repeat(3, 1fr); } }
++
+
+diff --printora a/src/app/internal/debts/page.tsx b/src/app/internal/debts/page.tsx
+--- /dev/null
++++ b/src/app/internal/debts/page.tsx
+@@ -1,0 +1,45 @@
++import Link from "next/link";
++import { requireInternal } from "@/lib/auth/server";
++import { listDebts } from "@/lib/services/payments";
++import { formatUZS } from "@/lib/money";
++import { t } from "@/i18n";
++
++export const dynamic = "force-dynamic";
++/** Step 4 (D-41): PRINTORA receivables per customer organisation (PRINTORA's own customers only). */
++export default async function DebtsPage({ searchParams }: { searchParams: Promise<{ all?: string }> }) {
++  const s = await requireInternal();
++  const all = (await searchParams).all === "1";
++  const rows = await listDebts({ zone: "internal", userId: s.userId }, { onlyOpen: !all });
++  const total = rows.reduce((a, r) => a + r.remainingTiyin, 0);
++  return (
++    <>
++      <div className="page-head">
++        <div><h1>{t("debts.title")}</h1><div className="muted small">{t("debts.rule")}</div></div>
++        <div className="card total-card"><div className="muted small">{t("debts.totalRemaining")}</div><div className="total owed">{formatUZS(total)}</div></div>
++      </div>
++      <nav className="chips">
++        <Link className={`chip${all ? "" : " active"}`} href="/internal/debts">{t("debts.onlyOpen")}</Link>
++        <Link className={`chip${all ? " active" : ""}`} href="/internal/debts?all=1">{t("debts.all")}</Link>
++      </nav>
++      {rows.length === 0 ? <div className="card muted">{t("debts.empty")}</div> : (
++        <div className="table-wrap">
++          <table className="stack">
++            <thead><tr><th>{t("debts.customer")}</th><th className="num">{t("debts.billed")}</th><th className="num">{t("debts.paid")}</th><th className="num">{t("debts.remaining")}</th><th className="num">{t("debts.openOrders")}</th></tr></thead>
++            <tbody>
++              {rows.map((r) => (
++                <tr key={r.orgId}>
++                  <td data-label={t("debts.customer")}><strong>{r.orgName}</strong> <code className="prefix">{r.orderPrefix}</code></td>
++                  <td data-label={t("debts.billed")} className="num">{formatUZS(r.billedTiyin)}</td>
++                  <td data-label={t("debts.paid")} className="num">{formatUZS(r.paidTiyin)}</td>
++                  <td data-label={t("debts.remaining")} className={`num${r.remainingTiyin > 0 ? " owed" : ""}`}><strong>{formatUZS(r.remainingTiyin)}</strong></td>
++                  <td data-label={t("debts.openOrders")} className="num">{r.openOrders}</td>
++                </tr>
++              ))}
++            </tbody>
++          </table>
++        </div>
++      )}
++    </>
++  );
++}
++
+
+diff --printora a/src/app/internal/layout.tsx b/src/app/internal/layout.tsx
+--- a/src/app/internal/layout.tsx
++++ b/src/app/internal/layout.tsx
+@@ -10,7 +10,7 @@
+   return (
+     <Shell
+       sub={t("nav.internal")}
+-      links={[{ href: "/internal/orders", label: t("nav.orders") }, { href: "/internal/books", label: t("nav.books") }, { href: "/internal/customers", label: t("nav.customers") }]}
++      links={[{ href: "/internal/orders", label: t("nav.orders") }, { href: "/internal/debts", label: t("nav.debts") }, { href: "/internal/books", label: t("nav.books") }, { href: "/internal/customers", label: t("nav.customers") }]}
+       who={{ name: s.fullName, context: ROLE_LABEL[s.internalRole!] }}
+     >
+       {children}
+
+diff --printora a/src/app/internal/orders/[id]/page.tsx b/src/app/internal/orders/[id]/page.tsx
+--- a/src/app/internal/orders/[id]/page.tsx
++++ b/src/app/internal/orders/[id]/page.tsx
+@@ -2,20 +2,29 @@
+ import { z } from "zod";
+ import OrderDetail from "@/components/OrderDetail";
+ import OrderStatusActions from "@/components/OrderStatusActions";
++import PaymentsPanel from "@/components/PaymentsPanel";
+ import { requireInternal } from "@/lib/auth/server";
+ import { hasPermission } from "@/lib/auth/permissions";
+ import { getOrder, STATUS_FLOW, unverifiedDeliveryAllowed } from "@/lib/services/orders";
++import { listPayments, orderBalance } from "@/lib/services/payments";
+ 
+ export const dynamic = "force-dynamic";
+ export default async function InternalOrderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string }> }) {
+   const s = await requireInternal();
+   const { id } = await params;
+   if (!z.string().uuid().safeParse(id).success) notFound();
+-  const order = await getOrder({ zone: "internal", userId: s.userId }, id);
++  const ctx = { zone: "internal" as const, userId: s.userId };
++  const order = await getOrder(ctx, id);
+   if (!order) notFound();
++  const payments = await listPayments(ctx, id);
++  const balance = orderBalance(order.status, order.totalTiyin, payments);
+   const actions = hasPermission(s.internalRole, "orders.manage")
+     ? <OrderStatusActions key={order.status} orderId={order.id} status={order.status} next={STATUS_FLOW[order.status]} deliveryAllowed={unverifiedDeliveryAllowed()} />
+     : undefined;
+-  return <OrderDetail order={order} back="/internal/orders" created={(await searchParams).created === "1"} showOrg actions={actions} />;
++  return (
++    <OrderDetail order={order} back="/internal/orders" created={(await searchParams).created === "1"} showOrg actions={actions}
++      payments={<PaymentsPanel orderId={order.id} status={order.status} totalTiyin={order.totalTiyin} {...balance} payments={payments}
++        canManage={hasPermission(s.internalRole, "payments.manage")} />} />
++  );
+ }
+ 
+
+diff --printora a/src/app/workspace/balance/page.tsx b/src/app/workspace/balance/page.tsx
+--- /dev/null
++++ b/src/app/workspace/balance/page.tsx
+@@ -1,0 +1,28 @@
++import OrdersTable from "@/components/OrdersTable";
++import { requireWorkspace } from "@/lib/auth/server";
++import { listOrders } from "@/lib/services/orders";
++import { listDebts } from "@/lib/services/payments";
++import { formatUZS } from "@/lib/money";
++import { t } from "@/i18n";
++
++export const dynamic = "force-dynamic";
++/** Step 4 (D-41): customer cabinet — own debt to PRINTORA (RLS: only the active organisation is visible). */
++export default async function BalancePage() {
++  const s = await requireWorkspace();
++  const ctx = { zone: "workspace" as const, userId: s.userId, orgId: s.activeOrgId };
++  const [mine] = (await listDebts(ctx)).filter((d) => d.orgId === s.activeOrgId);
++  const open = (await listOrders(ctx)).filter((o) => o.remainingTiyin > 0);
++  return (
++    <>
++      <div className="page-head"><div><h1>{t("debts.myTitle")}</h1><div className="muted small">{t("debts.rule")}</div></div></div>
++      <div className="balance-cards">
++        <div className="card"><div className="muted small">{t("debts.billed")}</div><div className="total">{formatUZS(mine?.billedTiyin ?? 0)}</div></div>
++        <div className="card"><div className="muted small">{t("debts.paid")}</div><div className="total">{formatUZS(mine?.paidTiyin ?? 0)}</div></div>
++        <div className="card"><div className="muted small">{t("debts.remaining")}</div><div className={`total${(mine?.remainingTiyin ?? 0) > 0 ? " owed" : ""}`}>{formatUZS(mine?.remainingTiyin ?? 0)}</div></div>
++      </div>
++      <h2 style={{ marginTop: 20 }}>{t("debts.myOrders")}</h2>
++      {open.length ? <OrdersTable rows={open} base="/workspace/orders" /> : <div className="card muted">{t("debts.empty")}</div>}
++    </>
++  );
++}
++
+
+diff --printora a/src/app/workspace/layout.tsx b/src/app/workspace/layout.tsx
+--- a/src/app/workspace/layout.tsx
++++ b/src/app/workspace/layout.tsx
+@@ -8,7 +8,7 @@
+   const s = await requireWorkspace();
+   const org = s.memberships.find((m) => m.orgId === s.activeOrgId)!;
+   return (
+-    <Shell sub={org.orgName} links={[{ href: "/workspace/catalog", label: t("nav.catalog") }, { href: "/workspace/orders", label: t("nav.myOrders") }]} who={{ name: s.fullName, context: org.orgName }}>
++    <Shell sub={org.orgName} links={[{ href: "/workspace/catalog", label: t("nav.catalog") }, { href: "/workspace/orders", label: t("nav.myOrders") }, { href: "/workspace/balance", label: t("nav.balance") }]} who={{ name: s.fullName, context: org.orgName }}>
+       {children}
+       <CartBar orgId={s.activeOrgId} />
+     </Shell>
+
+diff --printora a/src/app/workspace/orders/[id]/page.tsx b/src/app/workspace/orders/[id]/page.tsx
+--- a/src/app/workspace/orders/[id]/page.tsx
++++ b/src/app/workspace/orders/[id]/page.tsx
+@@ -1,16 +1,24 @@
+ import { notFound } from "next/navigation";
+ import { z } from "zod";
+ import OrderDetail from "@/components/OrderDetail";
++import PaymentsPanel from "@/components/PaymentsPanel";
+ import { requireWorkspace } from "@/lib/auth/server";
+ import { getOrder } from "@/lib/services/orders";
++import { listPayments, orderBalance } from "@/lib/services/payments";
+ 
+ export const dynamic = "force-dynamic";
+ export default async function MyOrderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string }> }) {
+   const s = await requireWorkspace();
+   const { id } = await params;
+   if (!z.string().uuid().safeParse(id).success) notFound();
+-  const order = await getOrder({ zone: "workspace", userId: s.userId, orgId: s.activeOrgId }, id); // RLS: other tenants' orders return null
++  const ctx = { zone: "workspace" as const, userId: s.userId, orgId: s.activeOrgId };
++  const order = await getOrder(ctx, id); // RLS: other tenants' orders return null
+   if (!order) notFound();
+-  return <OrderDetail order={order} back="/workspace/orders" created={(await searchParams).created === "1"} />;
++  const payments = await listPayments(ctx, id); // customer cabinet (D-41): read-only, no staff names
++  const balance = orderBalance(order.status, order.totalTiyin, payments);
++  return (
++    <OrderDetail order={order} back="/workspace/orders" created={(await searchParams).created === "1"}
++      payments={<PaymentsPanel orderId={order.id} status={order.status} totalTiyin={order.totalTiyin} {...balance} payments={payments} canManage={false} />} />
++  );
+ }
+ 
+
+diff --printora a/src/components/OrderDetail.tsx b/src/components/OrderDetail.tsx
+--- a/src/components/OrderDetail.tsx
++++ b/src/components/OrderDetail.tsx
+@@ -7,7 +7,11 @@
+ import type { getOrder } from "@/lib/services/orders";
+ 
+ type O = NonNullable<Awaited<ReturnType<typeof getOrder>>>;
+-export default function OrderDetail({ order, back, created, showOrg, actions }: { order: O; back: string; created?: boolean; showOrg?: boolean; actions?: React.ReactNode }) {
++export default function OrderDetail({ order, back, created, showOrg, actions, payments }: {
++  order: O; back: string; created?: boolean; showOrg?: boolean; actions?: React.ReactNode;
++  /** Step 4 (D-41): payments panel */
++  payments?: React.ReactNode;
++}) {
+   return (
+     <>
+       <p className="small"><Link href={back}>← {t("orders.back")}</Link></p>
+@@ -32,6 +36,7 @@
+         </div>
+         <div className="side">
+         {actions && <div className="card">{actions}</div>}
++        {payments && <div className="card">{payments}</div>}
+         <div className="card">
+           <dl className="kv">
+             {showOrg && (<><dt>{t("orders.customer")}</dt><dd><strong>{order.orgName}</strong></dd></>)}
+
+diff --printora a/src/components/OrdersTable.tsx b/src/components/OrdersTable.tsx
+--- a/src/components/OrdersTable.tsx
++++ b/src/components/OrdersTable.tsx
+@@ -12,7 +12,7 @@
+       <table className="stack">
+         <thead><tr>
+           <th>{t("orders.number")}</th>{showOrg && <th>{t("orders.customer")}</th>}<th>{t("orders.date")}</th>
+-          <th>{t("orders.items")}</th><th className="num">{t("orders.total")}</th><th>{t("orders.status")}</th>{showOrg && <th>{t("orders.via")}</th>}
++          <th>{t("orders.items")}</th><th className="num">{t("orders.total")}</th><th className="num">{t("payments.remaining")}</th><th>{t("orders.status")}</th>{showOrg && <th>{t("orders.via")}</th>}
+         </tr></thead>
+         <tbody>
+           {rows.map((o) => (
+@@ -22,6 +22,7 @@
+               <td data-label={t("orders.date")} className="small">{formatDate(o.createdAt)}</td>
+               <td data-label={t("orders.items")} className="small">{t("orders.copies", { lines: o.lines, copies: o.copies })}</td>
+               <td data-label={t("orders.total")} className="num"><strong>{formatUZS(o.totalTiyin)}</strong></td>
++              <td data-label={t("payments.remaining")} className={`num${o.remainingTiyin > 0 ? " owed" : " muted"}`}>{o.remainingTiyin > 0 ? formatUZS(o.remainingTiyin) : "—"}</td>
+               <td data-label={t("orders.status")}><StatusBadge status={o.status} /></td>
+               {showOrg && <td data-label={t("orders.via")} className="small muted">{o.placedVia === "PRINTORA" ? t("orders.viaPrintora") : t("orders.viaWorkspace")}</td>}
+             </tr>
+
+diff --printora a/src/components/PaymentsPanel.tsx b/src/components/PaymentsPanel.tsx
+--- /dev/null
++++ b/src/components/PaymentsPanel.tsx
+@@ -1,0 +1,131 @@
++"use client";
++import { useState } from "react";
++import { useRouter } from "next/navigation";
++import { callApi } from "@/components/api";
++import { formatDate, formatDateTime } from "@/lib/date";
++import { formatUZS } from "@/lib/money";
++import { t } from "@/i18n";
++
++interface P {
++  id: string; amountTiyin: number; method: "CASH" | "BANK_TRANSFER" | "CARD"; paidOn: string; note: string | null; createdAt: Date | string;
++  by: string | null; voidedAt: Date | string | null; voidReason: string | null; voidedBy: string | null;
++}
++const METHODS = ["CASH", "BANK_TRANSFER", "CARD"] as const;
++const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tashkent" }).format(new Date());
++
++/**
++ * Step 4 (D-41): payments of one order with paid / remaining. PRINTORA staff with payments.manage can add a payment
++ * (never above the remaining amount) and void a wrong one with a reason; customers see the same figures read-only.
++ */
++export default function PaymentsPanel({ orderId, status, totalTiyin, inDebt, paidTiyin, remainingTiyin, payments, canManage }: {
++  orderId: string; status: string; totalTiyin: number; inDebt: boolean; paidTiyin: number; remainingTiyin: number; payments: P[]; canManage: boolean;
++}) {
++  const router = useRouter();
++  const [form, setForm] = useState({ amount: "", method: "CASH", paidOn: today(), note: "" });
++  const [voiding, setVoiding] = useState<string | null>(null);
++  const [reason, setReason] = useState("");
++  const [busy, setBusy] = useState(false);
++  const [error, setError] = useState<string | null>(null);
++  const [errors, setErrors] = useState<Record<string, string[]>>({});
++
++  async function addPayment(e: React.FormEvent) {
++    e.preventDefault();
++    setBusy(true); setError(null); setErrors({});
++    const r = await callApi(`/api/v1/internal/orders/${orderId}/payments`, form);
++    setBusy(false);
++    if (!r.ok) { setErrors(r.error.details ?? {}); return setError(r.error.message); }
++    setForm({ amount: "", method: "CASH", paidOn: today(), note: "" });
++    router.refresh();
++  }
++  async function voidIt(e: React.FormEvent) {
++    e.preventDefault();
++    if (!voiding) return;
++    setBusy(true); setError(null);
++    const r = await callApi(`/api/v1/internal/payments/${voiding}/void`, { reason });
++    setBusy(false);
++    if (!r.ok) { const d = r.error.details ? Object.values(r.error.details).flat()[0] : null; return setError(d ?? r.error.message); }
++    setVoiding(null); setReason("");
++    router.refresh();
++  }
++
++  return (
++    <div className="payments">
++      <h2>{t("payments.title")}</h2>
++      <dl className="kv money">
++        <dt>{t("payments.total")}</dt><dd>{formatUZS(totalTiyin)}</dd>
++        <dt>{t("payments.paid")}</dt><dd>{formatUZS(paidTiyin)}</dd>
++        <dt>{t("payments.remaining")}</dt>
++        <dd className={inDebt && remainingTiyin > 0 ? "owed" : ""}><strong>{formatUZS(remainingTiyin)}</strong>{inDebt && remainingTiyin === 0 && <span className="badge ok" style={{ marginLeft: 8 }}>{t("payments.fullyPaid")}</span>}</dd>
++      </dl>
++      {!inDebt && <p className="small muted">{status === "CANCELLED" ? t("payments.cancelledNote") : t("payments.notInDebt")}</p>}
++
++      {payments.length === 0 ? <p className="small muted">{t("payments.empty")}</p> : (
++        <ul className="pay-list">
++          {payments.map((p) => (
++            <li key={p.id} className={p.voidedAt ? "voided" : ""}>
++              <div className="pay-row">
++                <strong>{formatUZS(p.amountTiyin)}</strong>
++                <span className="small muted">{formatDate(p.paidOn)} · {t(`payments.methods.${p.method}`)}</span>
++                {canManage && !p.voidedAt && voiding !== p.id && (
++                  <button type="button" className="btn ghost small-btn" disabled={busy} onClick={() => { setVoiding(p.id); setReason(""); setError(null); }}>{t("payments.void")}</button>
++                )}
++              </div>
++              {(p.note || p.by) && <div className="small muted">{[p.note, p.by && t("payments.by", { name: p.by })].filter(Boolean).join(" · ")}</div>}
++              {p.voidedAt && (
++                <div className="small"><span className="badge st-cancel">{t("payments.voided")}</span> {formatDateTime(p.voidedAt)}{p.voidedBy ? ` · ${p.voidedBy}` : ""} — {p.voidReason}</div>
++              )}
++              {voiding === p.id && (
++                <form onSubmit={voidIt} noValidate className="void-form">
++                  <div className="field">
++                    <label htmlFor={`vr-${p.id}`}>{t("payments.voidReason")}</label>
++                    <textarea id={`vr-${p.id}`} value={reason} maxLength={500} autoFocus onChange={(e) => setReason(e.target.value)} placeholder={t("payments.voidPlaceholder")} />
++                  </div>
++                  <div className="status-buttons">
++                    <button className="btn danger" disabled={busy || reason.trim().length < 3}>{t("payments.voidConfirm")}</button>
++                    <button type="button" className="btn secondary" disabled={busy} onClick={() => setVoiding(null)}>{t("payments.voidBack")}</button>
++                  </div>
++                </form>
++              )}
++            </li>
++          ))}
++        </ul>
++      )}
++
++      {error && <div className="alert error" role="alert">{error}</div>}
++
++      {canManage && inDebt && remainingTiyin > 0 && (
++        <form onSubmit={addPayment} noValidate className="pay-form">
++          <h2>{t("payments.add")}</h2>
++          <div className="grid-2">
++            <div className="field">
++              <label htmlFor="pay-amount">{t("payments.amount")}</label>
++              <input id="pay-amount" type="text" inputMode="decimal" value={form.amount} aria-invalid={!!errors.amount}
++                onChange={(e) => setForm({ ...form, amount: e.target.value })} placeholder={formatUZS(remainingTiyin).replace(" so‘m", "")} />
++              <span className="hint">{t("payments.maxHint", { max: formatUZS(remainingTiyin) })}</span>
++              {errors.amount && <span className="err">{errors.amount[0]}</span>}
++            </div>
++            <div className="field">
++              <label htmlFor="pay-method">{t("payments.method")}</label>
++              <select id="pay-method" value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value })}>
++                {METHODS.map((m) => <option key={m} value={m}>{t(`payments.methods.${m}`)}</option>)}
++              </select>
++            </div>
++            <div className="field">
++              <label htmlFor="pay-date">{t("payments.paidOn")}</label>
++              <input id="pay-date" type="date" value={form.paidOn} max={today()} aria-invalid={!!errors.paidOn}
++                onChange={(e) => setForm({ ...form, paidOn: e.target.value })} />
++              {errors.paidOn && <span className="err">{errors.paidOn[0]}</span>}
++            </div>
++            <div className="field">
++              <label htmlFor="pay-note">{t("payments.note")}</label>
++              <input id="pay-note" type="text" maxLength={500} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder={t("payments.notePlaceholder")} />
++            </div>
++          </div>
++          <button className="btn block" disabled={busy || !form.amount.trim()}>{t("payments.save")}</button>
++          <p className="small muted" style={{ marginBottom: 0 }}>{t("payments.localNote")}</p>
++        </form>
++      )}
++    </div>
++  );
++}
++
+
+diff --printora a/src/i18n/messages/uz-Latn.ts b/src/i18n/messages/uz-Latn.ts
+--- a/src/i18n/messages/uz-Latn.ts
++++ b/src/i18n/messages/uz-Latn.ts
+@@ -4,7 +4,7 @@
+     testModeOn: "LOKAL SINOV REJIMI YOQILGAN.",
+     testModeDetail: "Yangi mijozlar, ularning mas’ullari va kitoblar SINOV ma’lumoti sifatida saqlanadi (PRINTORA_LOCAL_TEST_MODE=1).",
+     testModeOff: "Lokal sinov rejimi o‘chiq: yangi mijoz HAQIQIY deb saqlanadi va sinov ma’lumotlari bilan aralashtirib bo‘lmaydi." },
+-  nav: { catalog: "Katalog", cart: "Savat", myOrders: "Buyurtmalarim", orders: "Buyurtmalar", books: "Kitoblar", customers: "Mijozlar", logout: "Chiqish", internal: "PRINTORA boshqaruvi" },
++  nav: { catalog: "Katalog", cart: "Savat", myOrders: "Buyurtmalarim", orders: "Buyurtmalar", books: "Kitoblar", customers: "Mijozlar", debts: "Qarzlar", balance: "Hisob-kitob", logout: "Chiqish", internal: "PRINTORA boshqaruvi" },
+   login: {
+     title: "Tizimga kirish",
+     subtitle: "Telefon raqamingizga SMS kod yuboramiz",
+@@ -128,6 +128,49 @@
+     allStatuses: "Barchasi",
+     filterEmpty: "Bu holatda buyurtma yo‘q",
+   },
++  payments: {
++    title: "To‘lovlar",
++    total: "Buyurtma summasi",
++    paid: "To‘langan",
++    remaining: "Qoldiq (qarz)",
++    notInDebt: "Bu buyurtma hali qarzga kirmaydi — to‘lov tasdiqlangandan keyin kiritiladi.",
++    cancelledNote: "Bekor qilingan buyurtma qarzga kirmaydi.",
++    fullyPaid: "To‘liq to‘langan",
++    empty: "Hali to‘lov yo‘q",
++    add: "To‘lov kiritish",
++    amount: "Summa (so‘m)",
++    method: "To‘lov usuli",
++    paidOn: "To‘lov sanasi",
++    note: "Izoh (ixtiyoriy)",
++    notePlaceholder: "Masalan: kvitansiya raqami",
++    save: "To‘lovni saqlash",
++    saved: "To‘lov kiritildi",
++    methods: { CASH: "Naqd", BANK_TRANSFER: "Bank o‘tkazmasi", CARD: "Karta" },
++    void: "Bekor qilish",
++    voidReason: "Bekor qilish sababi",
++    voidPlaceholder: "Masalan: summa xato kiritilgan",
++    voidConfirm: "To‘lovni bekor qilish",
++    voidBack: "Orqaga",
++    voided: "Bekor qilingan",
++    by: "kiritgan: {name}",
++    maxHint: "Ko‘pi bilan {max}",
++    localNote: "Lokal sinov: haqiqiy pul qabul qilinmaydi, faqat qayd yoziladi.",
++  },
++  debts: {
++    title: "Mijozlar qarzi",
++    myTitle: "Hisob-kitob",
++    customer: "Mijoz",
++    billed: "Hisoblangan",
++    paid: "To‘langan",
++    remaining: "Qarz",
++    openOrders: "To‘lanmagan buyurtmalar",
++    totalRemaining: "Jami qarz",
++    empty: "Qarz yo‘q",
++    onlyOpen: "Faqat qarzdorlar",
++    all: "Barchasi",
++    rule: "Qarzga «Tasdiqlandi», «Bosmada», «Tayyor», «Yetkazildi» holatidagi buyurtmalar kiradi. To‘lov aniq buyurtmaga bog‘lanadi.",
++    myOrders: "Qarzdor buyurtmalar",
++  },
+   common: { required: "Majburiy", error: "Xatolik yuz berdi", denied: "Bu bo‘lim uchun ruxsatingiz yo‘q" },
+ } as const;
+ 
+
+diff --printora a/src/lib/auth/permissions.ts b/src/lib/auth/permissions.ts
+--- a/src/lib/auth/permissions.ts
++++ b/src/lib/auth/permissions.ts
+@@ -3,11 +3,12 @@
+  * PRINTORA_ADMIN permission set is a v0.1 default, replaceable once a permission matrix is approved.
+  */
+ export type InternalRole = "PLATFORM_OWNER" | "PRINTORA_ADMIN";
+-export type Permission = "customers.register" | "books.manage" | "orders.manage";
++export type Permission = "customers.register" | "books.manage" | "orders.manage" | "payments.manage";
+ 
+ const ROLE_PERMISSIONS: Record<InternalRole, Permission[] | "*"> = {
+   PLATFORM_OWNER: "*",
+-  PRINTORA_ADMIN: ["customers.register", "books.manage", "orders.manage"],
++  // payments.manage (step 4, D-41): record / void customer payments — v0.1 technical default, same two roles as K-24
++  PRINTORA_ADMIN: ["customers.register", "books.manage", "orders.manage", "payments.manage"],
+ };
+ 
+ /**
+
+diff --printora a/src/lib/services/orders.ts b/src/lib/services/orders.ts
+--- a/src/lib/services/orders.ts
++++ b/src/lib/services/orders.ts
+@@ -2,6 +2,7 @@
+ import { withContext, type Ctx } from "@/lib/db";
+ import { audit } from "@/lib/audit";
+ import { orderCode } from "@/lib/orderNumber";
++import { DEBT_STATUSES } from "@/lib/services/payments";
+ 
+ export const ORDER_STATUSES = ["NEW", "CONFIRMED", "PRINTING", "READY", "DELIVERED", "CANCELLED"] as const;
+ export type OrderStatus = (typeof ORDER_STATUSES)[number];
+@@ -24,7 +25,7 @@
+ 
+ export class OrderError extends Error {
+   constructor(
+-    public code: "book_unavailable" | "org_unavailable" | "not_found" | "status_not_allowed" | "status_conflict" | "delivery_evidence_required" | "test_data_mix",
++    public code: "book_unavailable" | "org_unavailable" | "not_found" | "status_not_allowed" | "status_conflict" | "delivery_evidence_required" | "test_data_mix" | "has_payments",
+     message: string,
+     public current?: OrderStatus,
+   ) { super(message); }
+@@ -77,6 +78,11 @@
+   }
+   return withContext(ctx, async (db) => {
+     await db.query("select set_config('app.status_note', $1, true)", [input.note ?? ""]);
++    // step 4: an order with active payments cannot be cancelled (009) — explain instead of a raw error
++    if (input.to === "CANCELLED") {
++      const p = await db.query("select count(*)::int n from payments where order_id = $1 and voided_at is null", [id]);
++      if (p.rows[0].n > 0) throw new OrderError("has_payments", "Buyurtmada to‘lov bor. Avval to‘lovlarni sabab bilan bekor qiling, keyin buyurtmani bekor qiling.");
++    }
+     const r = await db.query(
+       "update orders o set status = $2, updated_at = now() from organizations g where o.id = $1 and o.status = $3 and g.id = o.org_id returning o.org_id, o.org_number, g.order_prefix",
+       [id, input.to, input.from],
+@@ -158,13 +164,16 @@
+   code: string; orgNumber: number;
+   id: string; status: OrderStatus; totalTiyin: number; createdAt: Date;
+   placedVia: "WORKSPACE" | "PRINTORA"; orgId: string; orgName: string; lines: number; copies: number;
++  /** Step 4 (D-41): active payments and what is still owed (0 unless the order counts toward debt). */
++  paidTiyin: number; remainingTiyin: number;
+ }
+ 
+ export async function listOrders(ctx: Ctx, filter: { orgId?: string; status?: OrderStatus } = {}): Promise<OrderRow[]> {
+   return withContext(ctx, async (db) => {
+     const r = await db.query(
+       `select o.id, o.org_number, g.order_prefix, o.status, o.total_tiyin, o.created_at, o.placed_via, o.org_id, g.name as org_name,
+-              count(i.id)::int as lines, coalesce(sum(i.quantity), 0)::int as copies
++              count(i.id)::int as lines, coalesce(sum(i.quantity), 0)::int as copies,
++              (select coalesce(sum(p.amount_tiyin), 0) from payments p where p.order_id = o.id and p.voided_at is null) as paid
+          from orders o join organizations g on g.id = o.org_id
+          left join order_items i on i.order_id = o.id
+         where ($1::uuid is null or o.org_id = $1)
+@@ -177,6 +186,8 @@
+     return r.rows.map((x) => ({
+       id: x.id, code: orderCode(x.order_prefix, x.org_number), orgNumber: x.org_number, status: x.status, totalTiyin: Number(x.total_tiyin), createdAt: x.created_at,
+       placedVia: x.placed_via, orgId: x.org_id, orgName: x.org_name, lines: x.lines, copies: x.copies,
++      paidTiyin: Number(x.paid),
++      remainingTiyin: (DEBT_STATUSES as readonly string[]).includes(x.status) ? Number(x.total_tiyin) - Number(x.paid) : 0,
+     }));
+   });
+ }
+
+diff --printora a/src/lib/services/payments.ts b/src/lib/services/payments.ts
+--- /dev/null
++++ b/src/lib/services/payments.ts
+@@ -1,0 +1,171 @@
++import { z } from "zod";
++import { withContext, type Ctx } from "@/lib/db";
++import { audit } from "@/lib/audit";
++import { parseSomToTiyin } from "@/lib/money";
++import { orderCode } from "@/lib/orderNumber";
++
++/**
++ * Step 4 — customer payments and PRINTORA receivables (D-41). PO decisions 09.11.2026:
++ * debt counts orders from CONFIRMED on; a payment belongs to ONE order; no payment above the
++ * remaining amount; a wrong payment is voided with a reason (never deleted or edited).
++ * The database enforces all of these again (db/migrations/009_payments.sql).
++ * Local test records only — no payment gateway, no real money (D-65).
++ */
++export const DEBT_STATUSES = ["CONFIRMED", "PRINTING", "READY", "DELIVERED"] as const;
++export const PAYMENT_METHODS = ["CASH", "BANK_TRANSFER", "CARD"] as const;
++export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
++export const MAX_PAYMENT_NOTE = 500;
++
++const tashkentToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tashkent" }).format(new Date()); // yyyy-mm-dd
++
++export const paymentInput = z.object({
++  amount: z.string().transform((s, c) => {
++    const t = parseSomToTiyin(s);
++    if (t === null || t <= 0) { c.addIssue({ code: "custom", message: "Summani so‘mda kiriting, masalan 150 000" }); return z.NEVER; }
++    return t;
++  }),
++  method: z.enum(PAYMENT_METHODS, { errorMap: () => ({ message: "To‘lov usulini tanlang" }) }),
++  paidOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Sanani tanlang")
++    .refine((d) => !Number.isNaN(Date.parse(d)), "Sana noto‘g‘ri")
++    .refine((d) => d <= tashkentToday(), "Kelajakdagi sana bo‘lishi mumkin emas"),
++  note: z.string().trim().max(MAX_PAYMENT_NOTE).optional().transform((s) => (s ? s : null)),
++});
++export type PaymentInput = z.infer<typeof paymentInput>;
++
++export const voidInput = z.object({
++  reason: z.string().trim().min(3, "Bekor qilish sababini yozing").max(MAX_PAYMENT_NOTE),
++});
++
++export class PaymentError extends Error {
++  constructor(
++    public code: "not_found" | "not_allowed" | "status_not_payable" | "above_remaining" | "already_voided" | "test_data_mix",
++    message: string,
++    public remainingTiyin?: number,
++  ) { super(message); }
++}
++
++interface Pg { code?: string; constraint?: string; message?: string }
++
++/** Records a payment for one order (PRINTORA staff). */
++export async function recordPayment(ctx: Ctx, orderId: string, input: PaymentInput): Promise<{ id: string; remainingTiyin: number }> {
++  if (ctx.zone !== "internal") throw new PaymentError("not_allowed", "To‘lovni faqat PRINTORA xodimi kiritadi");
++  return withContext(ctx, async (db) => {
++    const o = await db.query(
++      `select o.id, o.org_id, o.status, o.total_tiyin, o.org_number, g.order_prefix,
++              (select coalesce(sum(amount_tiyin), 0) from payments p where p.order_id = o.id and p.voided_at is null) as paid
++         from orders o join organizations g on g.id = o.org_id where o.id = $1`,
++      [orderId],
++    );
++    if (!o.rowCount) throw new PaymentError("not_found", "Buyurtma topilmadi");
++    const x = o.rows[0];
++    if (!(DEBT_STATUSES as readonly string[]).includes(x.status)) {
++      throw new PaymentError("status_not_payable", "To‘lov faqat tasdiqlangan buyurtmaga kiritiladi");
++    }
++    const remaining = Number(x.total_tiyin) - Number(x.paid);
++    if (input.amount > remaining) {
++      throw new PaymentError("above_remaining", "Summa buyurtma qoldig‘idan ko‘p", remaining);
++    }
++    let id: string;
++    try {
++      id = (await db.query(
++        "insert into payments(org_id, order_id, amount_tiyin, method, paid_on, note, created_by) values ($1,$2,$3,$4,$5,$6,$7) returning id",
++        [x.org_id, orderId, input.amount, input.method, input.paidOn, input.note, ctx.userId],
++      )).rows[0].id;
++    } catch (e) {
++      // the database re-checks under a lock (parallel payments); translate its refusals
++      const c = (e as Pg).constraint;
++      if (c === "payments_not_above_remaining") throw new PaymentError("above_remaining", "Summa buyurtma qoldig‘idan ko‘p (boshqa to‘lov hozirgina kiritildi)");
++      if (c === "payments_test_data_separation") throw new PaymentError("test_data_mix", "Sinov va haqiqiy ma’lumotlarni aralashtirib bo‘lmaydi");
++      throw e;
++    }
++    await audit(db, {
++      zone: ctx.zone, actorUserId: ctx.userId, orgId: x.org_id, action: "payment.create", entity: "payment", entityId: id,
++      details: { order: orderCode(x.order_prefix, x.org_number), amount_tiyin: input.amount, method: input.method, paid_on: input.paidOn },
++    });
++    return { id, remainingTiyin: remaining - input.amount };
++  });
++}
++
++/** Voids a payment with a reason (PRINTORA staff). The payment stays in history. */
++export async function voidPayment(ctx: Ctx, paymentId: string, reason: string): Promise<void> {
++  if (ctx.zone !== "internal") throw new PaymentError("not_allowed", "To‘lovni faqat PRINTORA xodimi bekor qiladi");
++  await withContext(ctx, async (db) => {
++    const r = await db.query(
++      "update payments set voided_at = now(), voided_by = $2, void_reason = $3 where id = $1 and voided_at is null returning org_id, order_id, amount_tiyin",
++      [paymentId, ctx.userId, reason],
++    );
++    if (!r.rowCount) {
++      const cur = await db.query("select voided_at from payments where id = $1", [paymentId]);
++      if (!cur.rowCount) throw new PaymentError("not_found", "To‘lov topilmadi");
++      throw new PaymentError("already_voided", "To‘lov allaqachon bekor qilingan");
++    }
++    await audit(db, {
++      zone: ctx.zone, actorUserId: ctx.userId, orgId: r.rows[0].org_id, action: "payment.void", entity: "payment", entityId: paymentId,
++      details: { order_id: r.rows[0].order_id, amount_tiyin: Number(r.rows[0].amount_tiyin), reason },
++    });
++  });
++}
++
++export interface PaymentRow {
++  id: string; amountTiyin: number; method: PaymentMethod; paidOn: string; note: string | null; createdAt: Date;
++  by: string | null; voidedAt: Date | null; voidReason: string | null; voidedBy: string | null;
++}
++
++/** Payments of one order. Staff names only inside PRINTORA (customers see amounts, dates, methods, void reasons). */
++export async function listPayments(ctx: Ctx, orderId: string): Promise<PaymentRow[]> {
++  return withContext(ctx, async (db) => {
++    const staff = ctx.zone === "internal";
++    const r = await db.query(
++      `select p.id, p.amount_tiyin, p.method, to_char(p.paid_on, 'YYYY-MM-DD') as paid_on, p.note, p.created_at, p.voided_at, p.void_reason,
++              ${staff ? "c.full_name" : "null"} as by_name, ${staff ? "v.full_name" : "null"} as voided_by_name
++         from payments p left join users c on c.id = p.created_by left join users v on v.id = p.voided_by
++        where p.order_id = $1 order by p.created_at, p.id`,
++      [orderId],
++    );
++    return r.rows.map((x) => ({
++      id: x.id, amountTiyin: Number(x.amount_tiyin), method: x.method, paidOn: x.paid_on, note: x.note ?? null, createdAt: x.created_at,
++      by: x.by_name ?? null, voidedAt: x.voided_at ?? null, voidReason: x.void_reason ?? null, voidedBy: x.voided_by_name ?? null,
++    }));
++  });
++}
++
++/** Paid and remaining amount of an order; `inDebt` = the order counts toward the customer's debt. */
++export function orderBalance(status: string, totalTiyin: number, payments: Pick<PaymentRow, "amountTiyin" | "voidedAt">[]) {
++  const paidTiyin = payments.filter((p) => !p.voidedAt).reduce((s, p) => s + p.amountTiyin, 0);
++  const inDebt = (DEBT_STATUSES as readonly string[]).includes(status);
++  return { inDebt, paidTiyin, remainingTiyin: inDebt ? totalTiyin - paidTiyin : 0 };
++}
++
++export interface DebtRow {
++  orgId: string; orgName: string; orderPrefix: string;
++  billedTiyin: number; paidTiyin: number; remainingTiyin: number; openOrders: number;
++}
++
++/**
++ * Receivables per customer organisation: billed = sum of orders from CONFIRMED on; paid = active payments
++ * on those orders; remaining = billed − paid. RLS: staff see all customers, a customer sees only itself.
++ */
++export async function listDebts(ctx: Ctx, filter: { onlyOpen?: boolean } = {}): Promise<DebtRow[]> {
++  return withContext(ctx, async (db) => {
++    const r = await db.query(
++      `with o as (
++         select o.org_id, o.total_tiyin,
++                (select coalesce(sum(p.amount_tiyin), 0) from payments p where p.order_id = o.id and p.voided_at is null) as paid
++           from orders o where o.status = any($1::text[])
++       )
++       select g.id as org_id, g.name, g.order_prefix,
++              coalesce(sum(o.total_tiyin), 0) as billed, coalesce(sum(o.paid), 0) as paid,
++              count(*) filter (where o.total_tiyin > o.paid)::int as open_orders
++         from organizations g left join o on o.org_id = g.id
++        group by g.id, g.name, g.order_prefix
++        order by coalesce(sum(o.total_tiyin), 0) - coalesce(sum(o.paid), 0) desc, g.name`,
++      [DEBT_STATUSES],
++    );
++    const rows = r.rows.map((x) => ({
++      orgId: x.org_id, orgName: x.name, orderPrefix: x.order_prefix,
++      billedTiyin: Number(x.billed), paidTiyin: Number(x.paid), remainingTiyin: Number(x.billed) - Number(x.paid), openOrders: x.open_orders,
++    }));
++    return filter.onlyOpen ? rows.filter((d) => d.remainingTiyin > 0) : rows;
++  });
++}
++
+
+diff --printora a/tests/helpers.ts b/tests/helpers.ts
+--- a/tests/helpers.ts
++++ b/tests/helpers.ts
+@@ -47,7 +47,7 @@
+ export async function resetDb() {
+   const c = new pg.Client({ connectionString: migratorUrl() });
+   await c.connect();
+-  await c.query(`truncate audit_log, order_status_events, order_items, order_number_counters, orders, book_prices, books, sessions, otp_challenges,
++  await c.query(`truncate audit_log, payments, order_status_events, order_items, order_number_counters, orders, book_prices, books, sessions, otp_challenges,
+                  memberships, organizations, internal_roles, users restart identity cascade`);
+   await c.end();
+ }
+
+diff --printora a/tests/payments.test.ts b/tests/payments.test.ts
+--- /dev/null
++++ b/tests/payments.test.ts
+@@ -1,0 +1,257 @@
++/**
++ * Step 4 — payments and debt (D-41). PO decisions 09.11.2026: debt from CONFIRMED on; payment linked to one order;
++ * no payment above the remaining amount; wrong payments are voided with a reason. Rules: db/migrations/009_payments.sql.
++ */
++import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
++import pg from "pg";
++import { NextRequest } from "next/server";
++import { closePool, withContext } from "@/lib/db";
++import { createSession } from "@/lib/auth/session";
++import { hasPermission, type InternalRole } from "@/lib/auth/permissions";
++import { changeOrderStatus, listOrders, orderInput, OrderError, placeOrder, statusInput, type OrderStatus } from "@/lib/services/orders";
++import { listDebts, listPayments, orderBalance, PaymentError, paymentInput, recordPayment, voidPayment } from "@/lib/services/payments";
++import { POST as paymentsRoute } from "@/app/api/v1/internal/orders/[id]/payments/route";
++import { POST as voidRoute } from "@/app/api/v1/internal/payments/[id]/void/route";
++import { expectPgError, fixtures, migratorUrl, PG, resetDb } from "./helpers";
++
++let f: Awaited<ReturnType<typeof fixtures>>;
++beforeEach(async () => { vi.stubEnv("ALLOW_UNVERIFIED_DELIVERY", "1"); await resetDb(); f = await fixtures(); });
++afterEach(() => { vi.unstubAllEnvs(); });
++afterAll(async () => { await resetDb(); await closePool(); });
++const A = () => ({ zone: "workspace" as const, orgId: f.orgA, userId: f.userA });
++const B = () => ({ zone: "workspace" as const, orgId: f.orgB, userId: f.userB });
++const I = () => ({ zone: "internal" as const, userId: f.admin });
++const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tashkent" }).format(new Date());
++const pay = (amount: string, extra: Partial<{ method: string; paidOn: string; note: string }> = {}) =>
++  paymentInput.parse({ amount, method: "CASH", paidOn: today(), ...extra });
++const err = (p: Promise<unknown>) => p.then(() => "ok", (e) => (e instanceof PaymentError || e instanceof OrderError ? e.code : String(e)));
++const move = (id: string, from: OrderStatus, to: OrderStatus, note?: string) => changeOrderStatus(I(), id, statusInput.parse({ from, to, note }));
++/** Order of org A: 2 × 35 000 so'm = 70 000 so'm = 7 000 000 tiyin, moved to CONFIRMED. */
++async function confirmedOrder() {
++  const id = (await placeOrder(A(), f.orgA, orderInput.parse({ items: [{ bookId: f.book1, quantity: 2 }] }))).id;
++  await move(id, "NEW", "CONFIRMED");
++  return id;
++}
++const balanceOf = async (ctx: Parameters<typeof listPayments>[0], id: string, status: string, total = 7_000_000) =>
++  orderBalance(status, total, await listPayments(ctx, id));
++async function owner<T>(fn: (c: pg.Client) => Promise<T>): Promise<T> {
++  const c = new pg.Client({ connectionString: migratorUrl() });
++  await c.connect();
++  try { await c.query("begin"); await c.query("select set_config('app.zone','internal',true)"); const r = await fn(c); await c.query("commit"); return r; }
++  catch (e) { await c.query("rollback").catch(() => undefined); throw e; } finally { await c.end(); }
++}
++
++describe("PO rule: debt counts orders from CONFIRMED on", () => {
++  it("NEW and CANCELLED orders are not debt; CONFIRMED, PRINTING, READY, DELIVERED are", async () => {
++    const n = (await placeOrder(A(), f.orgA, orderInput.parse({ items: [{ bookId: f.book1, quantity: 1 }] }))).id; // 3 500 000, NEW
++    const c = (await placeOrder(A(), f.orgA, orderInput.parse({ items: [{ bookId: f.book1, quantity: 1 }] }))).id;
++    await move(c, "NEW", "CANCELLED", "test");
++    const d = await confirmedOrder(); // 7 000 000
++    let [mine] = (await listDebts(A())).filter((x) => x.orgId === f.orgA);
++    expect([mine.billedTiyin, mine.remainingTiyin, mine.openOrders]).toEqual([7_000_000, 7_000_000, 1]);
++    for (const [from, to] of [["CONFIRMED", "PRINTING"], ["PRINTING", "READY"], ["READY", "DELIVERED"]] as const) {
++      await move(d, from, to);
++      [mine] = (await listDebts(A())).filter((x) => x.orgId === f.orgA);
++      expect([to, mine.billedTiyin]).toEqual([to, 7_000_000]);
++    }
++    const rows = await listOrders(A());
++    expect(rows.find((o) => o.id === n)!.remainingTiyin).toBe(0);
++    expect(rows.find((o) => o.id === c)!.remainingTiyin).toBe(0);
++    expect(rows.find((o) => o.id === d)!.remainingTiyin).toBe(7_000_000);
++  });
++
++  it("a payment is accepted only from CONFIRMED on (service and database)", async () => {
++    const id = (await placeOrder(A(), f.orgA, orderInput.parse({ items: [{ bookId: f.book1, quantity: 1 }] }))).id;
++    expect(await err(recordPayment(I(), id, pay("1000")))).toBe("status_not_payable");
++    await expectPgError(withContext(I(), (db) => db.query(
++      "insert into payments(org_id, order_id, amount_tiyin, method, paid_on, created_by) values ($1,$2,100,'CASH',current_date,$3)", [f.orgA, id, f.admin])),
++      { ...PG.raised, message: /accepted only from CONFIRMED/ });
++  });
++});
++
++describe("PO rule: payment linked to one order, never above its remaining amount", () => {
++  it("partial then final payment: paid and remaining follow; the order is then fully paid", async () => {
++    const id = await confirmedOrder();
++    expect((await recordPayment(I(), id, pay("30 000"))).remainingTiyin).toBe(4_000_000);
++    expect((await recordPayment(I(), id, pay("40000", { method: "BANK_TRANSFER", note: "kvitansiya 15" }))).remainingTiyin).toBe(0);
++    expect(await balanceOf(I(), id, "CONFIRMED")).toEqual({ inDebt: true, paidTiyin: 7_000_000, remainingTiyin: 0 });
++    expect(await err(recordPayment(I(), id, pay("0,01")))).toBe("above_remaining");
++  });
++
++  it("above the remaining amount is refused — by the service and by the database", async () => {
++    const id = await confirmedOrder();
++    const e = await recordPayment(I(), id, pay("70 000,01")).then(() => null, (x) => x as PaymentError);
++    expect([e?.code, e?.remainingTiyin]).toEqual(["above_remaining", 7_000_000]);
++    await expectPgError(withContext(I(), (db) => db.query(
++      "insert into payments(org_id, order_id, amount_tiyin, method, paid_on, created_by) values ($1,$2,7000001,'CASH',current_date,$3)", [f.orgA, id, f.admin])),
++      PG.check("payments_not_above_remaining"));
++    expect((await listPayments(I(), id))).toEqual([]);
++  });
++
++  it("two payments entered at the same moment cannot together exceed the remaining amount", async () => {
++    const id = await confirmedOrder();
++    const r = await Promise.all([err(recordPayment(I(), id, pay("50 000"))), err(recordPayment(I(), id, pay("50 000")))]);
++    expect(r.sort()).toEqual(["above_remaining", "ok"]);
++    expect((await balanceOf(I(), id, "CONFIRMED")).paidTiyin).toBe(5_000_000);
++  });
++
++  it("validation: positive so'm amount with at most 2 decimals, known method, not a future date", () => {
++    const base = { method: "CASH", paidOn: today() };
++    for (const a of ["0", "-5", "abc", "", "1,234", "10.5.5"]) expect([a, paymentInput.safeParse({ ...base, amount: a }).success]).toEqual([a, false]);
++    expect(paymentInput.parse({ ...base, amount: "150 000,50" }).amount).toBe(15_000_050);
++    expect(paymentInput.safeParse({ ...base, amount: "1", method: "CRYPTO" }).success).toBe(false);
++    expect(paymentInput.safeParse({ ...base, amount: "1", paidOn: "2999-01-01" }).success).toBe(false);
++    expect(paymentInput.safeParse({ ...base, amount: "1", paidOn: "09.11.2026" }).success).toBe(false);
++  });
++
++  it("the payment and the order belong to the same organisation (composite FK)", async () => {
++    const id = await confirmedOrder();
++    await expectPgError(owner((c) => c.query(
++      "insert into payments(org_id, order_id, amount_tiyin, method, paid_on, created_by) values ($1,$2,100,'CASH',current_date,$3)", [f.orgB, id, f.admin])),
++      PG.foreignKey("payments_order_org_fk"));
++  });
++});
++
++describe("PO rule: a wrong payment is voided with a reason — never deleted or edited", () => {
++  it("void with reason: excluded from paid, stays in history with who/when/why", async () => {
++    const id = await confirmedOrder();
++    const p = await recordPayment(I(), id, pay("70000"));
++    await voidPayment(I(), p.id, "Summa xato kiritilgan");
++    const list = await listPayments(I(), id);
++    expect(list).toHaveLength(1);
++    expect(list[0]).toMatchObject({ amountTiyin: 7_000_000, voidReason: "Summa xato kiritilgan", voidedBy: "Admin", by: "Admin" });
++    expect(await balanceOf(I(), id, "CONFIRMED")).toEqual({ inDebt: true, paidTiyin: 0, remainingTiyin: 7_000_000 });
++    expect((await recordPayment(I(), id, pay("70 000"))).remainingTiyin).toBe(0); // the correct one can be entered again
++  });
++
++  it("a voided payment cannot be voided again or changed; a reason is mandatory", async () => {
++    const id = await confirmedOrder();
++    const p = await recordPayment(I(), id, pay("1000"));
++    await expectPgError(withContext(I(), (db) => db.query("update payments set voided_at = now(), voided_by = $2 where id = $1", [p.id, f.admin])), PG.check("payments_void_complete"));
++    await voidPayment(I(), p.id, "xato");
++    expect(await err(voidPayment(I(), p.id, "yana"))).toBe("already_voided");
++    await expectPgError(owner((c) => c.query("update payments set void_reason = 'boshqa' where id = $1", [p.id])), { ...PG.raised, message: /already voided/ });
++  });
++
++  it("nobody can edit or delete a payment (column rights for the app, trigger for the owner role)", async () => {
++    const id = await confirmedOrder();
++    const p = await recordPayment(I(), id, pay("1000"));
++    await expectPgError(withContext(I(), (db) => db.query("update payments set amount_tiyin = 1 where id = $1", [p.id])), PG.denied);
++    await expectPgError(withContext(I(), (db) => db.query("delete from payments where id = $1", [p.id])), PG.denied);
++    await expectPgError(owner((c) => c.query("update payments set amount_tiyin = 1 where id = $1", [p.id])), { ...PG.raised, message: /cannot be edited/ });
++  });
++
++  it("a payment is voided only in the name of the current staff member", async () => {
++    const id = await confirmedOrder();
++    const p = await recordPayment(I(), id, pay("1000"));
++    await expectPgError(withContext(I(), (db) => db.query("update payments set voided_at = now(), voided_by = $2, void_reason = 'x' where id = $1", [p.id, f.userA])),
++      { ...PG.raised, message: /in the name of the current user/ });
++  });
++});
++
++describe("cancelling: an order with active payments cannot be cancelled", () => {
++  it("refused while a payment is active; allowed after the payment is voided", async () => {
++    const id = await confirmedOrder();
++    const p = await recordPayment(I(), id, pay("1000"));
++    expect(await err(move(id, "CONFIRMED", "CANCELLED", "mijoz voz kechdi"))).toBe("has_payments");
++    await expectPgError(withContext(I(), async (db) => {
++      await db.query("select set_config('app.status_note', 'x', true)");
++      await db.query("update orders set status = 'CANCELLED' where id = $1", [id]);
++    }), PG.check("orders_no_cancel_with_payments"));
++    await voidPayment(I(), p.id, "buyurtma bekor qilinadi");
++    expect(await move(id, "CONFIRMED", "CANCELLED", "mijoz voz kechdi")).toEqual({ status: "CANCELLED" });
++    expect((await listDebts(I())).find((d) => d.orgId === f.orgA)!.billedTiyin).toBe(0);
++  });
++});
++
++describe("customer cabinet (D-41): read-only, own organisation only", () => {
++  it("the customer sees payments and debt of its own orders, without staff names", async () => {
++    const id = await confirmedOrder();
++    const p = await recordPayment(I(), id, pay("20 000", { note: "naqd" }));
++    await voidPayment(I(), p.id, "xato summa");
++    await recordPayment(I(), id, pay("25 000"));
++    const mine = await listPayments(A(), id);
++    expect(mine.map((x) => [x.amountTiyin, x.by, x.voidedBy, x.voidReason])).toEqual([[2_000_000, null, null, "xato summa"], [2_500_000, null, null, null]]);
++    const [d] = await listDebts(A());
++    expect([d.orgId, d.billedTiyin, d.paidTiyin, d.remainingTiyin]).toEqual([f.orgA, 7_000_000, 2_500_000, 4_500_000]);
++    expect((await listDebts(A())).map((x) => x.orgId)).toEqual([f.orgA]); // no other customers
++  });
++
++  it("another customer sees nothing; customers cannot add or void payments", async () => {
++    const id = await confirmedOrder();
++    const p = await recordPayment(I(), id, pay("1000"));
++    expect(await listPayments(B(), id)).toEqual([]);
++    expect(await err(recordPayment(A(), id, pay("1000")))).toBe("not_allowed");
++    expect(await err(voidPayment(A(), p.id, "men"))).toBe("not_allowed");
++    await expectPgError(withContext(A(), (db) => db.query(
++      "insert into payments(org_id, order_id, amount_tiyin, method, paid_on, created_by) values ($1,$2,100,'CASH',current_date,$3)", [f.orgA, id, f.userA])), PG.rls);
++    expect((await withContext(A(), (db) => db.query("update payments set voided_at = now(), voided_by = $2, void_reason = 'x' where id = $1", [p.id, f.userA]))).rowCount).toBe(0);
++  });
++
++  it("a staff member cannot record a payment in another staff member's name", async () => {
++    const id = await confirmedOrder();
++    await expectPgError(withContext(I(), (db) => db.query(
++      "insert into payments(org_id, order_id, amount_tiyin, method, paid_on, created_by) values ($1,$2,100,'CASH',current_date,$3)", [f.orgA, id, f.userA])), PG.rls);
++  });
++});
++
++describe("test and real data never mix (PO 2026-11-09)", () => {
++  it("a test staff account cannot record a payment for a real organisation's order", async () => {
++    const realOrder = await owner(async (c) => {
++      const org = (await c.query("insert into organizations(name, is_test, order_prefix) values ('Real org', false, 'RP') returning id")).rows[0].id;
++      const book = (await c.query("insert into books(title, subject, price_tiyin, is_test) values ('Real book', 'Math', 1000, false) returning id")).rows[0].id;
++      const o = (await c.query("insert into orders(org_id, total_tiyin) values ($1, 1000) returning id", [org])).rows[0].id;
++      await c.query("insert into order_items(order_id, org_id, book_id, title_snapshot, unit_price_tiyin, quantity, line_total_tiyin) values ($1,$2,$3,'x',1000,1,1000)", [o, org, book]);
++      await c.query("update orders set status = 'CONFIRMED' where id = $1", [o]);
++      return o as string;
++    });
++    expect(await err(recordPayment(I(), realOrder, pay("5")))).toBe("test_data_mix");
++  });
++});
++
++describe("API and permissions", () => {
++  const call = async (handler: typeof paymentsRoute, path: string, id: string, body: unknown, token?: string) => {
++    const headers: Record<string, string> = { "content-type": "application/json", host: "localhost:3000", origin: "http://localhost:3000" };
++    if (token) headers.cookie = `printora_session=${token}`;
++    const res = await handler(new NextRequest(`http://localhost:3000${path}`, { method: "POST", headers, body: JSON.stringify(body) }), { params: Promise.resolve({ id }) });
++    return { status: res.status, body: await res.json() };
++  };
++
++  it("payments.manage only for PLATFORM_OWNER and PRINTORA_ADMIN", () => {
++    expect(hasPermission("PLATFORM_OWNER", "payments.manage")).toBe(true);
++    expect(hasPermission("PRINTORA_ADMIN", "payments.manage")).toBe(true);
++    for (const r of [null, "OWNER", "ADMIN", "PRINTORA_STAFF"]) expect(hasPermission(r as InternalRole, "payments.manage")).toBe(false);
++  });
++
++  it("staff: 201 then 422 above_remaining on the amount field; void: 200 then 409", async () => {
++    const id = await confirmedOrder();
++    const { token } = await createSession(f.admin);
++    const ok = await call(paymentsRoute, `/api/v1/internal/orders/${id}/payments`, id, { amount: "60 000", method: "CARD", paidOn: today() }, token);
++    expect([ok.status, ok.body.remainingTiyin]).toEqual([201, 1_000_000]);
++    const big = await call(paymentsRoute, `/api/v1/internal/orders/${id}/payments`, id, { amount: "20 000", method: "CASH", paidOn: today() }, token);
++    expect([big.status, big.body.error.code, Object.keys(big.body.error.details)]).toEqual([422, "above_remaining", ["amount"]]);
++    const v = await call(voidRoute, `/api/v1/internal/payments/${ok.body.id}/void`, ok.body.id, { reason: "karta qaytarildi" }, token);
++    expect(v.status).toBe(200);
++    const again = await call(voidRoute, `/api/v1/internal/payments/${ok.body.id}/void`, ok.body.id, { reason: "yana" }, token);
++    expect([again.status, again.body.error.code]).toEqual([409, "already_voided"]);
++  });
++
++  it("customer session → 403; no session → 401; void without reason → 422", async () => {
++    const id = await confirmedOrder();
++    const cust = await createSession(f.userA);
++    expect((await call(paymentsRoute, `/api/v1/internal/orders/${id}/payments`, id, { amount: "1", method: "CASH", paidOn: today() }, cust.token)).status).toBe(403);
++    expect((await call(paymentsRoute, `/api/v1/internal/orders/${id}/payments`, id, { amount: "1", method: "CASH", paidOn: today() })).status).toBe(401);
++    const p = await recordPayment(I(), id, pay("1"));
++    const { token } = await createSession(f.admin);
++    expect((await call(voidRoute, `/api/v1/internal/payments/${p.id}/void`, p.id, { reason: " " }, token)).status).toBe(422);
++  });
++
++  it("every payment and void is in the audit log", async () => {
++    const id = await confirmedOrder();
++    const p = await recordPayment(I(), id, pay("1000"));
++    await voidPayment(I(), p.id, "audit test");
++    const a = await withContext(I(), (db) => db.query("select action, details->>'amount_tiyin' amt from audit_log where entity = 'payment' and entity_id = $1 order by id", [p.id]));
++    expect(a.rows).toEqual([{ action: "payment.create", amt: "100000" }, { action: "payment.void", amt: "100000" }]);
++  });
++});
++

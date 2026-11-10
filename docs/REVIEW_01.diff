@@ -1,0 +1,512 @@
+diff -ruN '--exclude=node_modules' '--exclude=.next' '--exclude=.env' '--exclude=*.tsbuildinfo' '--exclude=next-env.d.ts' '--exclude=docs' a/.env.example ./.env.example
+--- a/.env.example	2026-11-07 23:41:31.000000000 +0500
++++ ./.env.example	2026-11-07 23:57:16.988991905 +0500
+@@ -10,3 +10,4 @@
+ OTP_SECRET=dev-only-secret-change-me-0123456789abcdef
+ # Faqat lokal sinov: OTP kodini kirish sahifasida ko'rsatish (SMS provayderi yo'q, Q-06)
+ DEV_OTP_ECHO=1
++TRUST_PROXY=0
+diff -ruN '--exclude=node_modules' '--exclude=.next' '--exclude=.env' '--exclude=*.tsbuildinfo' '--exclude=next-env.d.ts' '--exclude=docs' a/db/migrations/002_security_hardening.sql ./db/migrations/002_security_hardening.sql
+--- a/db/migrations/002_security_hardening.sql	1970-01-01 06:00:00.000000000 +0600
++++ ./db/migrations/002_security_hardening.sql	2026-11-07 23:56:44.424989969 +0500
+@@ -0,0 +1,52 @@
++-- 002_security_hardening — fixes for review findings K-01, K-02, K-04, K-05 (ChatGPT review, 2026-11-07).
++--
++-- K-02: "internal" context is no longer trusted on its own. app_is_internal() now requires that
++--       app.user_id belongs to a PRINTORA internal role (checked in the database), or that the
++--       statement runs as printora_migrator (table owner: migrations and the test-data seed only).
++-- K-01: in the "auth" context users/internal_roles are visible only for the single phone number
++--       being authenticated (app.auth_phone) or the already-identified user (app.user_id).
++-- K-04/K-05: otp_challenges gets a source column for per-source limits; locking is done in code
++--       with pg_advisory_xact_lock (see src/lib/auth/otp.ts).
++
++-- internal_roles: RLS stays enabled for the runtime role, but is not FORCED, so the owner-run
++-- SECURITY DEFINER function below can read it without re-entering the policies (no recursion).
++-- internal_roles is PRINTORA staff data, not tenant data. The runtime role gets no write access.
++alter table internal_roles no force row level security;
++
++create function app_has_internal_role() returns boolean
++  language sql stable security definer set search_path = public, pg_temp as $$
++  select exists (select 1 from internal_roles where user_id = app_user_id())
++$$;
++revoke all on function app_has_internal_role() from public;
++grant execute on function app_has_internal_role() to printora_app;
++
++create or replace function app_is_internal() returns boolean
++  language sql stable as $$
++  select (app_zone() = 'internal' and app_has_internal_role())
++      or current_user = 'printora_migrator'
++$$;
++
++create function app_auth_phone() returns text
++  language sql stable as $$ select nullif(current_setting('app.auth_phone', true), '') $$;
++grant execute on function app_auth_phone() to printora_app;
++
++-- users (K-01)
++drop policy users_select on users;
++create policy users_select on users for select using (
++  app_is_internal()
++  or id = app_user_id()
++  or (app_zone() = 'auth' and phone = app_auth_phone())
++  or exists (select 1 from memberships m where m.user_id = users.id and m.org_id = app_org_id())
++);
++
++-- internal_roles (K-01, K-02): own row, or any row for verified internal staff; no runtime writes.
++drop policy internal_roles_select on internal_roles;
++drop policy internal_roles_write on internal_roles;
++create policy internal_roles_select on internal_roles for select using (
++  user_id = app_user_id() or app_has_internal_role()
++);
++revoke insert, update, delete on internal_roles from printora_app;
++
++-- otp_challenges: request source for per-source rate limits (K-04).
++alter table otp_challenges add column source text;
++create index otp_source_idx on otp_challenges(source, created_at desc);
+diff -ruN '--exclude=node_modules' '--exclude=.next' '--exclude=.env' '--exclude=*.tsbuildinfo' '--exclude=next-env.d.ts' '--exclude=docs' a/scripts/seed.mjs ./scripts/seed.mjs
+--- a/scripts/seed.mjs	2026-11-07 23:41:44.000000000 +0500
++++ ./scripts/seed.mjs	2026-11-07 23:57:16.985944074 +0500
+@@ -1,8 +1,9 @@
+ // TEST data only (D-65: no real customer data). Every row is marked is_test = true.
+-// Runs as the runtime role inside an 'internal' context, so RLS policies are exercised.
++// Runs as printora_migrator (table owner): the only role allowed to create the first PRINTORA staff
++// account and internal roles (after 002, the runtime role cannot write internal_roles).
+ import pg from "pg";
+ import { url, isTest } from "./env.mjs";
+-const c = new pg.Client({ connectionString: url("printora_app", isTest) });
++const c = new pg.Client({ connectionString: url("printora_migrator", isTest) });
+ await c.connect();
+ await c.query("begin");
+ await c.query("select set_config('app.zone','internal',true)");
+diff -ruN '--exclude=node_modules' '--exclude=.next' '--exclude=.env' '--exclude=*.tsbuildinfo' '--exclude=next-env.d.ts' '--exclude=docs' a/src/app/api/v1/auth/otp/request/route.ts ./src/app/api/v1/auth/otp/request/route.ts
+--- a/src/app/api/v1/auth/otp/request/route.ts	2026-11-07 23:44:07.000000000 +0500
++++ ./src/app/api/v1/auth/otp/request/route.ts	2026-11-07 23:57:16.984915815 +0500
+@@ -1,7 +1,7 @@
+ import type { NextRequest } from "next/server";
+ import { NextResponse } from "next/server";
+ import { z } from "zod";
+-import { apiError, readJson, sameOrigin } from "@/lib/http";
++import { apiError, readJson, requestSource, sameOrigin } from "@/lib/http";
+ import { normalizePhone } from "@/lib/phone";
+ import { requestOtp } from "@/lib/auth/otp";
+ 
+@@ -13,7 +13,7 @@
+   if ("error" in parsed) return parsed.error;
+   const phone = normalizePhone(parsed.data.phone);
+   if (!phone) return apiError(422, "phone", "Telefon raqami noto‘g‘ri");
+-  const r = await requestOtp(phone);
++  const r = await requestOtp(phone, requestSource(req));
+   if (!r.ok) return apiError(429, r.reason, "Juda ko‘p urinish");
+   return NextResponse.json({ ok: true, phone, devCode: r.devCode });
+ }
+diff -ruN '--exclude=node_modules' '--exclude=.next' '--exclude=.env' '--exclude=*.tsbuildinfo' '--exclude=next-env.d.ts' '--exclude=docs' a/src/lib/auth/otp.ts ./src/lib/auth/otp.ts
+--- a/src/lib/auth/otp.ts	2026-11-07 23:42:53.000000000 +0500
++++ ./src/lib/auth/otp.ts	2026-11-07 23:58:18.997595572 +0500
+@@ -1,15 +1,18 @@
+ import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
++import type { PoolClient } from "pg";
+ import { withContext } from "@/lib/db";
+ import { audit } from "@/lib/audit";
+ 
+ /**
+- * Phone OTP (D-07). Parameters below are PROPOSED DEFAULTS from v0.4 (S4),
++ * Phone OTP (D-07). Limits below are PROPOSED DEFAULTS (v0.4 S4 + review K-04),
+  * not Product Owner decisions — replaceable before any deployment.
+  */
+ export const OTP_TTL_MS = 5 * 60 * 1000;
+-export const OTP_MAX_ATTEMPTS = 5;
+-export const OTP_MAX_SENDS = 3; // per phone per window
++export const OTP_MAX_ATTEMPTS = 5; // wrong codes per challenge
++export const OTP_MAX_SENDS = 3; // codes per phone per window
+ export const OTP_SEND_WINDOW_MS = 10 * 60 * 1000;
++export const OTP_MAX_SENDS_PER_SOURCE = 10; // codes per request source per window
++export const OTP_MAX_FAILED_PER_DAY = 15; // wrong codes per phone per 24 h, across all challenges
+ 
+ function secret(): string {
+   const s = process.env.OTP_SECRET;
+@@ -21,35 +24,57 @@
+   return createHmac("sha256", secret()).update(`${phone}:${code}`).digest("hex");
+ }
+ 
++/** Local-only echo of the code (no SMS provider yet, Q-06). Never in production. */
++export function devEchoEnabled(): boolean {
++  return process.env.DEV_OTP_ECHO === "1" && process.env.NODE_ENV !== "production";
++}
++
++/** Serialises all OTP work for one phone number (K-05: no parallel bypass of limits). */
++async function lockPhone(db: PoolClient, phone: string) {
++  await db.query("select pg_advisory_xact_lock(hashtextextended('otp:' || $1, 0))", [phone]);
++}
++
++async function failedToday(db: PoolClient, phone: string): Promise<number> {
++  const r = await db.query(
++    "select coalesce(sum(attempts), 0)::int as n from otp_challenges where phone = $1 and created_at > now() - interval '24 hours'",
++    [phone],
++  );
++  return r.rows[0].n;
++}
++
+ export type RequestResult = { ok: true; devCode?: string } | { ok: false; reason: "rate_limited" };
+ 
+ /**
+- * Always answers the same way whether or not the phone is registered (no account enumeration).
++ * Same answer whether or not the phone is registered (no account enumeration).
+  * No self-registration in v0.1 (D-64): unknown numbers simply get no code.
+  */
+-export async function requestOtp(phone: string): Promise<RequestResult> {
+-  return withContext({ zone: "auth" }, async (db) => {
+-    const recent = await db.query(
+-      "select count(*)::int as n from otp_challenges where phone = $1 and created_at > now() - ($2 || ' milliseconds')::interval",
+-      [phone, OTP_SEND_WINDOW_MS],
++export async function requestOtp(phone: string, source = "unknown"): Promise<RequestResult> {
++  return withContext({ zone: "auth", authPhone: phone }, async (db) => {
++    await lockPhone(db, phone);
++    const limits = await db.query(
++      `select
++         (select count(*)::int from otp_challenges where phone = $1 and created_at > now() - ($2 || ' milliseconds')::interval) as by_phone,
++         (select count(*)::int from otp_challenges where source = $3 and created_at > now() - ($2 || ' milliseconds')::interval) as by_source`,
++      [phone, OTP_SEND_WINDOW_MS, source],
+     );
+-    if (recent.rows[0].n >= OTP_MAX_SENDS) return { ok: false, reason: "rate_limited" } as const;
++    const { by_phone, by_source } = limits.rows[0];
++    if (by_phone >= OTP_MAX_SENDS || by_source >= OTP_MAX_SENDS_PER_SOURCE || (await failedToday(db, phone)) >= OTP_MAX_FAILED_PER_DAY) {
++      return { ok: false, reason: "rate_limited" } as const;
++    }
+ 
+     const user = await db.query("select id from users where phone = $1 and status = 'ACTIVE'", [phone]);
+     const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+-    // A challenge row is stored for unknown numbers too (with an unusable hash) so rate limits apply equally.
++    // A row is stored for unknown numbers too (unusable hash) so limits apply equally.
+     const hash = user.rowCount ? hashCode(phone, code) : "x";
+     await db.query(
+-      "insert into otp_challenges(phone, code_hash, expires_at) values ($1, $2, now() + ($3 || ' milliseconds')::interval)",
+-      [phone, hash, OTP_TTL_MS],
++      "insert into otp_challenges(phone, code_hash, expires_at, source) values ($1, $2, now() + ($3 || ' milliseconds')::interval, $4)",
++      [phone, hash, OTP_TTL_MS, source],
+     );
+     if (!user.rowCount) return { ok: true } as const;
+ 
+-    // Delivery: no SMS provider yet (Q-06 OPEN). Local development only: log the code.
+-    console.info(`[DEV OTP] ${phone} -> ${code}`);
+-    return process.env.DEV_OTP_ECHO === "1" && process.env.NODE_ENV !== "production"
+-      ? ({ ok: true, devCode: code } as const)
+-      : ({ ok: true } as const);
++    if (!devEchoEnabled()) return { ok: true } as const; // SMS delivery will go here (Q-06)
++    console.info(`[DEV OTP] ${phone} -> ${code}`); // local development only (K-03)
++    return { ok: true, devCode: code } as const;
+   });
+ }
+ 
+@@ -57,9 +82,11 @@
+ 
+ export async function verifyOtp(phone: string, code: string): Promise<VerifyResult> {
+   if (!/^\d{6}$/.test(code)) return { ok: false, reason: "invalid" };
+-  return withContext({ zone: "auth" }, async (db) => {
++  return withContext({ zone: "auth", authPhone: phone }, async (db) => {
++    await lockPhone(db, phone);
++    if ((await failedToday(db, phone)) >= OTP_MAX_FAILED_PER_DAY) return { ok: false, reason: "too_many_attempts" } as const;
+     const ch = await db.query(
+-      "select id, code_hash, expires_at, attempts from otp_challenges where phone = $1 and consumed_at is null order by created_at desc limit 1 for update",
++      "select id, code_hash, expires_at, attempts from otp_challenges where phone = $1 and consumed_at is null order by created_at desc limit 1",
+       [phone],
+     );
+     if (!ch.rowCount) return { ok: false, reason: "invalid" } as const;
+diff -ruN '--exclude=node_modules' '--exclude=.next' '--exclude=.env' '--exclude=*.tsbuildinfo' '--exclude=next-env.d.ts' '--exclude=docs' a/src/lib/auth/session.ts ./src/lib/auth/session.ts
+--- a/src/lib/auth/session.ts	2026-11-07 23:42:53.000000000 +0500
++++ ./src/lib/auth/session.ts	2026-11-07 23:57:16.836904970 +0500
+@@ -35,17 +35,25 @@
+ 
+ export async function loadSession(token: string | undefined | null): Promise<Session | null> {
+   if (!token || token.length > 200) return null;
+-  const base = await withContext({ zone: "auth" }, async (db) => {
++  // Step 1: token -> user id (sessions table is server-only, no tenant data).
++  const sess = await withContext({ zone: "auth" }, async (db) => {
+     const r = await db.query(
+-      `select s.id, s.user_id, s.active_org_id, u.full_name, u.phone, ir.role
+-         from sessions s
+-         join users u on u.id = s.user_id and u.status = 'ACTIVE'
+-         left join internal_roles ir on ir.user_id = s.user_id
+-        where s.token_hash = $1 and s.revoked_at is null and s.expires_at > now()`,
++      "select id, user_id, active_org_id from sessions where token_hash = $1 and revoked_at is null and expires_at > now()",
+       [sha256(token)],
+     );
+     return r.rows[0] ?? null;
+   });
++  if (!sess) return null;
++  // Step 2: read only this user's row and role (K-01: auth context sees one user, not all).
++  const base = await withContext({ zone: "auth", userId: sess.user_id }, async (db) => {
++    const r = await db.query(
++      `select u.id as user_id, u.full_name, u.phone, ir.role
++         from users u left join internal_roles ir on ir.user_id = u.id
++        where u.id = $1 and u.status = 'ACTIVE'`,
++      [sess.user_id],
++    );
++    return r.rows[0] ? { ...r.rows[0], id: sess.id, active_org_id: sess.active_org_id } : null;
++  });
+   if (!base) return null;
+   const memberships = await withContext({ zone: "auth", userId: base.user_id }, async (db) => {
+     const r = await db.query(
+diff -ruN '--exclude=node_modules' '--exclude=.next' '--exclude=.env' '--exclude=*.tsbuildinfo' '--exclude=next-env.d.ts' '--exclude=docs' a/src/lib/db.ts ./src/lib/db.ts
+--- a/src/lib/db.ts	2026-11-07 23:42:26.000000000 +0500
++++ ./src/lib/db.ts	2026-11-07 23:57:16.817764629 +0500
+@@ -11,6 +11,8 @@
+   zone: Zone;
+   userId?: string | null;
+   orgId?: string | null;
++  /** Only for zone "auth": the phone number being authenticated (limits user lookups, K-01). */
++  authPhone?: string | null;
+ }
+ 
+ const g = globalThis as unknown as { __printoraPool?: Pool };
+@@ -35,8 +37,8 @@
+   try {
+     await client.query("begin");
+     await client.query(
+-      "select set_config('app.zone', $1, true), set_config('app.user_id', $2, true), set_config('app.org_id', $3, true)",
+-      [ctx.zone, ctx.userId ?? "", ctx.orgId ?? ""],
++      "select set_config('app.zone', $1, true), set_config('app.user_id', $2, true), set_config('app.org_id', $3, true), set_config('app.auth_phone', $4, true)",
++      [ctx.zone, ctx.userId ?? "", ctx.orgId ?? "", ctx.zone === "auth" ? ctx.authPhone ?? "" : ""],
+     );
+     const result = await fn(client);
+     await client.query("commit");
+diff -ruN '--exclude=node_modules' '--exclude=.next' '--exclude=.env' '--exclude=*.tsbuildinfo' '--exclude=next-env.d.ts' '--exclude=docs' a/src/lib/http.ts ./src/lib/http.ts
+--- a/src/lib/http.ts	2026-11-07 23:46:00.000000000 +0500
++++ ./src/lib/http.ts	2026-11-07 23:57:16.838031995 +0500
+@@ -8,8 +8,15 @@
+   return NextResponse.json({ error: { code, message, details } }, { status });
+ }
+ 
+-/** CSRF defence for cookie-authenticated mutations: Origin must match Host. */
++/**
++ * CSRF defence for cookie-authenticated mutations (K-06):
++ * 1) Sec-Fetch-Site, when the browser sends it, must be "same-origin";
++ * 2) Origin must be present and match Host.
++ * Together with SameSite=Lax, httpOnly cookies. Trusted proxy / host config is a deployment item.
++ */
+ export function sameOrigin(req: NextRequest): boolean {
++  const site = req.headers.get("sec-fetch-site");
++  if (site && site !== "same-origin") return false;
+   const origin = req.headers.get("origin");
+   const host = req.headers.get("host");
+   if (!origin || !host) return false;
+@@ -45,3 +52,15 @@
+   if (!hasPermission(session.internalRole, perm)) return { error: apiError(403, "forbidden", "Bu amal uchun ruxsat yo‘q") };
+   return { session };
+ }
++
++/**
++ * Request source for OTP rate limits (K-04). Behind a trusted reverse proxy set TRUST_PROXY=1
++ * so the first X-Forwarded-For address is used; otherwise all requests share "direct".
++ */
++export function requestSource(req: NextRequest): string {
++  if (process.env.TRUST_PROXY === "1") {
++    const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
++    if (ip) return "ip:" + ip.slice(0, 64);
++  }
++  return "direct";
++}
+diff -ruN '--exclude=node_modules' '--exclude=.next' '--exclude=.env' '--exclude=*.tsbuildinfo' '--exclude=next-env.d.ts' '--exclude=docs' a/tests/books.test.ts ./tests/books.test.ts
+--- a/tests/books.test.ts	2026-11-07 23:47:00.000000000 +0500
++++ ./tests/books.test.ts	2026-11-07 23:57:30.993383617 +0500
+@@ -45,13 +45,13 @@
+     const data = await getBook(internal(), f.book1);
+     expect(data?.book.priceTiyin).toBe(4000000);
+     expect(data?.priceHistory[0].priceTiyin).toBe(4000000);
+-    const line = await withContext({ zone: "internal" }, (db) => db.query("select unit_price_tiyin, line_total_tiyin from order_items"));
++    const line = await withContext({ zone: "internal", userId: f.admin }, (db) => db.query("select unit_price_tiyin, line_total_tiyin from order_items"));
+     expect(line.rows[0]).toEqual({ unit_price_tiyin: "3500000", line_total_tiyin: "7000000" });
+   });
+ 
+   it("create book writes book + first price + audit", async () => {
+     const id = await createBook(internal(), bookInput.parse({ title: "New", subject: "Math", price: "12000" }));
+-    const rows = await withContext({ zone: "internal" }, async (db) => ({
++    const rows = await withContext({ zone: "internal", userId: f.admin }, async (db) => ({
+       prices: (await db.query("select price_tiyin from book_prices where book_id = $1", [id])).rows,
+       audit: (await db.query("select action from audit_log where entity_id = $1", [id])).rows,
+     }));
+@@ -68,7 +68,7 @@
+ describe("customer registration (D-64)", () => {
+   it("creates organisation, owner account and OWNER membership", async () => {
+     const orgId = await registerCustomer(internal(), customerInput.parse({ orgName: "Yangi markaz", ownerName: "Ali Valiyev", ownerPhone: "93 111 22 33" }));
+-    const r = await withContext({ zone: "internal" }, (db) =>
++    const r = await withContext({ zone: "internal", userId: f.admin }, (db) =>
+       db.query("select o.name, u.phone, m.role from memberships m join users u on u.id=m.user_id join organizations o on o.id=m.org_id where o.id=$1", [orgId]),
+     );
+     expect(r.rows).toEqual([{ name: "Yangi markaz", phone: "+998931112233", role: "OWNER" }]);
+@@ -76,7 +76,7 @@
+ 
+   it("an existing customer account can own a second organisation (one global account)", async () => {
+     await registerCustomer(internal(), customerInput.parse({ orgName: "Ikkinchi markaz", ownerName: "Owner A", ownerPhone: "90 000 00 11" }));
+-    const n = await withContext({ zone: "internal" }, (db) => db.query("select count(*)::int n from memberships where user_id = $1", [f.userA]));
++    const n = await withContext({ zone: "internal", userId: f.admin }, (db) => db.query("select count(*)::int n from memberships where user_id = $1", [f.userA]));
+     expect(n.rows[0].n).toBe(2);
+   });
+ 
+diff -ruN '--exclude=node_modules' '--exclude=.next' '--exclude=.env' '--exclude=*.tsbuildinfo' '--exclude=next-env.d.ts' '--exclude=docs' a/tests/helpers.ts ./tests/helpers.ts
+--- a/tests/helpers.ts	2026-11-07 23:47:00.000000000 +0500
++++ ./tests/helpers.ts	2026-11-07 23:57:30.992817031 +0500
+@@ -1,5 +1,4 @@
+ import pg from "pg";
+-import { withContext } from "@/lib/db";
+ 
+ const e = process.env;
+ export const migratorUrl = () =>
+@@ -17,7 +16,13 @@
+ 
+ /** Creates an internal admin, two customer orgs (A, B) with owners, and two books. */
+ export async function fixtures() {
+-  return withContext({ zone: "internal" }, async (db) => {
++  // Fixtures are created by the owner role (like the seed): after 002 the runtime role
++  // cannot create PRINTORA staff roles.
++  const db = new pg.Client({ connectionString: migratorUrl() });
++  await db.connect();
++  await db.query("begin");
++  await db.query("select set_config('app.zone','internal',true)");
++  try {
+     const ins = async (sql: string, p: unknown[]) => (await db.query(sql, p)).rows[0].id as string;
+     const admin = await ins("insert into users(phone, full_name, is_test) values ('+998900000001','Admin',true) returning id", []);
+     await db.query("insert into internal_roles(user_id, role) values ($1,'PRINTORA_ADMIN')", [admin]);
+@@ -33,6 +38,12 @@
+       "insert into order_items(order_id, org_id, book_id, title_snapshot, unit_price_tiyin, quantity, line_total_tiyin) values ($1,$2,$3,'Book 1',3500000,2,7000000)",
+       [orderB, orgB, book1],
+     );
++    await db.query("commit");
+     return { admin, orgA, orgB, userA, userB, book1, book2, orderB };
+-  });
++  } catch (e) {
++    await db.query("rollback");
++    throw e;
++  } finally {
++    await db.end();
++  }
+ }
+diff -ruN '--exclude=node_modules' '--exclude=.next' '--exclude=.env' '--exclude=*.tsbuildinfo' '--exclude=next-env.d.ts' '--exclude=docs' a/tests/review_fixes.test.ts ./tests/review_fixes.test.ts
+--- a/tests/review_fixes.test.ts	1970-01-01 06:00:00.000000000 +0600
++++ ./tests/review_fixes.test.ts	2026-11-07 23:58:06.890495830 +0500
+@@ -0,0 +1,106 @@
++/** Tests for ChatGPT review findings K-01…K-06 (2026-11-07). */
++import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
++import { NextRequest } from "next/server";
++import { closePool, withContext } from "@/lib/db";
++import { requestOtp, verifyOtp, OTP_MAX_FAILED_PER_DAY, OTP_MAX_SENDS, OTP_MAX_SENDS_PER_SOURCE } from "@/lib/auth/otp";
++import { sameOrigin } from "@/lib/http";
++import { fixtures, resetDb } from "./helpers";
++
++let f: Awaited<ReturnType<typeof fixtures>>;
++beforeEach(async () => { await resetDb(); f = await fixtures(); process.env.DEV_OTP_ECHO = "1"; });
++afterAll(async () => { await closePool(); });
++
++describe("K-01: auth context sees only the phone being authenticated", () => {
++  it("auth context without a phone sees no users", async () => {
++    const n = await withContext({ zone: "auth" }, (db) => db.query("select count(*)::int n from users"));
++    expect(n.rows[0].n).toBe(0);
++  });
++  it("auth context with a phone sees exactly that user", async () => {
++    const r = await withContext({ zone: "auth", authPhone: "+998900000011" }, (db) => db.query("select phone from users"));
++    expect(r.rows).toEqual([{ phone: "+998900000011" }]);
++  });
++  it("auth context cannot list PRINTORA staff roles", async () => {
++    const r = await withContext({ zone: "auth", authPhone: "+998900000011" }, (db) => db.query("select * from internal_roles"));
++    expect(r.rowCount).toBe(0);
++  });
++});
++
++describe("K-02: internal zone requires a real internal role in the database", () => {
++  it("internal zone without a user sees nothing", async () => {
++    await withContext({ zone: "internal" }, async (db) => {
++      expect((await db.query("select count(*)::int n from organizations")).rows[0].n).toBe(0);
++      expect((await db.query("select count(*)::int n from orders")).rows[0].n).toBe(0);
++    });
++  });
++  it("internal zone with a customer user id cannot read other tenants or change the catalogue", async () => {
++    await withContext({ zone: "internal", userId: f.userA }, async (db) => {
++      expect((await db.query("select * from orders where org_id = $1", [f.orgB])).rowCount).toBe(0);
++      expect((await db.query("select * from organizations where id = $1", [f.orgB])).rowCount).toBe(0);
++      expect((await db.query("update books set price_tiyin = 1 where id = $1", [f.book1])).rowCount).toBe(0);
++    });
++    await expect(withContext({ zone: "internal", userId: f.userA }, (db) => db.query("insert into organizations(name) values ('Hack')"))).rejects.toThrow(/row-level security/);
++  });
++  it("a real PRINTORA admin still has internal access", async () => {
++    const n = await withContext({ zone: "internal", userId: f.admin }, (db) => db.query("select count(*)::int n from organizations"));
++    expect(n.rows[0].n).toBe(2);
++  });
++  it("the runtime role cannot grant internal roles, even as an internal admin", async () => {
++    await expect(
++      withContext({ zone: "internal", userId: f.admin }, (db) => db.query("insert into internal_roles(user_id, role) values ($1,'PLATFORM_OWNER')", [f.userA])),
++    ).rejects.toThrow(/permission denied/);
++  });
++});
++
++describe("K-03: OTP code is never logged unless local echo is explicitly on", () => {
++  it("no log line and no devCode when DEV_OTP_ECHO is off", async () => {
++    process.env.DEV_OTP_ECHO = "0";
++    const spy = vi.spyOn(console, "info");
++    const r = await requestOtp("+998900000011");
++    expect(r).toEqual({ ok: true });
++    expect(spy).not.toHaveBeenCalled();
++    spy.mockRestore();
++  });
++});
++
++describe("K-04: brute-force limits beyond a single challenge", () => {
++  it(`per source: more than ${OTP_MAX_SENDS_PER_SOURCE} requests in the window are refused`, async () => {
++    const phones = Array.from({ length: 4 }, (_, i) => `+99899000000${i}`);
++    let ok = 0;
++    for (const p of phones) for (let i = 0; i < OTP_MAX_SENDS; i++) if ((await requestOtp(p, "ip:1.2.3.4")).ok) ok++;
++    expect(ok).toBe(OTP_MAX_SENDS_PER_SOURCE);
++    expect((await requestOtp("+998991111111", "ip:5.6.7.8")).ok).toBe(true); // other sources unaffected
++  });
++  it(`per phone per day: after ${OTP_MAX_FAILED_PER_DAY} wrong codes even a correct new code is refused`, async () => {
++    const r = (await requestOtp("+998900000011")) as { devCode: string };
++    await withContext({ zone: "auth", authPhone: "+998900000011" }, (db) =>
++      db.query("insert into otp_challenges(phone, code_hash, expires_at, attempts) values ('+998900000011','x', now(), $1)", [OTP_MAX_FAILED_PER_DAY]),
++    );
++    expect(await verifyOtp("+998900000011", r.devCode)).toEqual({ ok: false, reason: "too_many_attempts" });
++    expect(await requestOtp("+998900000011")).toEqual({ ok: false, reason: "rate_limited" });
++  });
++});
++
++describe("K-05: parallel requests cannot exceed the per-phone limit", () => {
++  it(`8 simultaneous requests create at most ${OTP_MAX_SENDS} codes`, async () => {
++    const results = await Promise.all(Array.from({ length: 8 }, () => requestOtp("+998900000011")));
++    expect(results.filter((r) => r.ok)).toHaveLength(OTP_MAX_SENDS);
++    const n = await withContext({ zone: "auth", authPhone: "+998900000011" }, (db) => db.query("select count(*)::int n from otp_challenges where phone = '+998900000011'"));
++    expect(n.rows[0].n).toBe(OTP_MAX_SENDS);
++  });
++});
++
++describe("K-06: CSRF checks", () => {
++  const req = (h: Record<string, string>) => new NextRequest("http://localhost:3000/api/v1/x", { method: "POST", headers: h });
++  it("same-origin request passes", () => {
++    expect(sameOrigin(req({ host: "localhost:3000", origin: "http://localhost:3000", "sec-fetch-site": "same-origin" }))).toBe(true);
++  });
++  it("cross-site Sec-Fetch-Site is refused even if Origin is forged to match", () => {
++    expect(sameOrigin(req({ host: "localhost:3000", origin: "http://localhost:3000", "sec-fetch-site": "cross-site" }))).toBe(false);
++  });
++  it("foreign Origin is refused", () => {
++    expect(sameOrigin(req({ host: "localhost:3000", origin: "https://evil.example" }))).toBe(false);
++  });
++  it("missing Origin is refused", () => {
++    expect(sameOrigin(req({ host: "localhost:3000" }))).toBe(false);
++  });
++});
+diff -ruN '--exclude=node_modules' '--exclude=.next' '--exclude=.env' '--exclude=*.tsbuildinfo' '--exclude=next-env.d.ts' '--exclude=docs' a/tests/security.test.ts ./tests/security.test.ts
+--- a/tests/security.test.ts	2026-11-07 23:47:00.000000000 +0500
++++ ./tests/security.test.ts	2026-11-07 23:57:30.993123749 +0500
+@@ -87,7 +87,7 @@
+       expect((await db.query("update orders set status='CANCELLED' where id = $1", [f.orderB])).rowCount).toBe(0);
+       expect((await db.query("delete from orders where id = $1", [f.orderB])).rowCount).toBe(0);
+     });
+-    await withContext({ zone: "internal" }, async (db) => {
++    await withContext({ zone: "internal", userId: f.admin }, async (db) => {
+       expect((await db.query("select status from orders where id = $1", [f.orderB])).rows[0].status).toBe("NEW");
+     });
+   });
+@@ -110,7 +110,7 @@
+   });
+ 
+   it("audit log is append-only for the runtime role", async () => {
+-    await expect(withContext({ zone: "internal" }, (db) => db.query("delete from audit_log"))).rejects.toThrow(/permission denied/);
++    await expect(withContext({ zone: "internal", userId: f.admin }, (db) => db.query("delete from audit_log"))).rejects.toThrow(/permission denied/);
+   });
+ });
+ 

@@ -1,0 +1,23 @@
+import { notFound } from "next/navigation";
+import { z } from "zod";
+import OrderDetail from "@/components/OrderDetail";
+import PaymentsPanel from "@/components/PaymentsPanel";
+import { requireWorkspace } from "@/lib/auth/server";
+import { getOrder } from "@/lib/services/orders";
+import { listPayments, orderBalance } from "@/lib/services/payments";
+
+export const dynamic = "force-dynamic";
+export default async function MyOrderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string }> }) {
+  const s = await requireWorkspace();
+  const { id } = await params;
+  if (!z.string().uuid().safeParse(id).success) notFound();
+  const ctx = { zone: "workspace" as const, userId: s.userId, orgId: s.activeOrgId };
+  const order = await getOrder(ctx, id); // RLS: other tenants' orders return null
+  if (!order) notFound();
+  const payments = await listPayments(ctx, id); // customer cabinet (D-41): read-only, no staff names
+  const balance = orderBalance(order.status, order.totalTiyin, payments);
+  return (
+    <OrderDetail order={order} back="/workspace/orders" created={(await searchParams).created === "1"}
+      payments={<PaymentsPanel orderId={order.id} status={order.status} totalTiyin={order.totalTiyin} {...balance} payments={payments} canManage={false} />} />
+  );
+}

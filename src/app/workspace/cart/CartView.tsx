@@ -1,0 +1,136 @@
+"use client";
+import { useState } from "react";
+import Link from "next/link";
+import Cover from "@/components/Cover";
+import { clearCart, setQty, useCart } from "@/components/cart";
+import { Stepper } from "@/components/AddToCart";
+import { callApi } from "@/components/api";
+import { formatUZS } from "@/lib/money";
+import { t } from "@/i18n";
+
+interface B { id: string; title: string; subject: string; level: string | null; priceTiyin: number }
+interface Profile { name: string; phone: string; address: string }
+
+/**
+ * Cart → checkout (presentation demo, PO 10.11.2026). The browser sends only book ids, quantities and
+ * delivery details; the server takes prices from the database and assigns the order number (D-37, D-66).
+ */
+export default function CartView({ orgId, books, profile }: { orgId: string; books: B[]; profile: Profile }) {
+  const cart = useCart(orgId);
+  const [step, setStep] = useState<"cart" | "checkout">("cart");
+  const [form, setForm] = useState({ ...profile, note: "" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [fieldErr, setFieldErr] = useState<Record<string, string>>({});
+  const byId = new Map(books.map((b) => [b.id, b]));
+  const lines = Object.entries(cart).map(([id, q]) => ({ book: byId.get(id), id, q }));
+  const available = lines.filter((l) => l.book);
+  const missing = lines.filter((l) => !l.book);
+  const estimate = available.reduce((s, l) => s + l.book!.priceTiyin * l.q, 0);
+  const copies = available.reduce((s, l) => s + l.q, 0);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    // quick checks in the browser; the server validates again
+    const fe: Record<string, string> = {};
+    if (form.name.trim().length < 2) fe.name = "Ism-familiyani yozing";
+    if (!/^(\+?998)?\d{9}$/.test(form.phone.replace(/[\s()-]/g, ""))) fe.phone = "Telefon raqami noto‘g‘ri (masalan: 90 123 45 67)";
+    if (form.address.trim().length < 5) fe.address = "Yetkazish manzilini yozing";
+    setFieldErr(fe);
+    if (Object.keys(fe).length) return;
+    setBusy(true);
+    const r = await callApi<{ id: string }>("/api/v1/workspace/orders", {
+      items: available.map((l) => ({ bookId: l.id, quantity: l.q })),
+      note: form.note,
+      delivery: { name: form.name, phone: form.phone, address: form.address },
+    });
+    if (!r.ok) {
+      setBusy(false);
+      const details = Object.values(r.error.details ?? {}).flat();
+      return setError([r.error.message, ...details].join(" · "));
+    }
+    clearCart(orgId);
+    window.location.href = `/workspace/orders/${r.data.id}?created=1`;
+  }
+
+  if (!lines.length) return (
+    <>
+      <div className="page-head"><h1>{t("cart.title")}</h1></div>
+      <div className="card empty-card"><p className="muted" style={{ marginTop: 0 }}>{t("cart.empty")}</p><Link className="btn" href="/workspace/catalog">{t("cart.toCatalog")}</Link></div>
+    </>
+  );
+
+  const summary = (
+    <div className="card summary">
+      <h2>{t("store.checkout.summary")}</h2>
+      <div className="sum-row"><span className="muted">{t("store.checkout.items", { lines: available.length, copies })}</span></div>
+      {step === "checkout" && (
+        <ul className="sum-lines">
+          {available.map(({ book, id, q }) => <li key={id}><span>{book!.title.replace(/\s*\(TEST\)$/, "")} × {q}</span><span className="num">{formatUZS(book!.priceTiyin * q)}</span></li>)}
+        </ul>
+      )}
+      <div className="sum-row total-row"><span>{t("store.checkout.total")}</span><span className="total">{formatUZS(estimate)}</span></div>
+      <p className="small muted">{t("cart.priceNote")}</p>
+      {step === "cart"
+        ? <button className="btn block big" disabled={!available.length} onClick={() => setStep("checkout")}>{t("store.checkout.go")}</button>
+        : <p className="small muted" style={{ marginBottom: 0 }}>{t("store.checkout.payNote")}</p>}
+    </div>
+  );
+
+  if (step === "checkout") return (
+    <>
+      <p className="small back-link"><button className="link-btn" onClick={() => setStep("cart")}>← {t("store.checkout.back")}</button></p>
+      <div className="page-head"><h1>{t("store.checkout.title")}</h1></div>
+      <form className="split" onSubmit={submit} noValidate>
+        <div className="card">
+          <div className="field"><label htmlFor="c-name">{t("store.checkout.name")}</label>
+            <input id="c-name" type="text" autoComplete="name" value={form.name} maxLength={120} required onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            {fieldErr.name && <span className="err">{fieldErr.name}</span>}</div>
+          <div className="field"><label htmlFor="c-phone">{t("store.checkout.phone")}</label>
+            <input id="c-phone" type="tel" inputMode="tel" autoComplete="tel" value={form.phone} maxLength={20} required onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+            {fieldErr.phone && <span className="err">{fieldErr.phone}</span>}</div>
+          <div className="field"><label htmlFor="c-addr">{t("store.checkout.address")}</label>
+            <textarea id="c-addr" rows={2} autoComplete="street-address" value={form.address} maxLength={300} placeholder={t("store.checkout.addressPh")} required onChange={(e) => setForm({ ...form, address: e.target.value })} />
+            {fieldErr.address && <span className="err">{fieldErr.address}</span>}</div>
+          <div className="field"><label htmlFor="c-note">{t("store.checkout.note")}</label>
+            <textarea id="c-note" rows={2} value={form.note} maxLength={500} placeholder={t("store.checkout.notePh")} onChange={(e) => setForm({ ...form, note: e.target.value })} /></div>
+        </div>
+        <div className="side">
+          {summary}
+          {error && <div className="alert error" role="alert">{error}</div>}
+          <button className="btn block big sticky-cta" type="submit" disabled={busy || !available.length}>{busy ? "…" : `${t("store.checkout.confirm")} · ${formatUZS(estimate)}`}</button>
+        </div>
+      </form>
+    </>
+  );
+
+  return (
+    <>
+      <div className="page-head"><h1>{t("cart.title")}</h1><button className="btn ghost" onClick={() => clearCart(orgId)}>{t("cart.clear")}</button></div>
+      <div className="split">
+        <div className="lines">
+          {missing.length > 0 && (
+            <div className="alert error">Ba’zi kitoblar katalogdan olib tashlangan va savatdan chiqarildi.
+              <button className="btn ghost" onClick={() => missing.forEach((m) => setQty(orgId, m.id, 0))}>OK</button></div>
+          )}
+          {available.map(({ book, id, q }) => (
+            <div className="cart-line" key={id}>
+              <Link href={`/workspace/catalog/${id}`} className="cart-thumb"><Cover title={book!.title} subject={book!.subject} level={book!.level} small /></Link>
+              <div className="cart-info">
+                <div className="l-title">{book!.title.replace(/\s*\(TEST\)$/, "")}</div>
+                <div className="small muted">{[book!.subject, book!.level].filter(Boolean).join(" · ")} · {formatUZS(book!.priceTiyin)}</div>
+                <div className="cart-row">
+                  <Stepper value={q} onChange={(n) => setQty(orgId, id, n)} label={book!.title} />
+                  <strong className="num">{formatUZS(book!.priceTiyin * q)}</strong>
+                </div>
+              </div>
+              <button className="icon-btn" onClick={() => setQty(orgId, id, 0)} aria-label={t("cart.remove")} title={t("cart.remove")}>×</button>
+            </div>
+          ))}
+        </div>
+        {summary}
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,75 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { loadSession, SESSION_COOKIE, type Session } from "@/lib/auth/session";
+import { hasPermission, type Permission } from "@/lib/auth/permissions";
+import { ZodError, type ZodTypeAny, type infer as zInfer } from "zod";
+
+/** Uniform error envelope for /api/v1. */
+export function apiError(status: number, code: string, message: string, details?: unknown) {
+  return NextResponse.json({ error: { code, message, details } }, { status });
+}
+
+/**
+ * CSRF defence for cookie-authenticated mutations (K-06):
+ * 1) Sec-Fetch-Site, when the browser sends it, must be "same-origin";
+ * 2) Origin must be present and match Host.
+ * Together with SameSite=Lax, httpOnly cookies. Trusted proxy / host config is a deployment item.
+ */
+export function sameOrigin(req: NextRequest): boolean {
+  const site = req.headers.get("sec-fetch-site");
+  if (site && site !== "same-origin") return false;
+  const origin = req.headers.get("origin");
+  const host = req.headers.get("host");
+  if (!origin || !host) return false;
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
+export async function readJson<S extends ZodTypeAny>(req: NextRequest, schema: S): Promise<{ data: zInfer<S> } | { error: NextResponse }> {
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return { error: apiError(400, "bad_json", "So‘rov formati noto‘g‘ri") };
+  }
+  try {
+    return { data: schema.parse(body) };
+  } catch (e) {
+    if (e instanceof ZodError) {
+      return { error: apiError(422, "validation", "Maydonlar noto‘g‘ri to‘ldirilgan", e.flatten().fieldErrors) };
+    }
+    throw e;
+  }
+}
+
+/** API guard for internal endpoints: session + permission + same-origin. */
+export async function internalApi(req: NextRequest, perm: Permission): Promise<{ session: Session } | { error: NextResponse }> {
+  if (!sameOrigin(req)) return { error: apiError(403, "bad_origin", "Ruxsat etilmagan manba") };
+  const session = await loadSession(req.cookies.get(SESSION_COOKIE)?.value);
+  if (!session) return { error: apiError(401, "unauthenticated", "Tizimga kiring") };
+  if (!hasPermission(session.internalRole, perm)) return { error: apiError(403, "forbidden", "Bu amal uchun ruxsat yo‘q") };
+  return { session };
+}
+
+/**
+ * Request source for OTP rate limits (K-04). Behind a trusted reverse proxy set TRUST_PROXY=1
+ * so the first X-Forwarded-For address is used; otherwise all requests share "direct".
+ */
+export function requestSource(req: NextRequest): string {
+  if (process.env.TRUST_PROXY === "1") {
+    const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+    if (ip) return "ip:" + ip.slice(0, 64);
+  }
+  return "direct";
+}
+
+/** API guard for workspace endpoints: session + active organisation + same-origin. */
+export async function workspaceApi(req: NextRequest): Promise<{ session: Session & { activeOrgId: string } } | { error: NextResponse }> {
+  if (!sameOrigin(req)) return { error: apiError(403, "bad_origin", "Ruxsat etilmagan manba") };
+  const session = await loadSession(req.cookies.get(SESSION_COOKIE)?.value);
+  if (!session) return { error: apiError(401, "unauthenticated", "Tizimga kiring") };
+  if (!session.activeOrgId) return { error: apiError(403, "no_org", "Tashkilot tanlanmagan") };
+  return { session: session as Session & { activeOrgId: string } };
+}

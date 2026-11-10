@@ -1,0 +1,57 @@
+// K-18 / K-20: safety checks before `npm run verify` drops and recreates the TEST database.
+// Three independent conditions, all required:
+//   1) name:    the database is exactly <DB_NAME>_test and DB_NAME itself is valid;
+//   2) marker:  the database carries the comment PRINTORA_TEST_DATABASE (set only by db:setup,
+//               only on the test database) — so a main database is never accepted;
+//   3) content: EVERY table in the public schema is known to this guard and contains only test data.
+//               A table the guard does not know about makes it refuse (new tables must be added here).
+export const TEST_DB_MARKER = "PRINTORA_TEST_DATABASE";
+const NAME = /^[a-z][a-z0-9_]{0,40}$/;
+
+export function checkTestDbName(mainName, testName) {
+  if (!mainName || !NAME.test(mainName)) return `DB_NAME "${mainName ?? ""}" is missing or invalid`;
+  if (mainName.endsWith("_test")) return `DB_NAME "${mainName}" already ends with _test — refusing (it may be the main database)`;
+  if (testName !== `${mainName}_test`) return `test database must be exactly "${mainName}_test", got "${testName}"`;
+  return null;
+}
+
+/** For each table: SQL counting rows that are NOT test data. */
+export const TABLE_CHECKS = {
+  schema_migrations: null, // migration bookkeeping, no business data
+  otp_challenges: null, // short-lived login codes, no business data
+  users: "select count(*) from users where not is_test",
+  organizations: "select count(*) from organizations where not is_test",
+  books: "select count(*) from books where not is_test",
+  internal_roles: "select count(*) from internal_roles r join users u on u.id = r.user_id where not u.is_test",
+  memberships: "select count(*) from memberships m join organizations o on o.id = m.org_id join users u on u.id = m.user_id where not (o.is_test and u.is_test)",
+  sessions: "select count(*) from sessions s join users u on u.id = s.user_id where not u.is_test",
+  book_prices: "select count(*) from book_prices p join books b on b.id = p.book_id where not b.is_test",
+  orders: "select count(*) from orders o join organizations g on g.id = o.org_id where not g.is_test",
+  order_items: "select count(*) from order_items i join organizations g on g.id = i.org_id join books b on b.id = i.book_id where not (g.is_test and b.is_test)",
+  order_number_counters: "select count(*) from order_number_counters c join organizations g on g.id = c.org_id where not g.is_test",
+  payments: "select count(*) from payments p join organizations g on g.id = p.org_id join users u on u.id = p.created_by where not (g.is_test and u.is_test)",
+  order_status_events: "select count(*) from order_status_events e join organizations g on g.id = e.org_id left join users u on u.id = e.changed_by where not g.is_test or (e.changed_by is not null and not coalesce(u.is_test, false))",
+  audit_log: "select count(*) from audit_log a left join organizations g on g.id = a.org_id left join users u on u.id = a.actor_user_id where (a.org_id is not null and not coalesce(g.is_test, false)) or (a.actor_user_id is not null and not coalesce(u.is_test, false))",
+};
+
+/** Returns a list of problems (empty = safe to drop). `client` must be connected to the test DB as the owner. */
+export async function checkTestDb(client) {
+  const problems = [];
+  const marker = await client.query("select shobj_description(oid, 'pg_database') as c from pg_database where datname = current_database()");
+  if (marker.rows[0]?.c !== TEST_DB_MARKER) problems.push(`database is not marked ${TEST_DB_MARKER}`);
+  const tables = (await client.query("select tablename from pg_tables where schemaname = 'public' order by 1")).rows.map((r) => r.tablename);
+  await client.query("begin");
+  try {
+    await client.query("select set_config('app.zone','internal',true)"); // owner: sees all rows through RLS
+    for (const t of tables) {
+      if (!(t in TABLE_CHECKS)) { problems.push(`unknown table "${t}" — add it to scripts/verify-guard.mjs`); continue; }
+      const sql = TABLE_CHECKS[t];
+      if (!sql) continue;
+      const n = Number((await client.query(sql)).rows[0].count);
+      if (n) problems.push(`table "${t}" has ${n} non-test row(s)`);
+    }
+  } finally {
+    await client.query("rollback");
+  }
+  return problems;
+}

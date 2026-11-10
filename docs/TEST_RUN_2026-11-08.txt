@@ -1,0 +1,121 @@
+PRINTORA v0.1 — test run (real PostgreSQL, not mocked)
+Date: 2026-11-08 19:54 +05
+Node: v22.23.4
+Database: PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit
+Test DB / runtime role check: printora_test as printora_app
+Migrations applied: 001_init.sql, 002_security_hardening.sql, 003_orders.sql, 004_order_hardening.sql, 005_order_write_limits.sql
+
+ ✓ tests/verify_guard.test.ts > K-18: test database name checks > accepts only <DB_NAME>_test 1ms
+ ✓ tests/verify_guard.test.ts > K-18: test database name checks > refuses empty, invalid or already-_test main names 0ms
+ ✓ tests/verify_guard.test.ts > K-18 / K-20: marker and content of the test database > marked test database with test data only: no problems 79ms
+ ✓ tests/verify_guard.test.ts > K-18 / K-20: marker and content of the test database > every table in the schema is known to the guard 50ms
+ ✓ tests/verify_guard.test.ts > K-18 / K-20: marker and content of the test database > refuses when users contains non-test data 70ms
+ ✓ tests/verify_guard.test.ts > K-18 / K-20: marker and content of the test database > refuses when organizations contains non-test data 76ms
+ ✓ tests/verify_guard.test.ts > K-18 / K-20: marker and content of the test database > refuses when books contains non-test data 57ms
+ ✓ tests/verify_guard.test.ts > K-18 / K-20: marker and content of the test database > refuses when book_prices (price of a real book) contains non-test data 57ms
+ ✓ tests/verify_guard.test.ts > K-18 / K-20: marker and content of the test database > refuses when orders (order of a real customer) contains non-test data 58ms
+ ✓ tests/verify_guard.test.ts > K-18 / K-20: marker and content of the test database > refuses when order_items (real book in an order) contains non-test data 52ms
+ ✓ tests/verify_guard.test.ts > K-18 / K-20: marker and content of the test database > refuses when memberships (real user in a test org) contains non-test data 63ms
+ ✓ tests/verify_guard.test.ts > K-18 / K-20: marker and content of the test database > refuses when internal_roles (real staff member) contains non-test data 65ms
+ ✓ tests/verify_guard.test.ts > K-18 / K-20: marker and content of the test database > refuses when audit_log (entry about a real customer) contains non-test data 54ms
+ ✓ tests/verify_guard.test.ts > K-18 / K-20: marker and content of the test database > refuses an unknown table (new tables must be added to the guard) 64ms
+ ✓ tests/verify_guard.test.ts > K-18 / K-20: marker and content of the test database > refuses a database without the test marker (e.g. the main database) 52ms
+ ✓ tests/review3_fixes.test.ts > K-09: customers can read and create orders, but not change or delete them > UPDATE of status or total by the customer affects 0 rows 71ms
+ ✓ tests/review3_fixes.test.ts > K-09: customers can read and create orders, but not change or delete them > DELETE of orders and UPDATE/DELETE of lines are not permitted at all 46ms
+ ✓ tests/review3_fixes.test.ts > K-09: customers can read and create orders, but not change or delete them > PRINTORA staff can update an order (status changes come in step 3), but cannot delete it 46ms
+ ✓ tests/review3_fixes.test.ts > K-10: order lines cannot be moved between orders > the app role has no UPDATE right on lines 48ms
+ ✓ tests/review3_fixes.test.ts > K-10: order lines cannot be moved between orders > even the table owner changes 0 lines (FORCE RLS, no UPDATE/DELETE policy on order_items) 53ms
+ ✓ tests/review3_fixes.test.ts > K-11: an order must have at least one line and a matching total > an empty order (total 0, no lines) is refused at commit — for customers and staff 43ms
+ ✓ tests/review3_fixes.test.ts > K-11: an order must have at least one line and a matching total > staff cannot change an order total away from the sum of its lines 43ms
+ ✓ tests/review3_fixes.test.ts > K-12: money limits keep values exact in JavaScript > prices above 100 000 000 so'm are refused by validation and by the database 38ms
+ ✓ tests/review3_fixes.test.ts > K-12: money limits keep values exact in JavaScript > the largest possible order (50 lines × 10 000 × max price) stays below Number.MAX_SAFE_INTEGER 38ms
+ ✓ tests/review3_fixes.test.ts > K-13: a price change and an order for the same book do not interleave > an order placed while a price change is in progress gets the new price 351ms
+ ✓ tests/review_fixes.test.ts > K-01: auth context sees only the phone being authenticated > auth context without a phone sees no users 56ms
+ ✓ tests/review_fixes.test.ts > K-01: auth context sees only the phone being authenticated > auth context with a phone sees exactly that user 39ms
+ ✓ tests/review_fixes.test.ts > K-01: auth context sees only the phone being authenticated > auth context cannot list PRINTORA staff roles 40ms
+ ✓ tests/review_fixes.test.ts > K-02: internal zone requires a real internal role in the database > internal zone without a user sees nothing 43ms
+ ✓ tests/review_fixes.test.ts > K-02: internal zone requires a real internal role in the database > internal zone with a customer user id cannot read other tenants or change the catalogue 46ms
+ ✓ tests/review_fixes.test.ts > K-02: internal zone requires a real internal role in the database > a real PRINTORA admin still has internal access 43ms
+ ✓ tests/review_fixes.test.ts > K-02: internal zone requires a real internal role in the database > the runtime role cannot grant internal roles, even as an internal admin 39ms
+ ✓ tests/review_fixes.test.ts > K-03: OTP code is never logged unless local echo is explicitly on > no log line and no devCode when DEV_OTP_ECHO is off 39ms
+ ✓ tests/review_fixes.test.ts > K-04: brute-force limits beyond a single challenge > per source: more than 10 requests in the window are refused 55ms
+ ✓ tests/review_fixes.test.ts > K-04: brute-force limits beyond a single challenge > per phone per day: after 15 wrong codes even a correct new code is refused 43ms
+ ✓ tests/review_fixes.test.ts > K-05: parallel requests cannot exceed the per-phone limit > 8 simultaneous requests create at most 3 codes 62ms
+ ✓ tests/review_fixes.test.ts > K-06: CSRF checks > same-origin request passes 45ms
+ ✓ tests/review_fixes.test.ts > K-06: CSRF checks > cross-site Sec-Fetch-Site is refused even if Origin is forged to match 41ms
+ ✓ tests/review_fixes.test.ts > K-06: CSRF checks > foreign Origin is refused 45ms
+ ✓ tests/review_fixes.test.ts > K-06: CSRF checks > missing Origin is refused 38ms
+ ✓ tests/review4_fixes.test.ts > K-14: author and channel of an order are enforced by the database > customer cannot record another user as the author 63ms
+ ✓ tests/review4_fixes.test.ts > K-14: author and channel of an order are enforced by the database > customer cannot mark an order as placed by PRINTORA 40ms
+ ✓ tests/review4_fixes.test.ts > K-14: author and channel of an order are enforced by the database > staff must record themselves and channel PRINTORA 37ms
+ ✓ tests/review4_fixes.test.ts > K-14: author and channel of an order are enforced by the database > the correct combinations work (customer and staff) 45ms
+ ✓ tests/review4_fixes.test.ts > K-15: staff may update only status and updated_at > UPDATE of org_id is refused 44ms
+ ✓ tests/review4_fixes.test.ts > K-15: staff may update only status and updated_at > UPDATE of created_by is refused 41ms
+ ✓ tests/review4_fixes.test.ts > K-15: staff may update only status and updated_at > UPDATE of placed_via is refused 38ms
+ ✓ tests/review4_fixes.test.ts > K-15: staff may update only status and updated_at > UPDATE of total_tiyin is refused 39ms
+ ✓ tests/review4_fixes.test.ts > K-15: staff may update only status and updated_at > UPDATE of note is refused 38ms
+ ✓ tests/review4_fixes.test.ts > K-15: staff may update only status and updated_at > UPDATE of number is refused 39ms
+ ✓ tests/review4_fixes.test.ts > K-15: staff may update only status and updated_at > UPDATE of status and updated_at is allowed 47ms
+ ✓ tests/orders.test.ts > customer places an order > creates order + lines with prices from the database; total = sum of lines 71ms
+ ✓ tests/orders.test.ts > customer places an order > a later catalogue price change does not change the placed order (D-37) 50ms
+ ✓ tests/orders.test.ts > customer places an order > hidden or unknown books are refused 40ms
+ ✓ tests/orders.test.ts > customer places an order > input validation: empty, duplicate book, zero or too large quantity 36ms
+ ✓ tests/orders.test.ts > customer places an order > a customer cannot place an order for another organisation 39ms
+ ✓ tests/orders.test.ts > PRINTORA places an order on behalf of a customer > order belongs to the customer, marked PRINTORA, visible to that customer only 50ms
+ ✓ tests/orders.test.ts > PRINTORA places an order on behalf of a customer > suspended customers cannot receive orders 43ms
+ ✓ tests/orders.test.ts > PRINTORA places an order on behalf of a customer > a customer user id in the internal zone cannot place orders for others (K-02) 37ms
+ ✓ tests/orders.test.ts > lists > customer list shows only own orders; PRINTORA list shows all 45ms
+ ✓ tests/orders.test.ts > database integrity > order total must equal the sum of its lines (checked at commit) 46ms
+ ✓ tests/orders.test.ts > database integrity > an order line cannot point to another organisation's order 48ms
+ ✓ tests/auth.test.ts > OTP login (D-07) > registered phone gets a code and can log in 71ms
+ ✓ tests/auth.test.ts > OTP login (D-07) > code is stored hashed, never in plain text 39ms
+ ✓ tests/auth.test.ts > OTP login (D-07) > unknown phone: same answer, no code, cannot log in (no self-registration, D-64) 38ms
+ ✓ tests/auth.test.ts > OTP login (D-07) > code is single-use 39ms
+ ✓ tests/auth.test.ts > OTP login (D-07) > locks after 5 wrong attempts 47ms
+ ✓ tests/auth.test.ts > OTP login (D-07) > expired code is rejected 42ms
+ ✓ tests/auth.test.ts > OTP login (D-07) > rate limit: 4th request within 10 minutes is refused 43ms
+ ✓ tests/auth.test.ts > sessions and roles > session loads memberships of the user only 38ms
+ ✓ tests/auth.test.ts > sessions and roles > revoked or garbage tokens give no session 39ms
+ ✓ tests/auth.test.ts > sessions and roles > PRINTORA admin has customers.register; customers have no internal permissions 39ms
+ ✓ tests/books.test.ts > money and phone helpers > parses so'm into tiyin and formats back 51ms
+ ✓ tests/books.test.ts > money and phone helpers > normalises Uzbek phone numbers 40ms
+ ✓ tests/books.test.ts > catalogue > customers see only active books 52ms
+ ✓ tests/books.test.ts > catalogue > search filters by title or subject 35ms
+ ✓ tests/books.test.ts > price history and order snapshot (D-37) > price change creates a new history row and does not alter existing order lines 40ms
+ ✓ tests/books.test.ts > price history and order snapshot (D-37) > create book writes book + first price + audit 35ms
+ ✓ tests/books.test.ts > price history and order snapshot (D-37) > validation rejects bad input 32ms
+ ✓ tests/books.test.ts > customer registration (D-64) > creates organisation, owner account and OWNER membership 41ms
+ ✓ tests/books.test.ts > customer registration (D-64) > an existing customer account can own a second organisation (one global account) 47ms
+ ✓ tests/books.test.ts > customer registration (D-64) > a PRINTORA staff phone cannot be made a customer owner 42ms
+ ✓ tests/security.test.ts > SEC-01: runtime role privileges > printora_app is not superuser, has no BYPASSRLS and owns no tables 8ms
+ ✓ tests/security.test.ts > SEC-02 / SEC-03: RLS and FORCE RLS on every table with org_id or tenant data > all org_id tables and identity tables have relrowsecurity and relforcerowsecurity 11ms
+ ✓ tests/security.test.ts > SEC-05: no context means no tenant rows > a raw connection without context sees 0 orders, 0 organisations, 0 books 7ms
+ ✓ tests/security.test.ts > SEC-05: no context means no tenant rows > context is transaction-local: after withContext the pooled connection carries nothing 5ms
+ ✓ tests/security.test.ts > SEC-07: cross-tenant read/write/update/delete is blocked > org A cannot read org B orders, items, organisation or members 3ms
+ ✓ tests/security.test.ts > SEC-07: cross-tenant read/write/update/delete is blocked > org A cannot insert an order for org B (even with a valid author and channel) 2ms
+ ✓ tests/security.test.ts > SEC-07: cross-tenant read/write/update/delete is blocked > org A cannot update (0 rows) or delete (no right at all, K-09) org B orders 4ms
+ ✓ tests/security.test.ts > SEC-07: cross-tenant read/write/update/delete is blocked > org A cannot move an order to org B (no UPDATE right on org_id at all, K-09/K-15) 1ms
+ ✓ tests/security.test.ts > SEC-07: cross-tenant read/write/update/delete is blocked > workspace users cannot change the catalogue or prices 2ms
+ ✓ tests/security.test.ts > SEC-07: cross-tenant read/write/update/delete is blocked > workspace users cannot register organisations or memberships 2ms
+ ✓ tests/security.test.ts > SEC-07: cross-tenant read/write/update/delete is blocked > audit log is append-only for the runtime role 1ms
+ ✓ tests/security.test.ts > workspace context requires an organisation > withContext refuses zone=workspace without orgId 0ms
+ ✓ tests/db_roles.test.ts > K-08: role attributes > printora_app and printora_migrator: no superuser, no BYPASSRLS, no CREATEROLE, no CREATEDB 22ms
+ ✓ tests/db_roles.test.ts > K-08: role attributes > printora_app is not a member of any other role (cannot SET ROLE to the owner) 12ms
+ ✓ tests/db_roles.test.ts > K-08: role attributes > printora_app owns no tables, functions or sequences 6ms
+ ✓ tests/db_roles.test.ts > K-08: printora_app cannot change structure or security > denied: create table 4ms
+ ✓ tests/db_roles.test.ts > K-08: printora_app cannot change structure or security > denied: create temp table 5ms
+ ✓ tests/db_roles.test.ts > K-08: printora_app cannot change structure or security > denied: create function 4ms
+ ✓ tests/db_roles.test.ts > K-08: printora_app cannot change structure or security > denied: alter policy / disable RLS 4ms
+ ✓ tests/db_roles.test.ts > K-08: printora_app cannot change structure or security > denied: drop policy 7ms
+ ✓ tests/db_roles.test.ts > K-08: printora_app cannot change structure or security > denied: truncate tenant table 4ms
+ ✓ tests/db_roles.test.ts > K-08: printora_app cannot change structure or security > denied: write internal roles 7ms
+ ✓ tests/db_roles.test.ts > K-08: printora_app cannot change structure or security > denied: read migrations table 4ms
+ ✓ tests/db_roles.test.ts > K-08: printora_app cannot change structure or security > GRANT by a non-owner has no effect (PostgreSQL only warns, so the privilege is checked) 8ms
+ ✓ tests/db_roles.test.ts > K-08: printora_app cannot change structure or security > cannot turn row security off for itself 4ms
+ ✓ tests/db_roles.test.ts > K-08: SECURITY DEFINER function is safe > app_has_internal_role is owned by the migrator, has a fixed search_path and is not executable by PUBLIC 5ms
+ ✓ tests/db_roles.test.ts > K-08: SECURITY DEFINER function is safe > it returns false when no user is set, regardless of zone 5ms
+ ✓ tests/db_roles.test.ts > K-08: which role the application actually uses > withContext connects as printora_app (never as the owner) 7ms
+ ✓ tests/db_roles.test.ts > K-08: which role the application actually uses > by design the owner (printora_migrator) passes RLS via app_is_internal(); it is used only for migrations and the test seed 4ms
+ Test Files  9 passed (9)
+      Tests  111 passed (111)
+   Duration  6.05s (transform 207ms, setup 0ms, collect 440ms, tests 4.35s, environment 1ms, prepare 331ms)

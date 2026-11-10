@@ -1,0 +1,1296 @@
+# Files changed (review6 → step 3)
+# A db\migrations\006_order_status.sql
+# A public\brand\favicon-180.png (binary)
+# A public\brand\favicon-192.png (binary)
+# A public\brand\favicon-32.png (binary)
+# A public\brand\favicon-512.png (binary)
+# A public\brand\favicon.ico (binary)
+# A public\brand\printora-favicon.svg (binary)
+# A public\brand\printora-icon.svg (binary)
+# A public\brand\printora-logo-color.svg (binary)
+# M scripts\verify-guard.mjs
+# A src\app\api\v1\internal\orders\[id]\status\route.ts
+# M src\app\globals.css
+# M src\app\internal\orders\[id]\page.tsx
+# M src\app\internal\orders\page.tsx
+# M src\app\layout.tsx
+# M src\components\Brand.tsx
+# M src\components\Cover.tsx
+# M src\components\OrderDetail.tsx
+# A src\components\OrderHistory.tsx
+# A src\components\OrderStatusActions.tsx
+# M src\i18n\messages\uz-Latn.ts
+# M src\lib\services\orders.ts
+# M tests\db_roles.test.ts
+# M tests\helpers.ts
+# A tests\order_status.test.ts
+# M tests\orders.test.ts
+# M tests\review3_fixes.test.ts
+# M tests\review4_fixes.test.ts
+# M tests\review_fixes.test.ts
+# M tests\security.test.ts
+# M tests\verify_guard.test.ts
+
+diff --printora a/db/migrations/006_order_status.sql b/db/migrations/006_order_status.sql
+--- /dev/null
++++ b/db/migrations/006_order_status.sql
+@@ -1,0 +1,71 @@
++-- 006_order_status — step 3: order status workflow (Kitob buyurtmalari v0.1).
++-- Basis: PO decision 2026-11-09 item 5 (start step 3 after K-21); D-15 (RBAC, audit), D-24 (RLS), D-37.
++--
++-- Transition rules — v0.1 technical default (PROPOSED DEFAULT, replaceable after PO decision):
++--   NEW → CONFIRMED → PRINTING → READY → DELIVERED   (one step forward at a time)
++--   NEW or CONFIRMED → CANCELLED                     (a reason is required)
++--   DELIVERED and CANCELLED are final. Cancelling after printing has started needs the stage-aware
++--   cancellation rules of D-57 (PROPOSED DEFAULT) and is not offered in v0.1.
++-- Only verified PRINTORA staff can change a status (orders_update policy uses app_is_internal(),
++-- and since K-15 the runtime role may update only status and updated_at).
++
++create function order_status_allowed(from_s text, to_s text) returns boolean
++  language sql immutable as $$
++  select (from_s, to_s) in (
++    ('NEW', 'CONFIRMED'), ('CONFIRMED', 'PRINTING'), ('PRINTING', 'READY'), ('READY', 'DELIVERED'),
++    ('NEW', 'CANCELLED'), ('CONFIRMED', 'CANCELLED'))
++$$;
++grant execute on function order_status_allowed(text, text) to printora_app;
++
++-- The database refuses any other transition, whoever runs the statement.
++create function check_order_status_change() returns trigger language plpgsql as $$
++begin
++  if new.status is distinct from old.status and not order_status_allowed(old.status, new.status) then
++    raise exception 'order % status change % -> % is not allowed', old.id, old.status, new.status;
++  end if;
++  return new;
++end $$;
++create trigger orders_status_transition before update of status on orders
++  for each row execute function check_order_status_change();
++
++-- Status history: one row per real status change, written ONLY by the trigger below.
++create table order_status_events (
++  id           bigint generated always as identity primary key,
++  order_id     uuid not null,
++  org_id       uuid not null,
++  from_status  text not null,
++  to_status    text not null check (to_status in ('NEW', 'CONFIRMED', 'PRINTING', 'READY', 'DELIVERED', 'CANCELLED')),
++  note         text check (note is null or length(note) <= 500),
++  changed_by   uuid references users(id),
++  changed_at   timestamptz not null default now(),
++  -- same organisation as the order (tenant integrity, like order_items)
++  constraint order_status_events_order_org_fk foreign key (order_id, org_id) references orders(id, org_id),
++  constraint order_status_events_cancel_note check (to_status <> 'CANCELLED' or (note is not null and length(btrim(note)) > 0))
++);
++create index order_status_events_order_idx on order_status_events(order_id, id);
++
++alter table order_status_events enable row level security;
++alter table order_status_events force row level security;
++-- read: PRINTORA staff, or the customer organisation that owns the order
++create policy order_status_events_select on order_status_events for select
++  using (app_is_internal() or (app_zone() = 'workspace' and org_id = app_org_id()));
++-- write: only the owner role, i.e. the SECURITY DEFINER trigger function below (and migrations)
++create policy order_status_events_insert on order_status_events for insert
++  with check (current_user = 'printora_migrator');
++-- runtime role: read only — no INSERT/UPDATE/DELETE, so history cannot be forged, changed or removed
++grant select on order_status_events to printora_app;
++
++-- Records who changed the status, from what, to what, and the reason (transaction-local
++-- setting app.status_note, set by the service just before the UPDATE).
++create function record_order_status_change() returns trigger
++  language plpgsql security definer set search_path = public, pg_temp as $$
++begin
++  insert into order_status_events(order_id, org_id, from_status, to_status, note, changed_by)
++  values (new.id, new.org_id, old.status, new.status,
++          nullif(btrim(coalesce(current_setting('app.status_note', true), '')), ''), app_user_id());
++  return null;
++end $$;
++revoke all on function record_order_status_change() from public;
++create trigger orders_status_history after update of status on orders
++  for each row when (old.status is distinct from new.status) execute function record_order_status_change();
++
+
+diff --printora a/scripts/verify-guard.mjs b/scripts/verify-guard.mjs
+--- a/scripts/verify-guard.mjs
++++ b/scripts/verify-guard.mjs
+@@ -28,6 +28,7 @@
+   book_prices: "select count(*) from book_prices p join books b on b.id = p.book_id where not b.is_test",
+   orders: "select count(*) from orders o join organizations g on g.id = o.org_id where not g.is_test",
+   order_items: "select count(*) from order_items i join organizations g on g.id = i.org_id join books b on b.id = i.book_id where not (g.is_test and b.is_test)",
++  order_status_events: "select count(*) from order_status_events e join organizations g on g.id = e.org_id left join users u on u.id = e.changed_by where not g.is_test or (e.changed_by is not null and not coalesce(u.is_test, false))",
+   audit_log: "select count(*) from audit_log a left join organizations g on g.id = a.org_id left join users u on u.id = a.actor_user_id where (a.org_id is not null and not coalesce(g.is_test, false)) or (a.actor_user_id is not null and not coalesce(u.is_test, false))",
+ };
+ 
+
+diff --printora a/src/app/api/v1/internal/orders/[id]/status/route.ts b/src/app/api/v1/internal/orders/[id]/status/route.ts
+--- /dev/null
++++ b/src/app/api/v1/internal/orders/[id]/status/route.ts
+@@ -1,0 +1,26 @@
++import type { NextRequest } from "next/server";
++import { NextResponse } from "next/server";
++import { z } from "zod";
++import { apiError, internalApi, readJson } from "@/lib/http";
++import { changeOrderStatus, OrderError, statusInput } from "@/lib/services/orders";
++
++/** Step 3: PRINTORA staff move an order to the next status (or cancel it with a reason). */
++export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
++  const g = await internalApi(req, "orders.manage");
++  if ("error" in g) return g.error;
++  const { id } = await params;
++  if (!z.string().uuid().safeParse(id).success) return apiError(404, "not_found", "Buyurtma topilmadi");
++  const parsed = await readJson(req, statusInput);
++  if ("error" in parsed) return parsed.error;
++  try {
++    const r = await changeOrderStatus({ zone: "internal", userId: g.session.userId }, id, parsed.data);
++    return NextResponse.json({ ok: true, ...r });
++  } catch (e) {
++    if (e instanceof OrderError) {
++      const status = e.code === "not_found" ? 404 : e.code === "status_conflict" ? 409 : 422;
++      return apiError(status, e.code, e.message, e.current ? { current: [e.current] } : undefined);
++    }
++    throw e;
++  }
++}
++
+
+diff --printora a/src/app/globals.css b/src/app/globals.css
+--- a/src/app/globals.css
++++ b/src/app/globals.css
+@@ -1,19 +1,33 @@
++/*
++ * Colours follow the PRINTORA logo (brand/README.md; PO decision 2026-11-09, item 3):
++ *   ink #111926, cyan #0592D7, magenta #E80675, yellow #F9CF0F.
++ * Logo cyan with white text is 3.4:1 — below WCAG AA for normal text — so buttons and links use a
++ * darker shade of the same cyan (#0679B3, 4.8:1 on white). The exact logo cyan is kept for accents.
++ */
+ :root {
+-  --bg: #f6f5fa;
++  --brand-ink: #111926;
++  --brand-cyan: #0592d7;
++  --brand-magenta: #e80675;
++  --brand-yellow: #f9cf0f;
++
++  --bg: #f4f6f9;
+   --surface: #ffffff;
+-  --ink: #1d1a26;
+-  --muted: #6b6779;
+-  --line: #e4e1ec;
+-  --primary: #6b32b7;
++  --ink: var(--brand-ink);
++  --muted: #5b6577;
++  --line: #dfe4eb;
++  --primary: #0679b3;
+   --primary-ink: #ffffff;
+-  --primary-soft: #efe8f8;
++  --primary-soft: #e3f2fb;
++  --primary-strong: #055a86;
+   --danger: #b42318;
+   --danger-soft: #fdecea;
+   --ok: #18794e;
+   --ok-soft: #e7f5ee;
+-  --warn-soft: #fff4d6;
++  --warn-soft: #fef7d6;
++  --warn-ink: #6a4b00;
++  --head-bg: #f8fafc;
+   --radius: 12px;
+-  --shadow: 0 1px 2px rgba(29, 26, 38, 0.06), 0 4px 16px rgba(29, 26, 38, 0.05);
++  --shadow: 0 1px 2px rgba(17, 25, 38, 0.06), 0 4px 16px rgba(17, 25, 38, 0.05);
+   color-scheme: light;
+ }
+ 
+@@ -34,11 +48,11 @@
+ 
+ .test-banner {
+   background: var(--warn-soft);
+-  color: #6a4b00;
++  color: var(--warn-ink);
+   font-size: 12px;
+   text-align: center;
+   padding: 4px 16px;
+-  border-bottom: 1px solid #f0dfa8;
++  border-bottom: 2px solid var(--brand-yellow);
+ }
+ 
+ /* ---------- shell ---------- */
+@@ -51,12 +65,12 @@
+   max-width: 1120px; margin: 0 auto; padding: 10px 16px;
+   display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+ }
+-.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: 0.04em; color: var(--ink); }
+-.brand-mark {
+-  width: 30px; height: 30px; border-radius: 8px; background: var(--primary); color: #fff;
+-  display: grid; place-items: center; font-weight: 800; font-size: 15px;
++.brand { display: flex; align-items: center; gap: 12px; color: var(--ink); }
++.brand-logo { display: block; height: 40px; width: auto; }
++.brand-sub {
++  display: block; font-weight: 500; color: var(--muted); font-size: 12px; line-height: 1.3;
++  padding-left: 12px; border-left: 1px solid var(--line); max-width: 160px;
+ }
+-.brand small { display: block; font-weight: 500; letter-spacing: 0; color: var(--muted); font-size: 12px; }
+ .nav { display: flex; gap: 4px; flex: 1; }
+ .nav a {
+   padding: 7px 12px; border-radius: 8px; color: var(--muted); font-weight: 500;
+@@ -98,13 +112,13 @@
+ .alert { border-radius: 10px; padding: 10px 12px; font-size: 14px; margin-bottom: 14px; }
+ .alert.error { background: var(--danger-soft); color: var(--danger); }
+ .alert.ok { background: var(--ok-soft); color: var(--ok); }
+-.alert.info { background: var(--primary-soft); color: #4a1f86; }
+-.alert.dev { background: var(--warn-soft); color: #6a4b00; font-family: ui-monospace, Menlo, monospace; }
++.alert.info { background: var(--primary-soft); color: var(--primary-strong); }
++.alert.dev { background: var(--warn-soft); color: var(--warn-ink); font-family: ui-monospace, Menlo, monospace; }
+ 
+ .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px; }
+ .badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--bg); color: var(--muted); letter-spacing: 0.02em; }
+ .badge.ok { background: var(--ok-soft); color: var(--ok); }
+-.badge.test { background: var(--warn-soft); color: #6a4b00; }
++.badge.test { background: var(--warn-soft); color: var(--warn-ink); }
+ 
+ /* ---------- login ---------- */
+ .login-wrap { min-height: calc(100vh - 26px); display: grid; place-items: center; padding: 24px 16px; }
+@@ -144,7 +158,7 @@
+ .table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+ table { width: 100%; border-collapse: collapse; font-size: 14px; }
+ th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+-th { font-size: 12px; color: var(--muted); font-weight: 600; background: #faf9fc; white-space: nowrap; }
++th { font-size: 12px; color: var(--muted); font-weight: 600; background: var(--head-bg); white-space: nowrap; }
+ tr:last-child td { border-bottom: 0; }
+ td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+ .split { display: grid; grid-template-columns: 1fr; gap: 20px; align-items: start; }
+@@ -166,7 +180,7 @@
+ .stepper button:hover { background: var(--primary-soft); color: var(--primary); }
+ .stepper input { border: 0; border-radius: 0; text-align: center; min-height: 40px; width: 100%; min-width: 48px; font-weight: 600; }
+ .book-actions { margin-top: 10px; }
+-.cartbar { position: sticky; bottom: 0; z-index: 20; background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -4px 16px rgba(29,26,38,.06); }
++.cartbar { position: sticky; bottom: 0; z-index: 20; background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -4px 16px rgba(17,25,38,.06); }
+ .cartbar-inner { max-width: 1120px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 600; }
+ .lines { display: flex; flex-direction: column; gap: 10px; }
+ .line { display: grid; grid-template-columns: 1fr; gap: 8px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+@@ -178,9 +192,9 @@
+ .summary .total { font-size: 22px; font-weight: 800; margin: 4px 0 12px; }
+ .icon-btn { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 18px; padding: 4px 8px; border-radius: 8px; }
+ .icon-btn:hover { background: var(--danger-soft); color: var(--danger); }
+-.badge.st-new { background: #e8eefc; color: #2f5597; }
++.badge.st-new { background: #eef1f5; color: var(--brand-ink); }
+ .badge.st-conf { background: var(--primary-soft); color: var(--primary); }
+-.badge.st-print { background: #fff1e6; color: #a2501a; }
++.badge.st-print { background: #fde7f1; color: #a3044f; }
+ .badge.st-ready { background: #e6f6f4; color: #1f7a6d; }
+ .badge.st-done { background: var(--ok-soft); color: var(--ok); }
+ .badge.st-cancel { background: var(--danger-soft); color: var(--danger); }
+@@ -190,7 +204,7 @@
+ tfoot td { font-weight: 700; border-top: 2px solid var(--line); }
+ .row-link { color: inherit; }
+ .row-link:hover { text-decoration: none; }
+-tr.clickable:hover td { background: #faf9fc; }
++tr.clickable:hover td { background: var(--head-bg); }
+ 
+ /* mobile header: brand + logout on the first row, navigation below */
+ .who { margin-left: auto; }
+@@ -200,3 +214,17 @@
+   .nav a { white-space: nowrap; }
+ }
+ 
++/* brand: on phones the header shows only the logo; the zone label stays on wider screens and on the login card */
++@media (max-width: 640px) { .topbar .brand-sub { display: none; } }
++
++/* ---------- step 3: order status ---------- */
++.side { display: flex; flex-direction: column; gap: 16px; }
++.status-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
++.status-buttons .btn { flex: 1 1 auto; }
++.btn.danger { background: var(--danger); color: #fff; }
++.btn.secondary.danger { background: var(--surface); color: var(--danger); border-color: #f1c4bf; }
++.btn.secondary.danger:hover { background: var(--danger-soft); }
++.history h2, .status-actions h2 { font-size: 15px; }
++.timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
++.timeline li { display: grid; grid-template-columns: 104px 1fr; gap: 10px; align-items: start; position: relative; }
++.timeline li .badge { justify-self: start; }
+
+diff --printora a/src/app/internal/orders/[id]/page.tsx b/src/app/internal/orders/[id]/page.tsx
+--- a/src/app/internal/orders/[id]/page.tsx
++++ b/src/app/internal/orders/[id]/page.tsx
+@@ -1,8 +1,10 @@
+ import { notFound } from "next/navigation";
+ import { z } from "zod";
+ import OrderDetail from "@/components/OrderDetail";
++import OrderStatusActions from "@/components/OrderStatusActions";
+ import { requireInternal } from "@/lib/auth/server";
+-import { getOrder } from "@/lib/services/orders";
++import { hasPermission } from "@/lib/auth/permissions";
++import { getOrder, STATUS_FLOW } from "@/lib/services/orders";
+ 
+ export const dynamic = "force-dynamic";
+ export default async function InternalOrderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string }> }) {
+@@ -11,6 +13,9 @@
+   if (!z.string().uuid().safeParse(id).success) notFound();
+   const order = await getOrder({ zone: "internal", userId: s.userId }, id);
+   if (!order) notFound();
+-  return <OrderDetail order={order} back="/internal/orders" created={(await searchParams).created === "1"} showOrg />;
++  const actions = hasPermission(s.internalRole, "orders.manage")
++    ? <OrderStatusActions key={order.status} orderId={order.id} status={order.status} next={STATUS_FLOW[order.status]} />
++    : undefined;
++  return <OrderDetail order={order} back="/internal/orders" created={(await searchParams).created === "1"} showOrg actions={actions} />;
+ }
+ 
+
+diff --printora a/src/app/internal/orders/page.tsx b/src/app/internal/orders/page.tsx
+--- a/src/app/internal/orders/page.tsx
++++ b/src/app/internal/orders/page.tsx
+@@ -2,20 +2,29 @@
+ import OrdersTable from "@/components/OrdersTable";
+ import { requireInternal } from "@/lib/auth/server";
+ import { hasPermission } from "@/lib/auth/permissions";
+-import { listOrders } from "@/lib/services/orders";
++import { listOrders, ORDER_STATUSES, type OrderStatus } from "@/lib/services/orders";
+ import { t } from "@/i18n";
+ 
+ export const dynamic = "force-dynamic";
+-export default async function InternalOrdersPage() {
++export default async function InternalOrdersPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
+   const s = await requireInternal();
+-  const rows = await listOrders({ zone: "internal", userId: s.userId });
++  const sp = await searchParams;
++  const status = (ORDER_STATUSES as readonly string[]).includes(sp.status ?? "") ? (sp.status as OrderStatus) : undefined;
++  const rows = await listOrders({ zone: "internal", userId: s.userId }, { status });
+   return (
+     <>
+       <div className="page-head">
+         <div><h1>{t("orders.title")}</h1><div className="muted small">{rows.length}</div></div>
+         {hasPermission(s.internalRole, "orders.manage") && <Link className="btn" href="/internal/orders/new">{t("orders.new")}</Link>}
+       </div>
+-      <OrdersTable rows={rows} base="/internal/orders" showOrg />
++      {/* step 3: filter by status */}
++      <nav className="chips" aria-label={t("orders.status")}>
++        <Link className={`chip${status ? "" : " active"}`} href="/internal/orders">{t("orders.allStatuses")}</Link>
++        {ORDER_STATUSES.map((st) => (
++          <Link key={st} className={`chip${status === st ? " active" : ""}`} href={`/internal/orders?status=${st}`}>{t(`orders.statusLabels.${st}`)}</Link>
++        ))}
++      </nav>
++      {status && !rows.length ? <div className="card muted">{t("orders.filterEmpty")}</div> : <OrdersTable rows={rows} base="/internal/orders" showOrg />}
+     </>
+   );
+ }
+
+diff --printora a/src/app/layout.tsx b/src/app/layout.tsx
+--- a/src/app/layout.tsx
++++ b/src/app/layout.tsx
+@@ -2,8 +2,18 @@
+ import type { Metadata, Viewport } from "next";
+ import { t } from "@/i18n";
+ 
+-export const metadata: Metadata = { title: "PRINTORA — Kitob buyurtmalari", robots: { index: false, follow: false } };
+-export const viewport: Viewport = { width: "device-width", initialScale: 1 };
++export const metadata: Metadata = {
++  title: "PRINTORA — Kitob buyurtmalari",
++  robots: { index: false, follow: false },
++  icons: {
++    icon: [
++      { url: "/brand/favicon.ico", sizes: "any" },
++      { url: "/brand/printora-favicon.svg", type: "image/svg+xml" },
++    ],
++    apple: { url: "/brand/favicon-180.png", sizes: "180x180" },
++  },
++};
++export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#111926" };
+ 
+ export default function RootLayout({ children }: { children: React.ReactNode }) {
+   return (
+
+diff --printora a/src/components/Brand.tsx b/src/components/Brand.tsx
+--- a/src/components/Brand.tsx
++++ b/src/components/Brand.tsx
+@@ -1,9 +1,10 @@
+ import { t } from "@/i18n";
++/** Logo: brand/printora-logo-color.svg (PO decision 2026-11-09, item 3). Full logo ≥ 120 px wide (brand README). */
+ export default function Brand({ sub }: { sub?: string }) {
+   return (
+     <div className="brand">
+-      <span className="brand-mark" aria-hidden>P</span>
+-      <span>{t("app.name")}<small>{sub ?? t("app.tagline")}</small></span>
++      <img className="brand-logo" src="/brand/printora-logo-color.svg" alt={t("app.name")} width={121} height={40} />
++      <small className="brand-sub">{sub ?? t("app.tagline")}</small>
+     </div>
+   );
+ }
+
+diff --printora a/src/components/Cover.tsx b/src/components/Cover.tsx
+--- a/src/components/Cover.tsx
++++ b/src/components/Cover.tsx
+@@ -1,5 +1,5 @@
+ /** Typographic cover used until real cover images are uploaded (file storage is a later step). */
+-const PALETTE = ["#6B32B7", "#2F5597", "#1F7A6D", "#B4532A", "#8A2F5E", "#3E4A61", "#5B6B1E"];
++const PALETTE = ["#0679B3", "#2F5597", "#1F7A6D", "#B4532A", "#8A2F5E", "#3E4A61", "#5B6B1E"];
+ function hue(s: string) { let h = 0; for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return PALETTE[h % PALETTE.length]; }
+ export default function Cover({ title, subject, level }: { title: string; subject: string; level: string | null }) {
+   const bg = hue(subject);
+
+diff --printora a/src/components/OrderDetail.tsx b/src/components/OrderDetail.tsx
+--- a/src/components/OrderDetail.tsx
++++ b/src/components/OrderDetail.tsx
+@@ -1,12 +1,13 @@
+ import Link from "next/link";
+ import StatusBadge from "./StatusBadge";
++import OrderHistory from "./OrderHistory";
+ import { formatUZS } from "@/lib/money";
+ import { formatDateTime } from "@/lib/date";
+ import { t } from "@/i18n";
+ import type { getOrder } from "@/lib/services/orders";
+ 
+ type O = NonNullable<Awaited<ReturnType<typeof getOrder>>>;
+-export default function OrderDetail({ order, back, created, showOrg }: { order: O; back: string; created?: boolean; showOrg?: boolean }) {
++export default function OrderDetail({ order, back, created, showOrg, actions }: { order: O; back: string; created?: boolean; showOrg?: boolean; actions?: React.ReactNode }) {
+   return (
+     <>
+       <p className="small"><Link href={back}>← {t("orders.back")}</Link></p>
+@@ -29,6 +30,8 @@
+             <tfoot><tr><td colSpan={3}>{t("orders.total")}</td><td className="num">{formatUZS(order.totalTiyin)}</td></tr></tfoot>
+           </table>
+         </div>
++        <div className="side">
++        {actions && <div className="card">{actions}</div>}
+         <div className="card">
+           <dl className="kv">
+             {showOrg && (<><dt>{t("orders.customer")}</dt><dd><strong>{order.orgName}</strong></dd></>)}
+@@ -38,6 +41,8 @@
+           </dl>
+           <p className="small muted" style={{ marginBottom: 0 }}>{t("orders.snapshotNote")}</p>
+         </div>
++        <div className="card"><OrderHistory createdAt={order.createdAt} history={order.history} /></div>
++        </div>
+       </div>
+     </>
+   );
+
+diff --printora a/src/components/OrderHistory.tsx b/src/components/OrderHistory.tsx
+--- /dev/null
++++ b/src/components/OrderHistory.tsx
+@@ -1,0 +1,33 @@
++import StatusBadge from "./StatusBadge";
++import { formatDateTime } from "@/lib/date";
++import { t } from "@/i18n";
++import type { OrderStatus } from "@/lib/services/orders";
++
++interface Ev { from: OrderStatus; to: OrderStatus; note: string | null; at: Date; by: string | null }
++
++/** Step 3: status history (written by the database trigger; customers do not see staff names). */
++export default function OrderHistory({ createdAt, history }: { createdAt: Date; history: Ev[] }) {
++  return (
++    <div className="history">
++      <h2>{t("orders.history")}</h2>
++      <ol className="timeline">
++        <li>
++          <StatusBadge status="NEW" />
++          <div><div>{t("orders.historyCreated")}</div><div className="small muted">{formatDateTime(createdAt)}</div></div>
++        </li>
++        {history.map((e, k) => (
++          <li key={k}>
++            <StatusBadge status={e.to} />
++            <div>
++              <div className="small muted">
++                {formatDateTime(e.at)}{e.by ? ` · ${t("orders.historyBy", { name: e.by })}` : ""}
++              </div>
++              {e.note && <div className="small">{e.note}</div>}
++            </div>
++          </li>
++        ))}
++      </ol>
++    </div>
++  );
++}
++
+
+diff --printora a/src/components/OrderStatusActions.tsx b/src/components/OrderStatusActions.tsx
+--- /dev/null
++++ b/src/components/OrderStatusActions.tsx
+@@ -1,0 +1,66 @@
++"use client";
++import { useState } from "react";
++import { useRouter } from "next/navigation";
++import { callApi } from "@/components/api";
++import { t } from "@/i18n";
++import type { OrderStatus } from "@/lib/services/orders";
++
++/** Step 3: PRINTORA staff move an order forward one step, or cancel it (before printing) with a reason. */
++export default function OrderStatusActions({ orderId, status, next }: { orderId: string; status: OrderStatus; next: readonly OrderStatus[] }) {
++  const router = useRouter();
++  const [busy, setBusy] = useState(false);
++  const [error, setError] = useState<string | null>(null);
++  const [cancelling, setCancelling] = useState(false);
++  const [reason, setReason] = useState("");
++  const forward = next.filter((s) => s !== "CANCELLED");
++  const canCancel = next.includes("CANCELLED");
++
++  async function change(to: OrderStatus, note?: string) {
++    setBusy(true); setError(null);
++    const r = await callApi(`/api/v1/internal/orders/${orderId}/status`, { from: status, to, note });
++    setBusy(false);
++    if (!r.ok) {
++      const d = r.error.details && r.error.code === "validation" ? Object.values(r.error.details).flat()[0] : null;
++      return setError(d ?? r.error.message);
++    }
++    setCancelling(false); setReason("");
++    // drop "?created=1" (the "order received" notice) and reload the server data
++    router.replace(window.location.pathname);
++    router.refresh();
++  }
++
++  if (!next.length) return <p className="small muted" style={{ margin: 0 }}>{t("orders.statusFinal")}</p>;
++
++  return (
++    <div className="status-actions">
++      <h2>{t("orders.statusTitle")}</h2>
++      {error && <div className="alert error" role="alert">{error}</div>}
++      {!cancelling && (
++        <div className="status-buttons">
++          {forward.map((s) => (
++            <button key={s} type="button" className="btn" disabled={busy} onClick={() => change(s)}>{t(`orders.statusActions.${s}`)}</button>
++          ))}
++          {canCancel && (
++            <button type="button" className="btn secondary danger" disabled={busy} onClick={() => { setCancelling(true); setError(null); }}>
++              {t("orders.statusActions.CANCELLED")}
++            </button>
++          )}
++        </div>
++      )}
++      {cancelling && (
++        <form onSubmit={(e) => { e.preventDefault(); change("CANCELLED", reason); }} noValidate>
++          <div className="field">
++            <label htmlFor="cancel-reason">{t("orders.cancelReason")}</label>
++            <textarea id="cancel-reason" value={reason} maxLength={500} autoFocus onChange={(e) => setReason(e.target.value)} placeholder={t("orders.cancelPlaceholder")} />
++          </div>
++          <div className="status-buttons">
++            <button className="btn danger" disabled={busy || !reason.trim()}>{t("orders.cancelConfirm")}</button>
++            <button type="button" className="btn secondary" disabled={busy} onClick={() => { setCancelling(false); setError(null); }}>{t("orders.cancelBack")}</button>
++          </div>
++        </form>
++      )}
++      {!canCancel && <p className="small muted" style={{ marginBottom: 0 }}>{t("orders.cancelNote")}</p>}
++    </div>
++  );
++}
++
+
+diff --printora a/src/i18n/messages/uz-Latn.ts b/src/i18n/messages/uz-Latn.ts
+--- a/src/i18n/messages/uz-Latn.ts
++++ b/src/i18n/messages/uz-Latn.ts
+@@ -105,6 +105,21 @@
+     copies: "{lines} xil · {copies} dona",
+     snapshotNote: "Narxlar buyurtma berilgan paytdagi holatda saqlangan.",
+     statusLabels: { NEW: "Yangi", CONFIRMED: "Tasdiqlandi", PRINTING: "Bosmada", READY: "Tayyor", DELIVERED: "Yetkazildi", CANCELLED: "Bekor qilindi" },
++    // step 3: buttons that move the order to the given status
++    statusActions: { CONFIRMED: "Tasdiqlash", PRINTING: "Bosmaga berish", READY: "Tayyor deb belgilash", DELIVERED: "Yetkazildi deb belgilash", CANCELLED: "Bekor qilish" },
++    statusTitle: "Holatni o‘zgartirish",
++    statusFinal: "Buyurtma yakunlangan — holat boshqa o‘zgarmaydi.",
++    cancelReason: "Bekor qilish sababi",
++    cancelPlaceholder: "Masalan: mijoz buyurtmadan voz kechdi",
++    cancelConfirm: "Buyurtmani bekor qilish",
++    cancelBack: "Orqaga",
++    cancelNote: "Bosma boshlangandan keyin bekor qilish v0.1 da yo‘q (D-57 hali tasdiqlanmagan).",
++    statusChanged: "Holat o‘zgartirildi",
++    history: "Holat tarixi",
++    historyCreated: "Buyurtma qabul qilindi",
++    historyBy: "kim: {name}",
++    allStatuses: "Barchasi",
++    filterEmpty: "Bu holatda buyurtma yo‘q",
+   },
+   common: { required: "Majburiy", error: "Xatolik yuz berdi", denied: "Bu bo‘lim uchun ruxsatingiz yo‘q" },
+ } as const;
+
+diff --printora a/src/lib/services/orders.ts b/src/lib/services/orders.ts
+--- a/src/lib/services/orders.ts
++++ b/src/lib/services/orders.ts
+@@ -22,10 +22,65 @@
+ export const internalOrderInput = orderInput.extend({ orgId: z.string().uuid("Mijozni tanlang") });
+ 
+ export class OrderError extends Error {
+-  constructor(public code: "book_unavailable" | "org_unavailable", message: string) { super(message); }
++  constructor(
++    public code: "book_unavailable" | "org_unavailable" | "not_found" | "status_not_allowed" | "status_conflict",
++    message: string,
++    public current?: OrderStatus,
++  ) { super(message); }
+ }
+ 
+ /**
++ * Step 3 — allowed status changes (v0.1 technical default, PROPOSED DEFAULT; mirrors
++ * order_status_allowed() in db/migrations/006_order_status.sql, which the database enforces).
++ * Cancelling after printing has started needs D-57 (PROPOSED DEFAULT) and is not offered in v0.1.
++ */
++export const STATUS_FLOW: Record<OrderStatus, readonly OrderStatus[]> = {
++  NEW: ["CONFIRMED", "CANCELLED"],
++  CONFIRMED: ["PRINTING", "CANCELLED"],
++  PRINTING: ["READY"],
++  READY: ["DELIVERED"],
++  DELIVERED: [],
++  CANCELLED: [],
++};
++export const MAX_STATUS_NOTE = 500;
++
++export const statusInput = z.object({
++  from: z.enum(ORDER_STATUSES),
++  to: z.enum(ORDER_STATUSES),
++  note: z.string().trim().max(MAX_STATUS_NOTE, `Ko‘pi bilan ${MAX_STATUS_NOTE} belgi`).optional().transform((s) => (s ? s : null)),
++}).superRefine((v, c) => {
++  if (v.to === "CANCELLED" && !v.note) c.addIssue({ code: "custom", path: ["note"], message: "Bekor qilish sababini yozing" });
++});
++export type StatusInput = z.infer<typeof statusInput>;
++
++/**
++ * Changes an order status (PRINTORA staff only). `from` is the status the user saw: if the order
++ * was changed meanwhile, nothing is written and status_conflict is returned (no lost updates).
++ * The database checks the transition again and writes the history row itself (trigger).
++ */
++export async function changeOrderStatus(ctx: Ctx, id: string, input: StatusInput): Promise<{ status: OrderStatus }> {
++  if (ctx.zone !== "internal") throw new OrderError("status_not_allowed", "Holatni faqat PRINTORA xodimi o‘zgartiradi");
++  if (!STATUS_FLOW[input.from].includes(input.to)) throw new OrderError("status_not_allowed", "Bu holatga o‘tkazib bo‘lmaydi");
++  return withContext(ctx, async (db) => {
++    await db.query("select set_config('app.status_note', $1, true)", [input.note ?? ""]);
++    const r = await db.query(
++      "update orders set status = $2, updated_at = now() where id = $1 and status = $3 returning org_id, number",
++      [id, input.to, input.from],
++    );
++    if (!r.rowCount) {
++      const cur = await db.query("select status from orders where id = $1", [id]);
++      if (!cur.rowCount) throw new OrderError("not_found", "Buyurtma topilmadi");
++      throw new OrderError("status_conflict", "Buyurtma holati boshqa xodim tomonidan o‘zgartirilgan. Sahifani yangilang.", cur.rows[0].status);
++    }
++    await audit(db, {
++      zone: ctx.zone, actorUserId: ctx.userId, orgId: r.rows[0].org_id, action: "order.status", entity: "order", entityId: id,
++      details: { number: Number(r.rows[0].number), from: input.from, to: input.to, note: input.note },
++    });
++    return { status: input.to };
++  });
++}
++
++/**
+  * Places an order. Prices come ONLY from the database at the moment of ordering and are
+  * frozen into order_items (D-37); the client never sends prices.
+  * - zone "workspace": order for the caller's active organisation (RLS enforces org_id).
+@@ -78,7 +133,7 @@
+   placedVia: "WORKSPACE" | "PRINTORA"; orgId: string; orgName: string; lines: number; copies: number;
+ }
+ 
+-export async function listOrders(ctx: Ctx, filter: { orgId?: string } = {}): Promise<OrderRow[]> {
++export async function listOrders(ctx: Ctx, filter: { orgId?: string; status?: OrderStatus } = {}): Promise<OrderRow[]> {
+   return withContext(ctx, async (db) => {
+     const r = await db.query(
+       `select o.id, o.number, o.status, o.total_tiyin, o.created_at, o.placed_via, o.org_id, g.name as org_name,
+@@ -86,10 +141,11 @@
+          from orders o join organizations g on g.id = o.org_id
+          left join order_items i on i.order_id = o.id
+         where ($1::uuid is null or o.org_id = $1)
++          and ($2::text is null or o.status = $2)
+         group by o.id, g.name
+         order by o.created_at desc
+         limit 200`,
+-      [filter.orgId ?? null],
++      [filter.orgId ?? null, filter.status ?? null],
+     );
+     return r.rows.map((x) => ({
+       id: x.id, number: Number(x.number), status: x.status, totalTiyin: Number(x.total_tiyin), createdAt: x.created_at,
+@@ -112,12 +168,25 @@
+       "select title_snapshot, unit_price_tiyin, quantity, line_total_tiyin from order_items where order_id = $1 order by title_snapshot",
+       [id],
+     );
++    // Status history. Staff names are shown only inside PRINTORA (like `creator`, which RLS already hides from customers).
++    const ev = await db.query(
++      `select e.from_status, e.to_status, e.note, e.changed_at, ${ctx.zone === "internal" ? "u.full_name" : "null"} as changed_by_name
++         from order_status_events e left join users u on u.id = e.changed_by
++        where e.order_id = $1
++        order by e.id`,
++      [id],
++    );
+     const x = o.rows[0];
+     return {
+       id: x.id as string, number: Number(x.number), status: x.status as OrderStatus, totalTiyin: Number(x.total_tiyin),
+-      note: (x.note as string) ?? null, createdAt: x.created_at as Date, placedVia: x.placed_via as "WORKSPACE" | "PRINTORA",
++      note: (x.note as string) ?? null, createdAt: x.created_at as Date, updatedAt: x.updated_at as Date,
++      placedVia: x.placed_via as "WORKSPACE" | "PRINTORA",
+       orgId: x.org_id as string, orgName: x.org_name as string, creator: (x.creator as string) ?? null,
+       items: items.rows.map((i) => ({ title: i.title_snapshot as string, unitTiyin: Number(i.unit_price_tiyin), quantity: i.quantity as number, totalTiyin: Number(i.line_total_tiyin) })),
++      history: ev.rows.map((e) => ({
++        from: e.from_status as OrderStatus, to: e.to_status as OrderStatus, note: (e.note as string) ?? null,
++        at: e.changed_at as Date, by: (e.changed_by_name as string) ?? null,
++      })),
+     };
+   });
+ }
+
+diff --printora a/tests/db_roles.test.ts b/tests/db_roles.test.ts
+--- a/tests/db_roles.test.ts
++++ b/tests/db_roles.test.ts
+@@ -1,7 +1,7 @@
+ /** K-08 (review №2): practical verification of database role configuration on a live PostgreSQL. */
+ import { describe, expect, it } from "vitest";
+ import pg from "pg";
+-import { appUrl, migratorUrl } from "./helpers";
++import { appUrl, expectPgError, migratorUrl, PG } from "./helpers";
+ 
+ async function as<T>(url: string, fn: (c: pg.Client) => Promise<T>): Promise<T> {
+   const c = new pg.Client({ connectionString: url });
+@@ -23,7 +23,7 @@
+   it("printora_app is not a member of any other role (cannot SET ROLE to the owner)", async () => {
+     const r = await app((c) => c.query("select count(*)::int n from pg_auth_members m join pg_roles r on r.oid = m.member where r.rolname = 'printora_app'"));
+     expect(r.rows[0].n).toBe(0);
+-    await expect(app((c) => c.query("set role printora_migrator"))).rejects.toThrow(/permission denied/);
++    await expectPgError(app((c) => c.query("set role printora_migrator")), PG.setRoleDenied);
+   });
+ 
+   it("printora_app owns no tables, functions or sequences", async () => {
+@@ -35,19 +35,19 @@
+ });
+ 
+ describe("K-08: printora_app cannot change structure or security", () => {
+-  const denied = [
+-    ["create table", "create table x(id int)"],
+-    ["create temp table", "create temp table x(id int)"],
+-    ["create function", "create function f() returns int language sql as 'select 1'"],
+-    ["alter policy / disable RLS", "alter table orders disable row level security"],
+-    ["drop policy", "drop policy orders_select on orders"],
+-    ["truncate tenant table", "truncate orders"],
+-    ["write internal roles", "insert into internal_roles(user_id, role) values (gen_random_uuid(),'PLATFORM_OWNER')"],
+-    ["read migrations table", "select * from schema_migrations"],
++  const denied: [string, string, typeof PG.denied | typeof PG.tempDenied][] = [
++    ["create table", "create table x(id int)", PG.denied],
++    ["create temp table", "create temp table x(id int)", PG.tempDenied],
++    ["create function", "create function f() returns int language sql as 'select 1'", PG.denied],
++    ["alter policy / disable RLS", "alter table orders disable row level security", PG.denied],
++    ["drop policy", "drop policy orders_select on orders", PG.denied],
++    ["truncate tenant table", "truncate orders", PG.denied],
++    ["write internal roles", "insert into internal_roles(user_id, role) values (gen_random_uuid(),'PLATFORM_OWNER')", PG.denied],
++    ["read migrations table", "select * from schema_migrations", PG.denied],
+   ];
+-  for (const [name, sql] of denied) {
++  for (const [name, sql, want] of denied) {
+     it(`denied: ${name}`, async () => {
+-      await expect(app((c) => c.query(sql))).rejects.toThrow(/permission denied|must be owner|not owner/);
++      await expectPgError(app((c) => c.query(sql)), want);
+     });
+   }
+   it("GRANT by a non-owner has no effect (PostgreSQL only warns, so the privilege is checked)", async () => {
+@@ -58,7 +58,7 @@
+   it("cannot turn row security off for itself", async () => {
+     await app(async (c) => {
+       await c.query("set row_security = off");
+-      await expect(c.query("select * from orders")).rejects.toThrow(/row-level security/);
++      await expectPgError(c.query("select * from orders"), PG.rlsOff);
+     });
+   });
+ });
+
+diff --printora a/tests/helpers.ts b/tests/helpers.ts
+--- a/tests/helpers.ts
++++ b/tests/helpers.ts
+@@ -1,5 +1,43 @@
+ import pg from "pg";
++import { expect } from "vitest";
+ 
++/**
++ * K-21: PostgreSQL errors are checked by SQLSTATE and by the server routine that raised them —
++ * never by message text, which depends on the server's lc_messages (e.g. Russian on a localised install).
++ */
++export const PG = {
++  /** 42501 from the privilege check: missing GRANT, not the owner, SET ROLE refused. */
++  denied: { code: "42501", routine: "aclcheck_error" },
++  /** 42501 when SET ROLE to a role the user is not a member of. */
++  setRoleDenied: { code: "42501", routine: "call_string_check_hook" },
++  /** 42501 when the role has no TEMP privilege on the database. */
++  tempDenied: { code: "42501", routine: "InitTempTableNamespace" },
++  /** 42501 from a row-level security WITH CHECK policy (new row refused). */
++  rls: { code: "42501", routine: "ExecWithCheckOptions" },
++  /** 42501 because the query would be filtered by RLS while row_security = off. */
++  rlsOff: { code: "42501", routine: "check_enable_rls" },
++  /** P0001 from our own RAISE EXCEPTION in a trigger (message text is ours, not localised). */
++  raised: { code: "P0001" },
++  check: (constraint: string) => ({ code: "23514", constraint }),
++  foreignKey: (constraint: string) => ({ code: "23503", constraint }),
++} as const;
++
++type Want = { code: string; routine?: string; constraint?: string; message?: RegExp };
++
++/** Awaits a promise that must fail with the given PostgreSQL error. */
++export async function expectPgError(p: Promise<unknown>, want: Want) {
++  const err = (await p.then(
++    () => { throw new Error("expected a PostgreSQL error, but the statement succeeded"); },
++    (e: unknown) => e,
++  )) as { code?: string; routine?: string; constraint?: string; message?: string };
++  const got: Record<string, unknown> = { code: err.code };
++  if (want.routine) got.routine = err.routine;
++  if (want.constraint) got.constraint = err.constraint;
++  const { message, ...rest } = want;
++  expect(got, `PostgreSQL error: ${err.message}`).toEqual(rest);
++  if (message) expect(err.message).toMatch(message);
++}
++
+ const e = process.env;
+ export const migratorUrl = () =>
+   `postgres://printora_migrator:${encodeURIComponent(e.DB_MIGRATOR_PASSWORD!)}@${e.DB_HOST}:${e.DB_PORT}/${e.DB_NAME}`;
+@@ -9,7 +47,7 @@
+ export async function resetDb() {
+   const c = new pg.Client({ connectionString: migratorUrl() });
+   await c.connect();
+-  await c.query(`truncate audit_log, order_items, orders, book_prices, books, sessions, otp_challenges,
++  await c.query(`truncate audit_log, order_status_events, order_items, orders, book_prices, books, sessions, otp_challenges,
+                  memberships, organizations, internal_roles, users restart identity cascade`);
+   await c.end();
+ }
+
+diff --printora a/tests/order_status.test.ts b/tests/order_status.test.ts
+--- /dev/null
++++ b/tests/order_status.test.ts
+@@ -1,0 +1,195 @@
++/** Step 3: order statuses (PO decision 2026-11-09 item 5). Rules: db/migrations/006_order_status.sql. */
++import { afterAll, beforeEach, describe, expect, it } from "vitest";
++import pg from "pg";
++import { closePool, withContext } from "@/lib/db";
++import { changeOrderStatus, getOrder, listOrders, orderInput, OrderError, placeOrder, STATUS_FLOW, statusInput, type OrderStatus } from "@/lib/services/orders";
++import { expectPgError, fixtures, migratorUrl, PG, resetDb } from "./helpers";
++
++let f: Awaited<ReturnType<typeof fixtures>>;
++beforeEach(async () => { await resetDb(); f = await fixtures(); });
++afterAll(async () => { await closePool(); });
++const A = () => ({ zone: "workspace" as const, orgId: f.orgA, userId: f.userA });
++const B = () => ({ zone: "workspace" as const, orgId: f.orgB, userId: f.userB });
++const I = () => ({ zone: "internal" as const, userId: f.admin });
++const myOrder = async () => (await placeOrder(A(), f.orgA, orderInput.parse({ items: [{ bookId: f.book1, quantity: 2 }] }))).id;
++const move = (id: string, from: OrderStatus, to: OrderStatus, note?: string) => changeOrderStatus(I(), id, statusInput.parse({ from, to, note }));
++const errCode = (p: Promise<unknown>) => p.then(() => "ok", (e) => (e instanceof OrderError ? e.code : String(e)));
++const rawStatus = (ctx: Parameters<typeof withContext>[0], id: string, to: string) =>
++  withContext(ctx, (db) => db.query("update orders set status = $2 where id = $1", [id, to]));
++
++describe("step 3: the normal path, recorded in history and audit", () => {
++  it("NEW → CONFIRMED → PRINTING → READY → DELIVERED by PRINTORA staff", async () => {
++    const id = await myOrder();
++    const path: OrderStatus[] = ["NEW", "CONFIRMED", "PRINTING", "READY", "DELIVERED"];
++    for (let k = 1; k < path.length; k++) expect(await move(id, path[k - 1], path[k])).toEqual({ status: path[k] });
++    const o = (await getOrder(I(), id))!;
++    expect(o.status).toBe("DELIVERED");
++    expect(o.history.map((h) => [h.from, h.to, h.by])).toEqual([
++      ["NEW", "CONFIRMED", "Admin"], ["CONFIRMED", "PRINTING", "Admin"], ["PRINTING", "READY", "Admin"], ["READY", "DELIVERED", "Admin"],
++    ]);
++    const a = await withContext(I(), (db) => db.query("select details->>'from' f, details->>'to' t, actor_user_id from audit_log where action = 'order.status' and entity_id = $1 order by id", [id]));
++    expect(a.rows).toEqual([
++      { f: "NEW", t: "CONFIRMED", actor_user_id: f.admin }, { f: "CONFIRMED", t: "PRINTING", actor_user_id: f.admin },
++      { f: "PRINTING", t: "READY", actor_user_id: f.admin }, { f: "READY", t: "DELIVERED", actor_user_id: f.admin },
++    ]);
++  });
++
++  it("the service flow table matches the database rule for every pair of statuses", async () => {
++    const all = Object.keys(STATUS_FLOW) as OrderStatus[];
++    const r = await withContext(I(), (db) => db.query(
++      "select a, b, order_status_allowed(a, b) ok from unnest($1::text[]) a cross join unnest($1::text[]) b", [all]));
++    for (const row of r.rows) expect([row.a, row.b, row.ok]).toEqual([row.a, row.b, STATUS_FLOW[row.a as OrderStatus].includes(row.b)]);
++  });
++});
++
++describe("step 3: transitions that are refused", () => {
++  it("skipping a step is refused by the service and by the database", async () => {
++    const id = await myOrder();
++    expect(await errCode(move(id, "NEW", "READY"))).toBe("status_not_allowed");
++    await expectPgError(rawStatus(I(), id, "READY"), { ...PG.raised, message: /NEW -> READY is not allowed/ });
++    expect((await getOrder(I(), id))!.status).toBe("NEW");
++  });
++
++  it("going back is refused (CONFIRMED → NEW)", async () => {
++    const id = await myOrder();
++    await move(id, "NEW", "CONFIRMED");
++    expect(await errCode(move(id, "CONFIRMED", "NEW"))).toBe("status_not_allowed");
++    await expectPgError(rawStatus(I(), id, "NEW"), { ...PG.raised, message: /CONFIRMED -> NEW is not allowed/ });
++  });
++
++  it("DELIVERED and CANCELLED are final", async () => {
++    const d = await myOrder();
++    for (const [from, to] of [["NEW", "CONFIRMED"], ["CONFIRMED", "PRINTING"], ["PRINTING", "READY"], ["READY", "DELIVERED"]] as const) await move(d, from, to);
++    const c = await myOrder();
++    await move(c, "NEW", "CANCELLED", "Mijoz voz kechdi");
++    for (const to of ["NEW", "CONFIRMED", "PRINTING", "READY", "CANCELLED"]) {
++      await expectPgError(rawStatus(I(), d, to), PG.raised);
++    }
++    for (const to of ["NEW", "CONFIRMED", "PRINTING", "READY", "DELIVERED"]) {
++      await expectPgError(rawStatus(I(), c, to), PG.raised);
++    }
++  });
++
++  it("cancelling after printing has started is not offered in v0.1 (D-57 PROPOSED DEFAULT)", async () => {
++    const id = await myOrder();
++    await move(id, "NEW", "CONFIRMED");
++    await move(id, "CONFIRMED", "PRINTING");
++    expect(await errCode(move(id, "PRINTING", "CANCELLED", "kech"))).toBe("status_not_allowed");
++    await expectPgError(rawStatus(I(), id, "CANCELLED"), PG.raised);
++  });
++});
++
++describe("step 3: cancellation needs a reason", () => {
++  it("validation requires a reason; the database refuses a cancel without one", async () => {
++    expect(statusInput.safeParse({ from: "NEW", to: "CANCELLED" }).success).toBe(false);
++    expect(statusInput.safeParse({ from: "NEW", to: "CANCELLED", note: "   " }).success).toBe(false);
++    expect(statusInput.safeParse({ from: "NEW", to: "CANCELLED", note: "x".repeat(501) }).success).toBe(false);
++    const id = await myOrder();
++    await expectPgError(rawStatus(I(), id, "CANCELLED"), PG.check("order_status_events_cancel_note"));
++    expect((await getOrder(I(), id))!.status).toBe("NEW");
++  });
++
++  it("the reason is stored and shown to the customer, without the staff member's name", async () => {
++    const id = await myOrder();
++    await move(id, "NEW", "CANCELLED", "Kitob tirajdan chiqarildi");
++    const mine = (await getOrder(A(), id))!;
++    expect(mine.status).toBe("CANCELLED");
++    expect(mine.history).toMatchObject([{ from: "NEW", to: "CANCELLED", note: "Kitob tirajdan chiqarildi", by: null }]);
++    expect((await getOrder(I(), id))!.history[0].by).toBe("Admin");
++  });
++});
++
++describe("step 3: only PRINTORA staff change statuses", () => {
++  it("the customer cannot: service refuses, raw UPDATE changes 0 rows, history stays empty", async () => {
++    const id = await myOrder();
++    expect(await errCode(changeOrderStatus(A(), id, statusInput.parse({ from: "NEW", to: "CONFIRMED" })))).toBe("status_not_allowed");
++    expect((await rawStatus(A(), id, "CONFIRMED")).rowCount).toBe(0);
++    const o = (await getOrder(A(), id))!;
++    expect([o.status, o.history]).toEqual(["NEW", []]);
++  });
++
++  it("a customer user id in the internal zone (no PRINTORA role) cannot either (K-02)", async () => {
++    const id = await myOrder();
++    expect(await errCode(changeOrderStatus({ zone: "internal", userId: f.userA }, id, statusInput.parse({ from: "NEW", to: "CONFIRMED" })))).toBe("not_found");
++    expect((await getOrder(I(), id))!.status).toBe("NEW");
++  });
++
++  it("unknown order: not_found", async () => {
++    expect(await errCode(move("00000000-0000-0000-0000-000000000000", "NEW", "CONFIRMED"))).toBe("not_found");
++  });
++});
++
++describe("step 3: concurrent changes do not overwrite each other", () => {
++  it("a change based on an old status is refused with status_conflict and the current status", async () => {
++    const id = await myOrder();
++    await move(id, "NEW", "CONFIRMED");
++    const e = await move(id, "NEW", "CANCELLED", "eski sahifa").then(() => null, (x) => x as OrderError);
++    expect([e?.code, e?.current]).toEqual(["status_conflict", "CONFIRMED"]);
++    expect((await getOrder(I(), id))!.history).toHaveLength(1);
++  });
++
++  it("two staff members pressing at the same time: exactly one wins", async () => {
++    const id = await myOrder();
++    const r = await Promise.all([errCode(move(id, "NEW", "CONFIRMED")), errCode(move(id, "NEW", "CANCELLED", "parallel"))]);
++    expect(r.sort()).toEqual(["ok", "status_conflict"]);
++    expect((await getOrder(I(), id))!.history).toHaveLength(1);
++  });
++});
++
++describe("step 3: status history cannot be forged, changed or deleted", () => {
++  it("runtime role cannot write history directly — not even PRINTORA staff", async () => {
++    const id = await myOrder();
++    const ins = "insert into order_status_events(order_id, org_id, from_status, to_status, changed_by) values ($1,$2,'NEW','DELIVERED',$3)";
++    await expectPgError(withContext(I(), (db) => db.query(ins, [id, f.orgA, f.admin])), PG.denied);
++    await expectPgError(withContext(A(), (db) => db.query(ins, [id, f.orgA, f.userA])), PG.denied);
++  });
++
++  it("history rows cannot be updated or deleted by the runtime role", async () => {
++    const id = await myOrder();
++    await move(id, "NEW", "CONFIRMED");
++    await expectPgError(withContext(I(), (db) => db.query("update order_status_events set to_status = 'DELIVERED' where order_id = $1", [id])), PG.denied);
++    await expectPgError(withContext(I(), (db) => db.query("delete from order_status_events where order_id = $1", [id])), PG.denied);
++  });
++
++  it("history is written even when the status is changed outside the service", async () => {
++    const id = await myOrder();
++    await rawStatus(I(), id, "CONFIRMED");
++    expect((await getOrder(I(), id))!.history.map((h) => [h.from, h.to, h.by])).toEqual([["NEW", "CONFIRMED", "Admin"]]);
++  });
++
++  it("a history row must belong to the same organisation as its order", async () => {
++    const id = await myOrder();
++    const c = new pg.Client({ connectionString: migratorUrl() });
++    await c.connect();
++    try {
++      await expectPgError(
++        c.query("insert into order_status_events(order_id, org_id, from_status, to_status) values ($1,$2,'NEW','CONFIRMED')", [id, f.orgB]),
++        PG.foreignKey("order_status_events_order_org_fk"),
++      );
++    } finally { await c.end(); }
++  });
++});
++
++describe("step 3: tenant isolation of history", () => {
++  it("another customer sees neither the order nor its history", async () => {
++    const id = await myOrder();
++    await move(id, "NEW", "CONFIRMED");
++    expect(await getOrder(B(), id)).toBeNull();
++    const r = await withContext(B(), (db) => db.query("select count(*)::int n from order_status_events where order_id = $1", [id]));
++    expect(r.rows[0].n).toBe(0);
++    const own = await withContext(A(), (db) => db.query("select count(*)::int n from order_status_events where order_id = $1", [id]));
++    expect(own.rows[0].n).toBe(1);
++  });
++});
++
++describe("step 3: PRINTORA order list filter", () => {
++  it("filters by status", async () => {
++    const a = await myOrder();
++    await myOrder();
++    await move(a, "NEW", "CONFIRMED");
++    expect((await listOrders(I(), { status: "CONFIRMED" })).map((o) => o.id)).toEqual([a]);
++    expect((await listOrders(I(), { status: "NEW" })).length).toBe(2); // the other new order + fixture order of org B
++    expect(await listOrders(I(), { status: "DELIVERED" })).toEqual([]);
++  });
++});
++
+
+diff --printora a/tests/orders.test.ts b/tests/orders.test.ts
+--- a/tests/orders.test.ts
++++ b/tests/orders.test.ts
+@@ -3,7 +3,7 @@
+ import { closePool, withContext } from "@/lib/db";
+ import { getOrder, internalOrderInput, listOrders, orderInput, OrderError, placeOrder } from "@/lib/services/orders";
+ import { bookInput, updateBook } from "@/lib/services/books";
+-import { fixtures, resetDb } from "./helpers";
++import { expectPgError, fixtures, PG, resetDb } from "./helpers";
+ 
+ let f: Awaited<ReturnType<typeof fixtures>>;
+ beforeEach(async () => { await resetDb(); f = await fixtures(); });
+@@ -46,7 +46,7 @@
+   it("a customer cannot place an order for another organisation", async () => {
+     await expect(placeOrder(A(), f.orgB, orderInput.parse({ items: [{ bookId: f.book1, quantity: 1 }] }))).rejects.toThrow(/active organisation/);
+     // even bypassing the service guard, RLS refuses the insert
+-    await expect(withContext(A(), (db) => db.query("insert into orders(org_id) values ($1)", [f.orgB]))).rejects.toThrow(/row-level security/);
++    await expectPgError(withContext(A(), (db) => db.query("insert into orders(org_id) values ($1)", [f.orgB])), PG.rls);
+   });
+ });
+ 
+@@ -86,15 +86,15 @@
+ 
+ describe("database integrity", () => {
+   it("order total must equal the sum of its lines (checked at commit)", async () => {
+-    await expect(withContext(I(), async (db) => {
++    await expectPgError(withContext(I(), async (db) => {
+       const o = await db.query("insert into orders(org_id, total_tiyin, created_by, placed_via) values ($1, 999, $2, 'PRINTORA') returning id", [f.orgA, f.admin]);
+       await db.query("insert into order_items(order_id, org_id, book_id, title_snapshot, unit_price_tiyin, quantity, line_total_tiyin) values ($1,$2,$3,'x',100,1,100)", [o.rows[0].id, f.orgA, f.book1]);
+-    })).rejects.toThrow(/does not match lines/);
++    }), { ...PG.raised, message: /does not match lines/ });
+   });
+   it("an order line cannot point to another organisation's order", async () => {
+-    await expect(withContext(I(), (db) =>
++    await expectPgError(withContext(I(), (db) =>
+       db.query("insert into order_items(order_id, org_id, book_id, title_snapshot, unit_price_tiyin, quantity, line_total_tiyin) values ($1,$2,$3,'x',100,1,100)", [f.orderB, f.orgA, f.book1]),
+-    )).rejects.toThrow(/order_items_order_org_fk/);
++    ), PG.foreignKey("order_items_order_org_fk"));
+   });
+ });
+ 
+
+diff --printora a/tests/review3_fixes.test.ts b/tests/review3_fixes.test.ts
+--- a/tests/review3_fixes.test.ts
++++ b/tests/review3_fixes.test.ts
+@@ -4,7 +4,7 @@
+ import { closePool, withContext } from "@/lib/db";
+ import { getOrder, orderInput, placeOrder } from "@/lib/services/orders";
+ import { bookInput } from "@/lib/services/books";
+-import { fixtures, migratorUrl, resetDb } from "./helpers";
++import { expectPgError, fixtures, migratorUrl, PG, resetDb } from "./helpers";
+ 
+ let f: Awaited<ReturnType<typeof fixtures>>;
+ beforeEach(async () => { await resetDb(); f = await fixtures(); });
+@@ -25,26 +25,26 @@
+       expect((await db.query("update orders set status = 'DELIVERED' where id = $1", [id])).rowCount).toBe(0);
+     });
+     // since K-15 the total column is not updatable at all
+-    await expect(withContext(A(), (db) => db.query("update orders set total_tiyin = 1 where id = $1", [id]))).rejects.toThrow(/permission denied/);
++    await expectPgError(withContext(A(), (db) => db.query("update orders set total_tiyin = 1 where id = $1", [id])), PG.denied);
+     expect((await getOrder(A(), id))!.status).toBe("NEW");
+   });
+   it("DELETE of orders and UPDATE/DELETE of lines are not permitted at all", async () => {
+     const id = await myOrder();
+-    await expect(withContext(A(), (db) => db.query("delete from orders where id = $1", [id]))).rejects.toThrow(/permission denied/);
+-    await expect(withContext(A(), (db) => db.query("update order_items set quantity = 1 where order_id = $1", [id]))).rejects.toThrow(/permission denied/);
+-    await expect(withContext(A(), (db) => db.query("delete from order_items where order_id = $1", [id]))).rejects.toThrow(/permission denied/);
++    await expectPgError(withContext(A(), (db) => db.query("delete from orders where id = $1", [id])), PG.denied);
++    await expectPgError(withContext(A(), (db) => db.query("update order_items set quantity = 1 where order_id = $1", [id])), PG.denied);
++    await expectPgError(withContext(A(), (db) => db.query("delete from order_items where order_id = $1", [id])), PG.denied);
+   });
+   it("PRINTORA staff can update an order (status changes come in step 3), but cannot delete it", async () => {
+     const id = await myOrder();
+     expect((await withContext(I(), (db) => db.query("update orders set status = 'CONFIRMED' where id = $1", [id]))).rowCount).toBe(1);
+-    await expect(withContext(I(), (db) => db.query("delete from orders where id = $1", [id]))).rejects.toThrow(/permission denied/);
++    await expectPgError(withContext(I(), (db) => db.query("delete from orders where id = $1", [id])), PG.denied);
+   });
+ });
+ 
+ describe("K-10: order lines cannot be moved between orders", () => {
+   it("the app role has no UPDATE right on lines", async () => {
+     const id = await myOrder();
+-    await expect(withContext(I(), (db) => db.query("update order_items set quantity = 5 where order_id = $1", [id]))).rejects.toThrow(/permission denied/);
++    await expectPgError(withContext(I(), (db) => db.query("update order_items set quantity = 5 where order_id = $1", [id])), PG.denied);
+   });
+   it("even the table owner changes 0 lines (FORCE RLS, no UPDATE/DELETE policy on order_items)", async () => {
+     const a1 = await myOrder();
+@@ -61,12 +61,12 @@
+ describe("K-11: an order must have at least one line and a matching total", () => {
+   it("an empty order (total 0, no lines) is refused at commit — for customers and staff", async () => {
+     // valid author/channel (K-14), so only the "no lines" rule decides
+-    await expect(withContext(I(), (db) => db.query("insert into orders(org_id, total_tiyin, created_by, placed_via) values ($1, 0, $2, 'PRINTORA')", [f.orgA, f.admin]))).rejects.toThrow(/has no lines/);
+-    await expect(withContext(A(), (db) => db.query("insert into orders(org_id, total_tiyin, created_by, placed_via) values ($1, 0, $2, 'WORKSPACE')", [f.orgA, f.userA]))).rejects.toThrow(/has no lines/);
++    await expectPgError(withContext(I(), (db) => db.query("insert into orders(org_id, total_tiyin, created_by, placed_via) values ($1, 0, $2, 'PRINTORA')", [f.orgA, f.admin])), { ...PG.raised, message: /has no lines/ });
++    await expectPgError(withContext(A(), (db) => db.query("insert into orders(org_id, total_tiyin, created_by, placed_via) values ($1, 0, $2, 'WORKSPACE')", [f.orgA, f.userA])), { ...PG.raised, message: /has no lines/ });
+   });
+   it("staff cannot change an order total away from the sum of its lines", async () => {
+     const id = await myOrder();
+-    await expect(withContext(I(), (db) => db.query("update orders set total_tiyin = 0 where id = $1", [id]))).rejects.toThrow(/does not match lines|permission denied/); // since K-15 refused even earlier
++    await expectPgError(withContext(I(), (db) => db.query("update orders set total_tiyin = 0 where id = $1", [id])), PG.denied); // since K-15 refused even earlier
+   });
+ });
+ 
+@@ -74,7 +74,7 @@
+   it("prices above 100 000 000 so'm are refused by validation and by the database", async () => {
+     expect(bookInput.safeParse({ title: "Big", subject: "Math", price: "100000001" }).success).toBe(false);
+     expect(bookInput.safeParse({ title: "Ok", subject: "Math", price: "100000000" }).success).toBe(true);
+-    await expect(withContext(I(), (db) => db.query("update books set price_tiyin = 10000000001 where id = $1", [f.book1]))).rejects.toThrow(/books_price_cap/);
++    await expectPgError(withContext(I(), (db) => db.query("update books set price_tiyin = 10000000001 where id = $1", [f.book1])), PG.check("books_price_cap"));
+   });
+   it("the largest possible order (50 lines × 10 000 × max price) stays below Number.MAX_SAFE_INTEGER", () => {
+     expect(50 * 10000 * 10_000_000_000).toBeLessThan(Number.MAX_SAFE_INTEGER);
+
+diff --printora a/tests/review4_fixes.test.ts b/tests/review4_fixes.test.ts
+--- a/tests/review4_fixes.test.ts
++++ b/tests/review4_fixes.test.ts
+@@ -2,7 +2,7 @@
+ import { afterAll, beforeEach, describe, expect, it } from "vitest";
+ import { closePool, withContext } from "@/lib/db";
+ import { orderInput, placeOrder } from "@/lib/services/orders";
+-import { fixtures, resetDb } from "./helpers";
++import { expectPgError, fixtures, PG, resetDb } from "./helpers";
+ 
+ let f: Awaited<ReturnType<typeof fixtures>>;
+ beforeEach(async () => { await resetDb(); f = await fixtures(); });
+@@ -17,15 +17,15 @@
+ 
+ describe("K-14: author and channel of an order are enforced by the database", () => {
+   it("customer cannot record another user as the author", async () => {
+-    await expect(withContext(A(), rawOrder(f.userB, "WORKSPACE"))).rejects.toThrow(/row-level security/);
+-    await expect(withContext(A(), rawOrder(null, "WORKSPACE"))).rejects.toThrow(/row-level security/);
++    await expectPgError(withContext(A(), rawOrder(f.userB, "WORKSPACE")), PG.rls);
++    await expectPgError(withContext(A(), rawOrder(null, "WORKSPACE")), PG.rls);
+   });
+   it("customer cannot mark an order as placed by PRINTORA", async () => {
+-    await expect(withContext(A(), rawOrder(f.userA, "PRINTORA"))).rejects.toThrow(/row-level security/);
++    await expectPgError(withContext(A(), rawOrder(f.userA, "PRINTORA")), PG.rls);
+   });
+   it("staff must record themselves and channel PRINTORA", async () => {
+-    await expect(withContext(I(), rawOrder(f.admin, "WORKSPACE"))).rejects.toThrow(/row-level security/);
+-    await expect(withContext(I(), rawOrder(f.userA, "PRINTORA"))).rejects.toThrow(/row-level security/);
++    await expectPgError(withContext(I(), rawOrder(f.admin, "WORKSPACE")), PG.rls);
++    await expectPgError(withContext(I(), rawOrder(f.userA, "PRINTORA")), PG.rls);
+   });
+   it("the correct combinations work (customer and staff)", async () => {
+     await withContext(A(), rawOrder(f.userA, "WORKSPACE"));
+@@ -47,7 +47,7 @@
+   for (const [name, set] of cols) {
+     it(`UPDATE of ${name} is refused`, async () => {
+       const id = (await placeOrder(A(), f.orgA, orderInput.parse({ items: [{ bookId: f.book1, quantity: 1 }] }))).id;
+-      await expect(withContext(I(), (db) => db.query(`update orders set ${set} where id = $1`, [id]))).rejects.toThrow(/permission denied/);
++      await expectPgError(withContext(I(), (db) => db.query(`update orders set ${set} where id = $1`, [id])), PG.denied);
+     });
+   }
+   it("UPDATE of status and updated_at is allowed", async () => {
+
+diff --printora a/tests/review_fixes.test.ts b/tests/review_fixes.test.ts
+--- a/tests/review_fixes.test.ts
++++ b/tests/review_fixes.test.ts
+@@ -4,7 +4,7 @@
+ import { closePool, withContext } from "@/lib/db";
+ import { requestOtp, verifyOtp, OTP_MAX_FAILED_PER_DAY, OTP_MAX_SENDS, OTP_MAX_SENDS_PER_SOURCE } from "@/lib/auth/otp";
+ import { sameOrigin } from "@/lib/http";
+-import { fixtures, resetDb } from "./helpers";
++import { expectPgError, fixtures, PG, resetDb } from "./helpers";
+ 
+ let f: Awaited<ReturnType<typeof fixtures>>;
+ beforeEach(async () => { await resetDb(); f = await fixtures(); process.env.DEV_OTP_ECHO = "1"; });
+@@ -38,16 +38,17 @@
+       expect((await db.query("select * from organizations where id = $1", [f.orgB])).rowCount).toBe(0);
+       expect((await db.query("update books set price_tiyin = 1 where id = $1", [f.book1])).rowCount).toBe(0);
+     });
+-    await expect(withContext({ zone: "internal", userId: f.userA }, (db) => db.query("insert into organizations(name) values ('Hack')"))).rejects.toThrow(/row-level security/);
++    await expectPgError(withContext({ zone: "internal", userId: f.userA }, (db) => db.query("insert into organizations(name) values ('Hack')")), PG.rls);
+   });
+   it("a real PRINTORA admin still has internal access", async () => {
+     const n = await withContext({ zone: "internal", userId: f.admin }, (db) => db.query("select count(*)::int n from organizations"));
+     expect(n.rows[0].n).toBe(2);
+   });
+   it("the runtime role cannot grant internal roles, even as an internal admin", async () => {
+-    await expect(
++    await expectPgError(
+       withContext({ zone: "internal", userId: f.admin }, (db) => db.query("insert into internal_roles(user_id, role) values ($1,'PLATFORM_OWNER')", [f.userA])),
+-    ).rejects.toThrow(/permission denied/);
++      PG.denied,
++    );
+   });
+ });
+ 
+
+diff --printora a/tests/security.test.ts b/tests/security.test.ts
+--- a/tests/security.test.ts
++++ b/tests/security.test.ts
+@@ -1,7 +1,7 @@
+ import { afterAll, beforeAll, describe, expect, it } from "vitest";
+ import pg from "pg";
+ import { closePool, withContext } from "@/lib/db";
+-import { appUrl, fixtures, migratorUrl, resetDb } from "./helpers";
++import { appUrl, expectPgError, fixtures, migratorUrl, PG, resetDb } from "./helpers";
+ 
+ let f: Awaited<ReturnType<typeof fixtures>>;
+ beforeAll(async () => { await resetDb(); f = await fixtures(); });
+@@ -77,39 +77,40 @@
+   });
+ 
+   it("org A cannot insert an order for org B (even with a valid author and channel)", async () => {
+-    await expect(
++    await expectPgError(
+       withContext(A(), (db) => db.query("insert into orders(org_id, created_by, placed_via) values ($1, $2, 'WORKSPACE')", [f.orgB, f.userA])),
+-    ).rejects.toThrow(/row-level security/);
++      PG.rls,
++    );
+   });
+ 
+   it("org A cannot update (0 rows) or delete (no right at all, K-09) org B orders", async () => {
+     await withContext(A(), async (db) => {
+       expect((await db.query("update orders set status='CANCELLED' where id = $1", [f.orderB])).rowCount).toBe(0);
+     });
+-    await expect(withContext(A(), (db) => db.query("delete from orders where id = $1", [f.orderB]))).rejects.toThrow(/permission denied/);
++    await expectPgError(withContext(A(), (db) => db.query("delete from orders where id = $1", [f.orderB])), PG.denied);
+     await withContext({ zone: "internal", userId: f.admin }, async (db) => {
+       expect((await db.query("select status from orders where id = $1", [f.orderB])).rows[0].status).toBe("NEW");
+     });
+   });
+ 
+   it("org A cannot move an order to org B (no UPDATE right on org_id at all, K-09/K-15)", async () => {
+-    await expect(withContext(A(), (db) => db.query("update orders set org_id = $1 where org_id = $2", [f.orgB, f.orgA]))).rejects.toThrow(/permission denied/);
++    await expectPgError(withContext(A(), (db) => db.query("update orders set org_id = $1 where org_id = $2", [f.orgB, f.orgA])), PG.denied);
+   });
+ 
+   it("workspace users cannot change the catalogue or prices", async () => {
+     await withContext(A(), async (db) => {
+       expect((await db.query("update books set price_tiyin = 1 where id = $1", [f.book1])).rowCount).toBe(0);
+     });
+-    await expect(withContext(A(), (db) => db.query("insert into books(title, subject, price_tiyin) values ('X','Y',1)"))).rejects.toThrow(/row-level security/);
++    await expectPgError(withContext(A(), (db) => db.query("insert into books(title, subject, price_tiyin) values ('X','Y',1)")), PG.rls);
+   });
+ 
+   it("workspace users cannot register organisations or memberships", async () => {
+-    await expect(withContext(A(), (db) => db.query("insert into organizations(name) values ('Hack')"))).rejects.toThrow(/row-level security/);
+-    await expect(withContext(A(), (db) => db.query("insert into memberships(user_id, org_id, role) values ($1,$2,'ADMIN')", [f.userA, f.orgB]))).rejects.toThrow(/row-level security/);
++    await expectPgError(withContext(A(), (db) => db.query("insert into organizations(name) values ('Hack')")), PG.rls);
++    await expectPgError(withContext(A(), (db) => db.query("insert into memberships(user_id, org_id, role) values ($1,$2,'ADMIN')", [f.userA, f.orgB])), PG.rls);
+   });
+ 
+   it("audit log is append-only for the runtime role", async () => {
+-    await expect(withContext({ zone: "internal", userId: f.admin }, (db) => db.query("delete from audit_log"))).rejects.toThrow(/permission denied/);
++    await expectPgError(withContext({ zone: "internal", userId: f.admin }, (db) => db.query("delete from audit_log")), PG.denied);
+   });
+ });
+ 
+
+diff --printora a/tests/verify_guard.test.ts b/tests/verify_guard.test.ts
+--- a/tests/verify_guard.test.ts
++++ b/tests/verify_guard.test.ts
+@@ -62,6 +62,7 @@
+     ["order_items (real book in an order)", "update books set is_test = false where id = $1", (f) => [f.book1], /"order_items" has 1/],
+     ["memberships (real user in a test org)", "update users set is_test = false where id = $1", (f) => [f.userA], /"memberships" has 1/],
+     ["internal_roles (real staff member)", "update users set is_test = false where id = $1", (f) => [f.admin], /"internal_roles" has 1/],
++    ["order_status_events (status change of a real customer's order)", "with o as (update orders set status = 'CONFIRMED' where id = $1 returning org_id) update organizations set is_test = false where id = (select org_id from o)", (f) => [f.orderB], /"order_status_events" has 1/],
+     ["audit_log (entry about a real customer)", "insert into audit_log(org_id, zone, action, entity) values (gen_random_uuid(), 'internal', 'x', 'y')", () => [], /"audit_log" has 1/],
+   ];
+   for (const [name, sql, params, expected] of cases) {

@@ -1,0 +1,27 @@
+import OrdersTable from "@/components/OrdersTable";
+import { requireWorkspace } from "@/lib/auth/server";
+import { listOrders } from "@/lib/services/orders";
+import { listDebts } from "@/lib/services/payments";
+import { formatUZS } from "@/lib/money";
+import { t } from "@/i18n";
+
+export const dynamic = "force-dynamic";
+/** Step 4 (D-41): customer cabinet — own debt to PRINTORA (RLS: only the active organisation is visible). */
+export default async function BalancePage() {
+  const s = await requireWorkspace();
+  const ctx = { zone: "workspace" as const, userId: s.userId, orgId: s.activeOrgId };
+  const [mine] = (await listDebts(ctx)).filter((d) => d.orgId === s.activeOrgId);
+  const open = (await listOrders(ctx)).filter((o) => o.remainingTiyin > 0);
+  return (
+    <>
+      <div className="page-head"><div><h1>{t("debts.myTitle")}</h1><div className="muted small">{t("debts.rule")}</div></div></div>
+      <div className="balance-cards">
+        <div className="card"><div className="muted small">{t("debts.billed")}</div><div className="total">{formatUZS(mine?.billedTiyin ?? 0)}</div></div>
+        <div className="card"><div className="muted small">{t("debts.paid")}</div><div className="total">{formatUZS(mine?.paidTiyin ?? 0)}</div></div>
+        <div className="card"><div className="muted small">{t("debts.remaining")}</div><div className={`total${(mine?.remainingTiyin ?? 0) > 0 ? " owed" : ""}`}>{formatUZS(mine?.remainingTiyin ?? 0)}</div></div>
+      </div>
+      <h2 style={{ marginTop: 20 }}>{t("debts.myOrders")}</h2>
+      {open.length ? <OrdersTable rows={open} base="/workspace/orders" /> : <div className="card muted">{t("debts.empty")}</div>}
+    </>
+  );
+}

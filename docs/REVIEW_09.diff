@@ -1,0 +1,197 @@
+# Files changed (review9 package -> K-25/K-26 fixes)
+# M CHANGELOG.md
+# M docs\IMPLEMENTATION_STATUS.md
+# A docs\LOCAL_VERIFY_2026-11-09_review9.txt (binary)
+# A docs\REVIEW_LOG_05.md
+# M docs\STEP_REPORT_04.md
+# M docs\TESTING.md
+# M tests\order_numbers.test.ts
+
+diff --printora a/CHANGELOG.md b/CHANGELOG.md
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -1,5 +1,8 @@
+ # Changelog
+ 
++## 0.1.0-d66-review9 — 2026-11-09
++- ChatGPT tekshiruvi (D-66 + lokal sinov rejimi, qabulga tavsiya — HA): K-25 — `STEP_REPORT_04.md` yakuniy holatga moslandi (001–008, 174/174), oraliq natijalar sana bilan ajratildi; K-26 — ROLLBACK da raqam qaytishi testi. Batafsil: `docs/REVIEW_LOG_05.md`. Testlar: 173 → 174.
++
+ ## 0.1.0-d66-testmode — 2026-11-09
+ - PO qarori: lokal sinov rejimi `PRINTORA_LOCAL_TEST_MODE=1` (server tomonda, production'da ishga tushish rad etiladi); forma orqali yaratilgan tashkilot/mas'ul/kitob `is_test` ini faqat server belgilaydi. `008_test_data_separation.sql`: `is_test` o'zgarmaydi, a'zolik, buyurtma qatori va muallifida sinov/haqiqiy aralashmaydi (mavjud ma'lumot o'zgarmagan). Sariq ogohlantirish banneri. Batafsil: `docs/STEP_REPORT_04.md` §4a. Testlar: 157 → 173.
+ 
+
+diff --printora a/docs/IMPLEMENTATION_STATUS.md b/docs/IMPLEMENTATION_STATUS.md
+--- a/docs/IMPLEMENTATION_STATUS.md
++++ b/docs/IMPLEMENTATION_STATUS.md
+@@ -110,6 +110,7 @@
+ ## Ochiq
+ - **Savollar (OPEN_QUESTIONS v1.8):** Q-04, Q-06, Q-18, Q-31, Q-32, Q-43, Q-44, Q-47. Q-50 — PO qarori berildi (2026-11-09), D-66 bilan amalga oshiriladi; Q-51 yopilgan.
+ - **ChatGPT 3-qadam tekshiruvi:** K-22, K-23, K-24 — Claude tuzatdi, **ChatGPT tasdiqladi (2026-11-09)**; ChatGPT tavsiyasi: 3-qadamni v0.1 lokal ishlab chiqish bosqichi sifatida qabul qilish mumkin (production, hosting, haqiqiy mijoz va to'lovlarga ruxsat emas; D-55 siz haqiqiy yetkazib berish yo'q). Matn — `docs/REVIEW_LOG_04.md`. **3-qadamni qabul qilish — PO qarori kutilmoqda.**
++- **ChatGPT D-66 + lokal sinov rejimi tekshiruvi (2026-11-09):** qabul qilishga texnik tavsiya — HA; K-25 (hisobotdagi eski raqamlar) va K-26 (ROLLBACK testi) — Claude tuzatdi, `npm run verify` ALL PASSED 174/174 (`docs/LOCAL_VERIFY_2026-11-09_review9.txt`), ChatGPT tasdig'i kutilmoqda. `docs/REVIEW_LOG_05.md`. **D-66 va lokal sinov rejimini qabul qilish — PO qarori kutilmoqda.**
+ - **K-23 cheklovi (production uchun):** «Yetkazildi» taqiqi server darajasida; ma'lumotlar bazasi darajasida emas.
+ - **K-21 texnik eslatmalari** (OPEN_QUESTIONS v1.8 §15, 2–4): verify'dan oldin `db:setup`; `.env.example` porti; npm `esbuild` ogohlantirishi.
+ - **Cheklovlar:** D-55 (QR + imzo) — production'dan oldin majburiy; D-60 (Telegram) — alohida qadam.
+
+diff --printora a/docs/REVIEW_LOG_05.md b/docs/REVIEW_LOG_05.md
+--- /dev/null
++++ b/docs/REVIEW_LOG_05.md
+@@ -1,0 +1,38 @@
++# Tekshiruv jurnali №5 — ChatGPT: D-66 va lokal sinov rejimi (2026-11-09)
++
++**Tekshiruvchi:** ChatGPT. **Tuzatuvchi:** Claude Code, Product Owner kompyuterida (D-67). Oldingi jurnallar (`REVIEW_LOG_01…04.md`) o'zgartirilmadi.
++**Tekshirilgan paket:** `PRINTORA_v0.1_d66_testmode_review9_ChatGPT.zip` (SHA-256 `55CEF0C91BCFBCECBFA7C18C955B7468DB42A2D44C6F9DBA9EF195F46054BED3`) — migratsiyalar 001–008, testlar 173/173.
++
++## ChatGPT yakuniy xulosasi (PO orqali, so'zma-so'z)
++
++> D-66 va lokal sinov rejimi
++> Qabul qilishga tavsiya
++> HA
++> PRINTORA — Kitob buyurtmalari v0.1 doirasida lokal ishlab chiqish bosqichi sifatida texnik qabul qilishni tavsiya qilaman.
++> Asosiy talablar, DB himoyalari, servis mantiqi va testlar bir-biriga mos. K-25 va K-26 ni hujjat hamda test sifati uchun tuzatish tavsiya qilinadi.
++> Cheklovlar saqlanadi:
++>
++> * Faqat PO kompyuteridagi lokal ishlab chiqish.
++> * Production va hostingga ruxsat emas.
++> * Haqiqiy mijozlar va real to'lovlar bilan ishlashga ruxsat emas.
++> * D-55 — QR skaneri va mijoz elektron imzosi bajarilmaguncha haqiqiy yetkazib berish jarayoni ishga tushirilmaydi.
++
++- Bu **texnik tavsiya** (K-22: «ChatGPT xulosasi — faqat texnik tavsiya»). D-66 va lokal sinov rejimini qabul qilish — Product Owner qarori; hali berilmagan.
++
++## Topilmalar
++
++Topilmalar matni PO orqali keyinroq olindi (2026-11-09). ChatGPT izohi: «K-25 hujjat tuzatishi, K-26 esa test qo'shish vazifasi. Ular D-66 biznes talablarini o'zgartirmaydi.»
++
++| ID | Jiddiylik | Topilma (qisqa) | Xulosam | Nima qilindi | Dalil | Holat |
++|---|---|---|---|---|---|---|
++| K-25 | O'rta | `STEP_REPORT_04.md` yuqori qismida 001–007 / 157/157, §4a da 001–008 / 173/173 — bitta hujjatda ikki xil holat | To'g'ri | Sarlavha ostiga **yakuniy holat** bloki (oxirgi verify: 001–008, 174/174, typecheck OK, build OK, ALL PASSED, dalil fayli); §3 boshida yakuniy natija; oraliq natijalar §3.1 da **sana (UTC) va dalil fayli bilan** tarixiy jadvalga ajratildi; «Kod farqi» qatori va brauzer izohi joriy holatga moslandi | `docs/STEP_REPORT_04.md` sarlavha, §3, §3.1, §5 | TUZATILDI — ChatGPT tasdig'i kutilmoqda |
++| K-26 | Past | Muvaffaqiyatli INSERT dan keyin qo'lda ROLLBACK qilinganda hisoblagich qaytishi alohida isbotlanmagan | To'g'ri | `order_numbers.test.ts` ga test: hisoblagich qiymati (egasi rol orqali) o'qiladi → tranzaksiyada to'liq buyurtma (sarlavha + qator) yoziladi, berilgan raqam tekshiriladi → ataylab ROLLBACK → hisoblagich avvalgi qiymatda, buyurtma yo'q → keyingi buyurtma o'sha raqamni oladi. Ikki holat: hisoblagichi bor tashkilot (OB: 1 → 2 berildi → 1 → keyingi OB-000002) va birinchi buyurtmasi bekor qilingan tashkilot (hisoblagich qatori ham qaytadi → OA-000001, OA-000002) — takror ham, bo'shliq ham yo'q | `tests/order_numbers.test.ts` «K-26: …» | TUZATILDI — ChatGPT tasdig'i kutilmoqda |
++
++**Teskari tekshiruvlar (K-26, test bazasida):** raqam triggeri o'chirildi → K-26 testi yiqildi; hisoblagich +2 qadam bilan ishlaydigan qilib buzildi (bo'shliq) → yiqildi; asl funksiya qaytarilganda `order_numbers.test.ts` 13/13.
++
++## Tekshiruv
++`npm run verify` (PO kompyuteri, 2026-11-09T06:05Z): db:setup OK; migratsiyalar **001–008**; **Test Files 13 passed, Tests 174 passed (174)**; typecheck OK; build OK; **RESULT: ALL PASSED**. Dalil: `docs/LOCAL_VERIFY_2026-11-09_review9.txt`. Avvalgi `LOCAL_VERIFY_*` fayllari o'zgarmagan (hash bilan tekshirildi).
++
++## O'zgargan fayllar
++`tests/order_numbers.test.ts` (K-26 testi); `docs/STEP_REPORT_04.md` (K-25); shu jurnal; `docs/IMPLEMENTATION_STATUS.md`, `docs/TESTING.md`, `CHANGELOG.md`; yangi `docs/LOCAL_VERIFY_2026-11-09_review9.txt`. Ilova kodi, migratsiyalar va ma'lumotlar bazasi ma'lumotlari o'zgarmadi; production'ga tegilmadi.
++
+
+diff --printora a/docs/STEP_REPORT_04.md b/docs/STEP_REPORT_04.md
+--- a/docs/STEP_REPORT_04.md
++++ b/docs/STEP_REPORT_04.md
+@@ -1,8 +1,10 @@
+ # Qadam hisoboti №4 — D-66: tashkilot bo'yicha buyurtma raqamlari (Q-50 prefiks)
+ 
+-**Sana:** 2026-11-09 · **Muallif:** Claude Code, Product Owner kompyuterida (D-67) · **Kod holati:** migratsiyalar 001–007, testlar **157/157**, `npm run verify` — §3.
++**Sana:** 2026-11-09 · **Muallif:** Claude Code, Product Owner kompyuterida (D-67)
++
++> **Yakuniy holat (oxirgi `npm run verify`, 2026-11-09T06:05Z; K-25):** migratsiyalar **001–008**; testlar **174/174** (13 fayl); typecheck — OK; build — OK; **RESULT: ALL PASSED**. Dalil: `docs/LOCAL_VERIFY_2026-11-09_review9.txt`. Qamrov: D-66 (§1–§3), lokal sinov rejimi va sinov/haqiqiy ajratish (§4a), ChatGPT tekshiruvi K-25/K-26 tuzatishlari (`docs/REVIEW_LOG_05.md`). Hujjatdagi boshqa raqamlar — sanasi ko'rsatilgan oraliq natijalar (§3.1).
+ **Asos (so'zma-so'z — `docs/IMPLEMENTATION_STATUS.md`):** D-66 (ACCEPTED—DETAILS OPEN); Q-50 PO qarori (2026-11-09): prefiksni ro'yxatdan o'tkazishda PRINTORA xodimi beradi, 2–4 katta lotin harfi, har tashkilotda boshqacha, keyin o'zgarmaydi; PO qarori 2026-11-09, 4-band: sinov buyurtmalarini qayta raqamlash mumkin, prefiks majburiy; PO javobi «Qabul, D-66 boshla» (3-qadam qabul qilindi, D-66 boshlandi). D-65/D-67 — faqat lokal, PO kompyuterida.
+-**Kod farqi:** `docs/REVIEW_07.diff` (review6 → D-66); `docs/REVIEW_08.diff` (review6 → D-66 + lokal sinov rejimi, §4a). **Verify:** `docs/LOCAL_VERIFY_2026-11-09_d66.txt` (157/157), `docs/LOCAL_VERIFY_2026-11-09_testmode.txt` (173/173, migratsiyalar 001–008).
++**Kod farqi:** `docs/REVIEW_08.diff` (review6 → D-66 + lokal sinov rejimi; ChatGPT tekshirgan paket bilan bir xil holat); K-26 testi undan keyin qo'shildi (`docs/REVIEW_LOG_05.md`). Tarixiy: `docs/REVIEW_07.diff` (review6 → faqat D-66).
+ 
+ ## 1. Nima qilindi
+ 
+@@ -28,12 +30,21 @@
+ | Global `orders.number` | Ichki ustun sifatida qoldi, ko'rsatilmaydi |
+ 
+ ## 3. Testlar
+-- **157/157** (12 fayl): oldingi 144 + `tests/order_numbers.test.ts` (12) + verify himoyasi (1). Moslashtirilgan: `books.test.ts` (prefiks bilan ro'yxatdan o'tkazish), `review4_fixes.test.ts` (`OB-000002`), `verify_guard.test.ts`, `helpers.ts` (fikstura prefikslari `OA`, `OB`). Typecheck — muvaffaqiyatli.
+-- `order_numbers.test.ts`: kod formati; validatsiya (2–4 harf, raqam/kirill/belgi/bo'sh rad, majburiy); ro'yxatdan o'tkazish va band prefiks (servis va API 409, yarim yaratilgan yozuv qolmaydi); bazada majburiy/format/noyoblik; prefiksni xodim ham, egasi rol ham o'zgartira olmaydi; tashkilotlar alohida sanaydi (OA-000001 va OB-000002 bir vaqtda); PRINTORA mijoz nomidan buyurtmasi mijoz ketma-ketligida; 10 ta parallel buyurtma → 1…10; chaqiruvchi raqam tanlay olmaydi, o'zgartira olmaydi; rad etilgan buyurtma raqam yemaydi; hisoblagich jadvali ilovaga yopiq; global raqam qaytarilmaydi.
+-- **Teskari tekshiruvlar** (test bazasida): raqam triggeri o'chirildi → 12 test yiqildi; prefiks o'zgarmaslik triggeri o'chirildi → 1; hisoblagichga runtime rolga SELECT berildi → 1; prefiks noyobligi olib tashlandi → 1; qaytarilganda 12/12.
+-- **Brauzerda:** PRINTORA ro'yxatida `TAA-000001`, `TAA-000002`; mijoz formasida «Buyurtma raqami prefiksi» maydoni. Muvaffaqiyatli ro'yxatdan o'tkazish brauzerda sinalmadi — forma orqali yaratilgan tashkilot `is_test` belgisisiz bo'ladi va asosiy bazaga soxta «haqiqiy» yozuv qo'shilardi; avtomatik testlar bilan tasdiqlangan.
+-- `npm run verify` natijasi — `docs/LOCAL_VERIFY_2026-11-09_d66.txt` (§5 ga qarang).
++**Yakuniy: 174/174 (13 fayl), migratsiyalar 001–008, typecheck va build — OK** (`docs/LOCAL_VERIFY_2026-11-09_review9.txt`). Tarkibi: 3-qadam yakunidagi 144 + `order_numbers.test.ts` (13, shu jumladan K-26) + `test_mode.test.ts` (16) + verify himoyasi (1).
+ 
++### 3.1. Oraliq natijalar (tarixiy, sana bilan)
++| Sana (UTC) | Holat | Migratsiyalar | Testlar | Dalil |
++|---|---|---|---|---|
++| 2026-11-09 04:44 | D-66 (§1–§3) | 001–007 | 157/157 | `LOCAL_VERIFY_2026-11-09_d66.txt` |
++| 2026-11-09 05:19 | + lokal sinov rejimi (§4a) | 001–008 | 173/173 | `LOCAL_VERIFY_2026-11-09_testmode.txt` — ChatGPT tekshirgan paket |
++| 2026-11-09 06:05 | + K-26 testi (yakuniy) | 001–008 | 174/174 | `LOCAL_VERIFY_2026-11-09_review9.txt` |
++
++### 3.2. D-66 testlari
++- D-66 bosqichidagi o'zgarishlar (2026-11-09 04:44 holati): oldingi 144 + `tests/order_numbers.test.ts` (12) + verify himoyasi (1). Moslashtirilgan: `books.test.ts` (prefiks bilan ro'yxatdan o'tkazish), `review4_fixes.test.ts` (`OB-000002`), `verify_guard.test.ts`, `helpers.ts` (fikstura prefikslari `OA`, `OB`). Typecheck — muvaffaqiyatli.
++- `order_numbers.test.ts`: kod formati; validatsiya (2–4 harf, raqam/kirill/belgi/bo'sh rad, majburiy); ro'yxatdan o'tkazish va band prefiks (servis va API 409, yarim yaratilgan yozuv qolmaydi); bazada majburiy/format/noyoblik; prefiksni xodim ham, egasi rol ham o'zgartira olmaydi; tashkilotlar alohida sanaydi (OA-000001 va OB-000002 bir vaqtda); PRINTORA mijoz nomidan buyurtmasi mijoz ketma-ketligida; 10 ta parallel buyurtma → 1…10; chaqiruvchi raqam tanlay olmaydi, o'zgartira olmaydi; rad etilgan buyurtma raqam yemaydi; **K-26:** muvaffaqiyatli yozilgan (sarlavha + qator) buyurtma tranzaksiyasi ataylab ROLLBACK qilinsa, hisoblagich avvalgi qiymatiga qaytadi (hisoblagichi bor tashkilot ham, birinchi buyurtmasi bekor qilingan tashkilot ham), keyingi buyurtma o'sha raqamni oladi — takror ham, bo'shliq ham yo'q; hisoblagich jadvali ilovaga yopiq; global raqam qaytarilmaydi.
++- **Teskari tekshiruvlar** (test bazasida): raqam triggeri o'chirildi → 12 test yiqildi; prefiks o'zgarmaslik triggeri o'chirildi → 1; hisoblagichga runtime rolga SELECT berildi → 1; prefiks noyobligi olib tashlandi → 1; qaytarilganda 12/12. K-26: raqam triggeri o'chirildi → K-26 testi yiqildi; hisoblagich +2 qadam bilan (bo'shliq) qilindi → yiqildi; qaytarilganda 13/13.
++- **Brauzerda:** PRINTORA ro'yxatida `TAA-000001`, `TAA-000002`; mijoz formasida «Buyurtma raqami prefiksi» maydoni; sinov rejimi banneri (§4a). Muvaffaqiyatli ro'yxatdan o'tkazish brauzerda sinalmadi (2026-11-09 04:44 da forma `is_test` ni belgilamas edi — §4a da hal qilindi); avtomatik testlar bilan tasdiqlangan.
++
+ ## 4. Ochiq savollar / eslatmalar
+ 1. ~~Forma orqali ro'yxatdan o'tkazilgan tashkilot `is_test = false` bo'ladi~~ — **hal qilindi**, §4a.
+ 2. K-23 cheklovi (production): «Yetkazildi» taqiqi server darajasida.
+@@ -50,5 +61,5 @@
+ - **Cheklov:** oddiy lokal rejimda yaratilgan haqiqiy tashkilot hozircha buyurtma bera olmaydi (katalogdagi barcha kitoblar sinov) — PO tanlovi bo'yicha qat'iy ajratishning kutilgan natijasi.
+ 
+ ## 5. O'zgarmagan hujjatlar
+-`PRINTORA_DOCS_v1.8.zip` (baseline) o'zgartirilmadi. `STEP_REPORT_01…03.md`, `REVIEW_LOG_01…04.md`, `REVIEW_01…06.diff`, mavjud `LOCAL_VERIFY_*` fayllari — o'zgarmagan.
++`PRINTORA_DOCS_v1.8.zip` (baseline) o'zgartirilmadi. `STEP_REPORT_01…03.md`, `REVIEW_LOG_01…04.md`, `REVIEW_01…08.diff`, avvalgi `LOCAL_VERIFY_*` fayllari — o'zgarmagan.
+ 
+
+diff --printora a/docs/TESTING.md b/docs/TESTING.md
+--- a/docs/TESTING.md
++++ b/docs/TESTING.md
+@@ -1,7 +1,7 @@
+ # Testlar
+ 
+ ```bash
+-npm test         # 173 ta test
++npm test         # 174 ta test
+ npm run verify   # mustaqil tekshiruv: test bazasi noldan + test + typecheck + build → docs/LOCAL_VERIFY_<sana>.txt, printora_test bazasida
+ npm run typecheck
+ ```
+@@ -17,7 +17,7 @@
+ | tests/review4_fixes.test.ts | Tekshiruv №4: K-14 muallif va kanal bazada tekshiriladi; K-15 xodim faqat status va updated_at ni o'zgartiradi |
+ | tests/order_status.test.ts | 3-qadam: holatlar ketma-ketligi, sakrash/orqaga/yakuniy holatdan o'tish rad, bosmadan keyin bekor qilish yo'q, sabab majburiy, faqat PRINTORA xodimi, parallel bosish (bittasi yutadi), tarixni qo'lda yozish/o'zgartirish/o'chirish rad, tarix tenant izolyatsiyasi, mijozga xodim ismi ko'rinmaydi, holat filtri |
+ | tests/review5_fixes.test.ts | ChatGPT 3-qadam tekshiruvi: K-23 «Yetkazildi» faqat `ALLOW_UNVERIFIED_DELIVERY=1` va production emas (servis, API 422); K-24 `orders.manage` faqat PLATFORM_OWNER va PRINTORA_ADMIN — mijoz OWNER/ADMIN 403, sessiyasiz 401, begona Origin 403, bazada boshqa ichki rol yo'q |
+-| tests/order_numbers.test.ts | D-66 / Q-50: `TMA-000001` formati; prefiks validatsiyasi va majburiyligi; band prefiks (servis va API 409); bazada format/noyoblik; prefiks o'zgarmaydi; tashkilot bo'yicha alohida ketma-ketlik; parallel buyurtmalar; raqamni tanlab/o'zgartirib bo'lmaydi; rad etilgan buyurtma raqam yemaydi; hisoblagich ilovaga yopiq; global raqam qaytarilmaydi |
++| tests/order_numbers.test.ts | D-66 / Q-50: `TMA-000001` formati; prefiks validatsiyasi va majburiyligi; band prefiks (servis va API 409); bazada format/noyoblik; prefiks o'zgarmaydi; tashkilot bo'yicha alohida ketma-ketlik; parallel buyurtmalar; raqamni tanlab/o'zgartirib bo'lmaydi; rad etilgan buyurtma raqam yemaydi; K-26: muvaffaqiyatli yozilib keyin ROLLBACK qilingan buyurtma raqami hisoblagichga qaytadi (takror va bo'shliq yo'q); hisoblagich ilovaga yopiq; global raqam qaytarilmaydi |
+ | tests/test_mode.test.ts | Lokal sinov rejimi (`PRINTORA_LOCAL_TEST_MODE`): faqat `1` va production emas; production'da server ishga tushmaydi; sinov/oddiy/production rejimida `is_test`; API orqali `is_test` ni soxtalashtirib bo'lmaydi; sinov va haqiqiy ma'lumot aralashmaydi (servis va baza: `is_test` o'zgarmaydi, a'zolik, buyurtma qatori, buyurtma muallifi) |
+ | tests/verify_guard.test.ts | K-18/K-20: verify faqat belgilangan test bazasini, barcha jadvallarida faqat test ma'lumotlari bo'lsa o'chiradi; noma'lum jadval va belgisiz baza — rad |
+ | tests/books.test.ts | Pul va telefon formatlari; katalog filtri; narx tarixi va buyurtma snapshoti (D-37); mijoz ro'yxatdan o'tkazish (D-64) |
+
+diff --printora a/tests/order_numbers.test.ts b/tests/order_numbers.test.ts
+--- a/tests/order_numbers.test.ts
++++ b/tests/order_numbers.test.ts
+@@ -120,6 +120,43 @@
+     expect((await placeOrder(B(), f.orgB, one())).code).toBe("OB-000002");
+   });
+ 
++  it("K-26: an order written successfully but then ROLLED BACK returns its number to the counter", async () => {
++    /** Counter value read by the owner role (the application role has no access to the counter table). */
++    const counter = (orgId: string) => owner(async (c) => {
++      await c.query("begin");
++      await c.query("select set_config('app.zone','internal',true)");
++      const r = await c.query("select last_number from order_number_counters where org_id = $1", [orgId]);
++      await c.query("rollback");
++      return r.rows[0]?.last_number ?? null;
++    });
++    const ROLLBACK = new Error("deliberate rollback after a successful INSERT");
++    /** Writes a complete, valid order (header + line), checks the number it got, then forces a rollback. */
++    const writeThenRollback = (orgId: string) => withContext(I(), async (db) => {
++      const o = await db.query("insert into orders(org_id, total_tiyin, created_by, placed_via) values ($1, 3500000, $2, 'PRINTORA') returning id, org_number", [orgId, f.admin]);
++      await db.query("insert into order_items(order_id, org_id, book_id, title_snapshot, unit_price_tiyin, quantity, line_total_tiyin) values ($1,$2,$3,'Book 1',3500000,1,3500000)", [o.rows[0].id, orgId, f.book1]);
++      seen.push(o.rows[0].org_number);
++      throw ROLLBACK; // withContext() rolls the whole transaction back
++    });
++    const seen: number[] = [];
++
++    // 1) organisation with an existing counter (org B: fixture order OB-000001 → last_number 1)
++    expect(await counter(f.orgB)).toBe(1);
++    await expect(writeThenRollback(f.orgB)).rejects.toBe(ROLLBACK);
++    expect(seen).toEqual([2]);                      // the INSERT succeeded and was given number 2 …
++    expect(await counter(f.orgB)).toBe(1);          // … but after ROLLBACK the counter is back to 1
++    expect(await withContext(I(), (db) => db.query("select count(*)::int n from orders where org_id = $1", [f.orgB])).then((r) => r.rows[0].n)).toBe(1);
++    expect((await placeOrder(B(), f.orgB, one())).code).toBe("OB-000002"); // the rolled-back number is reused: no gap
++    expect(await counter(f.orgB)).toBe(2);
++
++    // 2) organisation whose first ever order is rolled back: the counter row itself is rolled back too
++    expect(await counter(f.orgA)).toBeNull();
++    await expect(writeThenRollback(f.orgA)).rejects.toBe(ROLLBACK);
++    expect(seen).toEqual([2, 1]);
++    expect(await counter(f.orgA)).toBeNull();
++    expect((await placeOrder(A(), f.orgA, one())).code).toBe("OA-000001");
++    expect((await placeOrder(A(), f.orgA, one())).code).toBe("OA-000002"); // no duplicate, no gap
++  });
++
+   it("the counter table is not readable or writable by the application role", async () => {
+     await expectPgError(withContext(I(), (db) => db.query("select * from order_number_counters")), PG.denied);
+     await expectPgError(withContext(I(), (db) => db.query("update order_number_counters set last_number = 0")), PG.denied);

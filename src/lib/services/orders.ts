@@ -1,0 +1,277 @@
+import { z } from "zod";
+import { withContext, type Ctx } from "@/lib/db";
+import { audit } from "@/lib/audit";
+import { orderCode } from "@/lib/orderNumber";
+import { DEBT_STATUSES } from "@/lib/services/payments";
+import { formatPhone, normalizePhone } from "@/lib/phone";
+
+export const ORDER_STATUSES = ["NEW", "CONFIRMED", "PRINTING", "READY", "DELIVERED", "CANCELLED"] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+export const MAX_LINES = 50;
+export const MAX_QTY = 10000;
+
+const line = z.object({
+  bookId: z.string().uuid(),
+  quantity: z.coerce.number().int("Butun son bo‘lishi kerak").min(1, "Kamida 1 dona").max(MAX_QTY, `Ko‘pi bilan ${MAX_QTY} dona`),
+});
+
+/**
+ * Presentation demo (PO 10.11.2026): checkout asks for recipient, phone and delivery address.
+ * There are no delivery columns yet (that needs a migration and PO approval), so the server writes
+ * them into the order note in a fixed, readable form. Optional — the API works without it as before.
+ */
+export const deliveryInput = z.object({
+  name: z.string().trim().min(2, "Ism-familiyani yozing").max(120),
+  phone: z.string().transform((s, c) => {
+    const p = normalizePhone(s);
+    if (!p) { c.addIssue({ code: z.ZodIssueCode.custom, message: "Telefon raqami noto‘g‘ri (masalan: 90 123 45 67)" }); return z.NEVER; }
+    return p;
+  }),
+  address: z.string().trim().min(5, "Yetkazish manzilini yozing").max(300),
+});
+export type DeliveryInput = z.infer<typeof deliveryInput>;
+const MAX_NOTE = 1000;
+
+export const orderInput = z.object({
+  items: z.array(line).min(1, "Kamida bitta kitob tanlang").max(MAX_LINES, `Ko‘pi bilan ${MAX_LINES} xil kitob`)
+    .refine((a) => new Set(a.map((x) => x.bookId)).size === a.length, "Bir kitob ikki marta kiritilgan"),
+  note: z.string().trim().max(MAX_NOTE).optional().transform((s) => (s ? s : null)),
+  delivery: deliveryInput.optional(),
+});
+export type OrderInput = z.infer<typeof orderInput>;
+
+/** Order note as stored: delivery details first (if given), then the customer's comment; never over 1000 characters. */
+export function composeOrderNote(note: string | null, delivery?: DeliveryInput): string | null {
+  if (!delivery) return note;
+  const head = `Yetkazish manzili: ${delivery.address}\nQabul qiluvchi: ${delivery.name}, ${formatPhone(delivery.phone)}`;
+  if (!note) return head;
+  const room = MAX_NOTE - head.length - "\nIzoh: ".length;
+  return room > 0 ? `${head}\nIzoh: ${note.slice(0, room)}` : head;
+}
+
+export const internalOrderInput = orderInput.extend({ orgId: z.string().uuid("Mijozni tanlang") });
+
+export class OrderError extends Error {
+  constructor(
+    public code: "book_unavailable" | "org_unavailable" | "not_found" | "status_not_allowed" | "status_conflict" | "delivery_evidence_required" | "test_data_mix" | "has_payments",
+    message: string,
+    public current?: OrderStatus,
+  ) { super(message); }
+}
+
+/**
+ * Step 3 — allowed status changes (v0.1 technical default, PROPOSED DEFAULT; mirrors
+ * order_status_allowed() in db/migrations/006_order_status.sql, which the database enforces).
+ * Cancelling after printing has started needs D-57 (PROPOSED DEFAULT) and is not offered in v0.1.
+ */
+export const STATUS_FLOW: Record<OrderStatus, readonly OrderStatus[]> = {
+  NEW: ["CONFIRMED", "CANCELLED"],
+  CONFIRMED: ["PRINTING", "CANCELLED"],
+  PRINTING: ["READY"],
+  READY: ["DELIVERED"],
+  DELIVERED: [],
+  CANCELLED: [],
+};
+export const MAX_STATUS_NOTE = 500;
+
+/**
+ * K-23 (PO decision 2026-11-09): D-55 handover evidence (QR scan + customer e-signature) is not
+ * implemented yet, so marking an order DELIVERED without evidence is allowed ONLY in local testing:
+ * ALLOW_UNVERIFIED_DELIVERY=1 and NODE_ENV is not "production". Otherwise the server refuses.
+ * D-55 must be implemented before any real (production) use.
+ */
+export function unverifiedDeliveryAllowed(env: Record<string, string | undefined> = process.env): boolean {
+  return env.ALLOW_UNVERIFIED_DELIVERY === "1" && env.NODE_ENV !== "production";
+}
+
+export const statusInput = z.object({
+  from: z.enum(ORDER_STATUSES),
+  to: z.enum(ORDER_STATUSES),
+  note: z.string().trim().max(MAX_STATUS_NOTE, `Ko‘pi bilan ${MAX_STATUS_NOTE} belgi`).optional().transform((s) => (s ? s : null)),
+}).superRefine((v, c) => {
+  if (v.to === "CANCELLED" && !v.note) c.addIssue({ code: "custom", path: ["note"], message: "Bekor qilish sababini yozing" });
+});
+export type StatusInput = z.infer<typeof statusInput>;
+
+/**
+ * Changes an order status (PRINTORA staff only). `from` is the status the user saw: if the order
+ * was changed meanwhile, nothing is written and status_conflict is returned (no lost updates).
+ * The database checks the transition again and writes the history row itself (trigger).
+ */
+export async function changeOrderStatus(ctx: Ctx, id: string, input: StatusInput): Promise<{ status: OrderStatus }> {
+  if (ctx.zone !== "internal") throw new OrderError("status_not_allowed", "Holatni faqat PRINTORA xodimi o‘zgartiradi");
+  if (!STATUS_FLOW[input.from].includes(input.to)) throw new OrderError("status_not_allowed", "Bu holatga o‘tkazib bo‘lmaydi");
+  if (input.to === "DELIVERED" && !unverifiedDeliveryAllowed()) {
+    throw new OrderError("delivery_evidence_required", "«Yetkazildi» uchun topshirish dalili (QR va mijoz imzosi, D-55) kerak. Hozir faqat lokal sinov rejimida mumkin.");
+  }
+  return withContext(ctx, async (db) => {
+    await db.query("select set_config('app.status_note', $1, true)", [input.note ?? ""]);
+    // step 4: an order with active payments cannot be cancelled (009) — explain instead of a raw error
+    if (input.to === "CANCELLED") {
+      const p = await db.query("select count(*)::int n from payments where order_id = $1 and voided_at is null", [id]);
+      if (p.rows[0].n > 0) throw new OrderError("has_payments", "Buyurtmada to‘lov bor. Avval to‘lovlarni sabab bilan bekor qiling, keyin buyurtmani bekor qiling.");
+    }
+    const r = await db.query(
+      "update orders o set status = $2, updated_at = now() from organizations g where o.id = $1 and o.status = $3 and g.id = o.org_id returning o.org_id, o.org_number, g.order_prefix",
+      [id, input.to, input.from],
+    );
+    if (!r.rowCount) {
+      const cur = await db.query("select status from orders where id = $1", [id]);
+      if (!cur.rowCount) throw new OrderError("not_found", "Buyurtma topilmadi");
+      throw new OrderError("status_conflict", "Buyurtma holati boshqa xodim tomonidan o‘zgartirilgan. Sahifani yangilang.", cur.rows[0].status);
+    }
+    await audit(db, {
+      zone: ctx.zone, actorUserId: ctx.userId, orgId: r.rows[0].org_id, action: "order.status", entity: "order", entityId: id,
+      details: { code: orderCode(r.rows[0].order_prefix, r.rows[0].org_number), from: input.from, to: input.to, note: input.note },
+    });
+    return { status: input.to };
+  });
+}
+
+/**
+ * Places an order. Prices come ONLY from the database at the moment of ordering and are
+ * frozen into order_items (D-37); the client never sends prices.
+ * - zone "workspace": order for the caller's active organisation (RLS enforces org_id).
+ * - zone "internal": PRINTORA staff place an order on behalf of a customer (placed_via = PRINTORA).
+ */
+export async function placeOrder(ctx: Ctx, orgId: string, input: OrderInput): Promise<{ id: string; code: string; orgNumber: number; totalTiyin: number }> {
+  if (ctx.zone === "workspace" && ctx.orgId !== orgId) throw new Error("workspace order must target the active organisation");
+  return withContext(ctx, async (db) => {
+    const org = await db.query("select id, order_prefix, is_test from organizations where id = $1 and status = 'ACTIVE'", [orgId]);
+    if (!org.rowCount) throw new OrderError("org_unavailable", "Mijoz topilmadi yoki faol emas");
+    // PO 2026-11-09: a test account cannot place an order for a real organisation and vice versa
+    // (the database refuses it too — orders_test_data_separation)
+    if (ctx.userId) {
+      const u = await db.query("select is_test from users where id = $1", [ctx.userId]);
+      if (u.rowCount && u.rows[0].is_test !== org.rows[0].is_test) {
+        throw new OrderError("test_data_mix", "Sinov va haqiqiy ma’lumotlarni aralashtirib bo‘lmaydi: hisob va tashkilot turi har xil");
+      }
+    }
+
+    const ids = input.items.map((i) => i.bookId);
+    // K-13: shared lock per book (in id order). A price change takes the exclusive lock, so the
+    // price read here is the price in force when this order commits. Advisory locks need no UPDATE
+    // right, unlike FOR SHARE under RLS.
+    await db.query("select pg_advisory_xact_lock_shared(hashtextextended('book:' || x::text, 0)) from unnest($1::uuid[]) x order by x", [ids]);
+    // PO 2026-11-09: test organisations order only test books, real organisations only real books
+    // (also enforced by the database, 008_test_data_separation.sql)
+    const books = await db.query("select id, title, price_tiyin from books where id = any($1::uuid[]) and is_active and is_test = $2", [ids, org.rows[0].is_test]);
+    if (books.rowCount !== ids.length) throw new OrderError("book_unavailable", "Tanlangan kitoblardan biri katalogda yo‘q yoki yashirilgan");
+    const byId = new Map(books.rows.map((b) => [b.id as string, b]));
+
+    const lines = input.items.map((i) => {
+      const b = byId.get(i.bookId)!;
+      const unit = BigInt(b.price_tiyin);
+      return { bookId: i.bookId, title: b.title as string, unit, qty: i.quantity, total: unit * BigInt(i.quantity) };
+    });
+    const total = lines.reduce((s, l) => s + l.total, 0n);
+
+    const o = await db.query(
+      "insert into orders(org_id, total_tiyin, note, created_by, placed_via) values ($1,$2,$3,$4,$5) returning id, org_number",
+      [orgId, total.toString(), composeOrderNote(input.note, input.delivery), ctx.userId, ctx.zone === "internal" ? "PRINTORA" : "WORKSPACE"],
+    );
+    const { id, org_number: orgNumber } = o.rows[0]; // D-66: assigned by the database (per organisation)
+    const code = orderCode(org.rows[0].order_prefix, orgNumber);
+    for (const l of lines) {
+      await db.query(
+        `insert into order_items(order_id, org_id, book_id, title_snapshot, unit_price_tiyin, quantity, line_total_tiyin)
+         values ($1,$2,$3,$4,$5,$6,$7)`,
+        [id, orgId, l.bookId, l.title, l.unit.toString(), l.qty, l.total.toString()],
+      );
+    }
+    await audit(db, {
+      zone: ctx.zone, actorUserId: ctx.userId, orgId, action: "order.create", entity: "order", entityId: id,
+      details: { code, total_tiyin: total.toString(), lines: lines.length, placed_via: ctx.zone === "internal" ? "PRINTORA" : "WORKSPACE" },
+    });
+    return { id, code, orgNumber, totalTiyin: Number(total) };
+  });
+}
+
+export interface OrderRow {
+  /** D-66: displayed number, e.g. TMA-000001 (prefix + per-organisation sequence). */
+  code: string; orgNumber: number;
+  id: string; status: OrderStatus; totalTiyin: number; createdAt: Date;
+  placedVia: "WORKSPACE" | "PRINTORA"; orgId: string; orgName: string; lines: number; copies: number;
+  /** Step 4 (D-41): active payments and what is still owed (0 unless the order counts toward debt). */
+  paidTiyin: number; remainingTiyin: number;
+  orgPhone: string | null;
+}
+
+/** Payment state shown in lists: NONE (nothing to pay yet / cancelled), UNPAID, PARTIAL, PAID. */
+export function paymentState(o: Pick<OrderRow, "status" | "paidTiyin" | "remainingTiyin">): "NONE" | "UNPAID" | "PARTIAL" | "PAID" {
+  if (!(DEBT_STATUSES as readonly string[]).includes(o.status)) return "NONE";
+  if (o.remainingTiyin <= 0) return "PAID";
+  return o.paidTiyin > 0 ? "PARTIAL" : "UNPAID";
+}
+
+export async function listOrders(ctx: Ctx, filter: { orgId?: string; status?: OrderStatus } = {}): Promise<OrderRow[]> {
+  return withContext(ctx, async (db) => {
+    const r = await db.query(
+      `select o.id, o.org_number, g.order_prefix, o.status, o.total_tiyin, o.created_at, o.placed_via, o.org_id, g.name as org_name, g.contact_phone,
+              count(i.id)::int as lines, coalesce(sum(i.quantity), 0)::int as copies,
+              (select coalesce(sum(p.amount_tiyin), 0) from payments p where p.order_id = o.id and p.voided_at is null) as paid
+         from orders o join organizations g on g.id = o.org_id
+         left join order_items i on i.order_id = o.id
+        where ($1::uuid is null or o.org_id = $1)
+          and ($2::text is null or o.status = $2)
+        group by o.id, g.name, g.order_prefix, g.contact_phone
+        order by o.created_at desc
+        limit 200`,
+      [filter.orgId ?? null, filter.status ?? null],
+    );
+    return r.rows.map((x) => ({
+      id: x.id, code: orderCode(x.order_prefix, x.org_number), orgNumber: x.org_number, status: x.status, totalTiyin: Number(x.total_tiyin), createdAt: x.created_at,
+      placedVia: x.placed_via, orgId: x.org_id, orgName: x.org_name, lines: x.lines, copies: x.copies,
+      paidTiyin: Number(x.paid),
+      remainingTiyin: (DEBT_STATUSES as readonly string[]).includes(x.status) ? Number(x.total_tiyin) - Number(x.paid) : 0,
+      orgPhone: (x.contact_phone as string) ?? null,
+    }));
+  });
+}
+
+export async function getOrder(ctx: Ctx, id: string) {
+  return withContext(ctx, async (db) => {
+    const o = await db.query(
+      `select o.*, g.name as org_name, g.order_prefix, g.contact_phone as org_phone, g.address as org_address, u.full_name as creator
+         from orders o join organizations g on g.id = o.org_id
+         left join users u on u.id = o.created_by
+        where o.id = $1`,
+      [id],
+    );
+    if (!o.rowCount) return null;
+    const items = await db.query(
+      "select title_snapshot, unit_price_tiyin, quantity, line_total_tiyin from order_items where order_id = $1 order by title_snapshot",
+      [id],
+    );
+    // Status history. Staff names are shown only inside PRINTORA (like `creator`, which RLS already hides from customers).
+    const ev = await db.query(
+      `select e.from_status, e.to_status, e.note, e.changed_at, ${ctx.zone === "internal" ? "u.full_name" : "null"} as changed_by_name
+         from order_status_events e left join users u on u.id = e.changed_by
+        where e.order_id = $1
+        order by e.id`,
+      [id],
+    );
+    const x = o.rows[0];
+    return {
+      id: x.id as string, code: orderCode(x.order_prefix, x.org_number), orgNumber: x.org_number as number, status: x.status as OrderStatus, totalTiyin: Number(x.total_tiyin),
+      note: (x.note as string) ?? null, createdAt: x.created_at as Date, updatedAt: x.updated_at as Date,
+      placedVia: x.placed_via as "WORKSPACE" | "PRINTORA",
+      orgId: x.org_id as string, orgName: x.org_name as string, creator: (x.creator as string) ?? null,
+      orgPhone: (x.org_phone as string) ?? null, orgAddress: (x.org_address as string) ?? null,
+      items: items.rows.map((i) => ({ title: i.title_snapshot as string, unitTiyin: Number(i.unit_price_tiyin), quantity: i.quantity as number, totalTiyin: Number(i.line_total_tiyin) })),
+      history: ev.rows.map((e) => ({
+        from: e.from_status as OrderStatus, to: e.to_status as OrderStatus, note: (e.note as string) ?? null,
+        at: e.changed_at as Date, by: (e.changed_by_name as string) ?? null,
+      })),
+    };
+  });
+}
+
+/** Active customers and active books for the PRINTORA "new order" form. */
+export async function orderFormData(ctx: Ctx) {
+  return withContext(ctx, async (db) => ({
+    orgs: (await db.query("select id, name from organizations where status = 'ACTIVE' order by name")).rows as { id: string; name: string }[],
+    books: (await db.query("select id, title, subject, level, price_tiyin from books where is_active order by subject, title")).rows
+      .map((b) => ({ id: b.id as string, title: b.title as string, subject: b.subject as string, level: (b.level as string) ?? null, priceTiyin: Number(b.price_tiyin) })),
+  }));
+}
