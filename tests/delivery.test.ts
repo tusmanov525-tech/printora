@@ -68,7 +68,7 @@ describe("delivery details (011)", () => {
     const id = await place();
     expect(await err(change(id, { reason: "hech narsa" }))).toBe("delivery_unchanged");
     for (const [from, to] of [["NEW", "CONFIRMED"], ["CONFIRMED", "PRINTING"], ["PRINTING", "READY"], ["READY", "DELIVERED"]] as const) {
-      await changeOrderStatus(I(), id, statusInput.parse({ from, to }));
+      await changeOrderStatus(I(), id, statusInput.parse({ from, to, note: to === "DELIVERED" ? "Mijoz telefonda tasdiqladi" : undefined }));
     }
     expect(await err(change(id, { address: "Toshkent, Sergeli 2", reason: "kech qoldi" }))).toBe("delivery_final");
     const c2 = await place();

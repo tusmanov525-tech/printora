@@ -485,3 +485,7 @@ a.kpi:hover { text-decoration: none; border-color: var(--primary); }
 .success-meta { font-size: 14px; }
 .success-card p { margin: 4px 0 0; color: var(--muted); max-width: 420px; }
 .success-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }
+
+/* PO 13.11.2026: receipt confirmation */
+.receipt-box h2 { margin-top: 0; }
+.receipt-done { border-left: 4px solid var(--ok); }

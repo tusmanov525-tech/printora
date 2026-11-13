@@ -10,8 +10,8 @@ export { publicDemoActive } from "@/lib/testMode";
  * scripts/neon-setup.mjs on the dedicated demo database). A real database never carries that marker, so on a
  * real database the flag makes the server refuse to start instead of opening anything.
  *
- * While active it behaves like local test mode: new organisations/books are test data, the login code is
- * shown on screen (no SMS), and "Delivered" is allowed without D-55 evidence.
+ * While active it behaves like local test mode: new organisations/books are test data and the login code is
+ * shown on screen (no SMS).
  */
 export const DEMO_DB_MARKER = "PRINTORA_DEMO_DATABASE";
 type Env = Record<string, string | undefined>;

@@ -14,7 +14,9 @@ const A = () => ({ zone: "workspace" as const, orgId: f.orgA, userId: f.userA })
 const B = () => ({ zone: "workspace" as const, orgId: f.orgB, userId: f.userB });
 const I = () => ({ zone: "internal" as const, userId: f.admin });
 const myOrder = async () => (await placeOrder(A(), f.orgA, orderInput.parse({ items: [{ bookId: f.book1, quantity: 2 }] }))).id;
-const move = (id: string, from: OrderStatus, to: OrderStatus, note?: string) => changeOrderStatus(I(), id, statusInput.parse({ from, to, note }));
+// PO 13.11.2026 (012): staff confirm DELIVERED with a note how they know the books arrived
+const move = (id: string, from: OrderStatus, to: OrderStatus, note?: string) =>
+  changeOrderStatus(I(), id, statusInput.parse({ from, to, note: note ?? (to === "DELIVERED" ? "Mijoz telefonda tasdiqladi" : undefined) }));
 const errCode = (p: Promise<unknown>) => p.then(() => "ok", (e) => (e instanceof OrderError ? e.code : String(e)));
 const rawStatus = (ctx: Parameters<typeof withContext>[0], id: string, to: string) =>
   withContext(ctx, (db) => db.query("update orders set status = $2 where id = $1", [id, to]));

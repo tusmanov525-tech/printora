@@ -38,10 +38,9 @@ const lit = (s) => "'" + String(s).replace(/'/g, "''") + "'";
 const owner = new pg.Client({ connectionString: ownerUrl });
 await owner.connect();
 for (const [role, pw, extra] of [["printora_migrator", migratorPw, ""], ["printora_app", appPw, " noinherit"]]) {
-  const has = (await owner.query("select 1 from pg_roles where rolname = $1", [role])).rowCount;
-  await owner.query(has
-    ? `alter role ${role} login password ${lit(pw)} nosuperuser nobypassrls nocreaterole nocreatedb${extra}`
-    : `create role ${role} login password ${lit(pw)} nosuperuser nobypassrls nocreaterole nocreatedb${extra}`);
+  // existing roles are kept as they are (their passwords are in .env.neon); Neon does not allow altering their attributes
+  if ((await owner.query("select 1 from pg_roles where rolname = $1", [role])).rowCount) continue;
+  await owner.query(`create role ${role} login password ${lit(pw)} nosuperuser nobypassrls nocreaterole nocreatedb${extra}`);
 }
 // the Neon owner may create the database for printora_migrator only if it can SET ROLE to it
 await owner.query("grant printora_migrator to current_user with set true, inherit false").catch(() => undefined);

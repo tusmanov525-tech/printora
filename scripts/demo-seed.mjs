@@ -58,7 +58,9 @@ try {
   async function move(id, ...path) {
     for (const s of path) {
       await q("select set_config('app.status_note', $1, true)", [s === "CANCELLED" ? "Mijoz buyurtmani o‘zgartirmoqchi — yangisini beradi (DEMO)" : ""]);
-      await q("update orders set status = $2, updated_at = now() where id = $1", [id, s]);
+      // 012: DELIVERED needs a receipt record — in the demo, staff confirmed it by phone
+      if (s === "DELIVERED") await q("update orders set status = $2, updated_at = now(), received_via = 'STAFF', received_note = 'Mijoz telefonda tasdiqladi (DEMO)' where id = $1", [id, s]);
+      else await q("update orders set status = $2, updated_at = now() where id = $1", [id, s]);
     }
   }
   async function payment(o, ord, som, method, ago, note = null) {

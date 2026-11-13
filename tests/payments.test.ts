@@ -25,7 +25,9 @@ const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tashkent"
 const pay = (amount: string, extra: Partial<{ method: string; paidOn: string; note: string }> = {}) =>
   paymentInput.parse({ amount, method: "CASH", paidOn: today(), ...extra });
 const err = (p: Promise<unknown>) => p.then(() => "ok", (e) => (e instanceof PaymentError || e instanceof OrderError ? e.code : String(e)));
-const move = (id: string, from: OrderStatus, to: OrderStatus, note?: string) => changeOrderStatus(I(), id, statusInput.parse({ from, to, note }));
+// PO 13.11.2026 (012): staff confirm DELIVERED with a note how they know the books arrived
+const move = (id: string, from: OrderStatus, to: OrderStatus, note?: string) =>
+  changeOrderStatus(I(), id, statusInput.parse({ from, to, note: note ?? (to === "DELIVERED" ? "Mijoz telefonda tasdiqladi" : undefined) }));
 /** Order of org A: 2 × 35 000 so'm = 70 000 so'm = 7 000 000 tiyin, moved to CONFIRMED. */
 async function confirmedOrder() {
   const id = (await placeOrder(A(), f.orgA, orderInput.parse({ items: [{ bookId: f.book1, quantity: 2 }] }))).id;

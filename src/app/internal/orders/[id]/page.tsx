@@ -6,7 +6,7 @@ import PaymentsPanel from "@/components/PaymentsPanel";
 import { requireInternal } from "@/lib/auth/server";
 import { hasPermission } from "@/lib/auth/permissions";
 import DeliveryEditor from "@/components/DeliveryEditor";
-import { DELIVERY_FINAL, getOrder, STATUS_FLOW, unverifiedDeliveryAllowed } from "@/lib/services/orders";
+import { DELIVERY_FINAL, getOrder, STATUS_FLOW } from "@/lib/services/orders";
 import { listPayments, orderBalance } from "@/lib/services/payments";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +20,7 @@ export default async function InternalOrderPage({ params, searchParams }: { para
   const payments = await listPayments(ctx, id);
   const balance = orderBalance(order.status, order.totalTiyin, payments);
   const actions = hasPermission(s.internalRole, "orders.manage")
-    ? <OrderStatusActions key={order.status} orderId={order.id} status={order.status} next={STATUS_FLOW[order.status]} deliveryAllowed={unverifiedDeliveryAllowed()} />
+    ? <OrderStatusActions key={order.status} orderId={order.id} status={order.status} next={STATUS_FLOW[order.status]} />
     : undefined;
   return (
     <OrderDetail order={order} back="/internal/orders" created={(await searchParams).created === "1"} showOrg actions={actions}

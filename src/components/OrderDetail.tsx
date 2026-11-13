@@ -49,6 +49,17 @@ export default function OrderDetail({ order, back, created, showOrg, actions, pa
               <tfoot><tr><td colSpan={3}>{t("orders.total")}</td><td className="num">{formatUZS(order.totalTiyin)}</td></tr></tfoot>
             </table>
           </div>
+          {order.receipt && (
+            <div className="card receipt-done">
+              <div className="card-head"><h2>{t("receipt.title")}</h2></div>
+              <dl className="kv">
+                <dt>{t("orders.status")}</dt><dd><strong>{order.receipt.via === "CUSTOMER" ? t("receipt.viaCustomer") : t("receipt.viaStaff")}</strong>{order.receipt.by ? ` (${order.receipt.by})` : ""}</dd>
+                {order.receipt.name && (<><dt>{t("receipt.name")}</dt><dd>{order.receipt.name}</dd></>)}
+                <dt>{t("receipt.at")}</dt><dd>{formatDateTime(order.receipt.at)}</dd>
+                {order.receipt.note && (<><dt>{order.receipt.via === "STAFF" ? t("receipt.staffHow") : t("orders.note")}</dt><dd>{order.receipt.note}</dd></>)}
+              </dl>
+            </div>
+          )}
           <div className="card">
             <div className="card-head"><h2>{t("delivery.title")}</h2></div>
             {order.delivery ? (

@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 import OrderDetail from "@/components/OrderDetail";
 import PaymentsPanel from "@/components/PaymentsPanel";
+import ReceiptConfirm from "@/components/ReceiptConfirm";
 import { requireWorkspace } from "@/lib/auth/server";
 import { getOrder } from "@/lib/services/orders";
 import { listPayments, orderBalance } from "@/lib/services/payments";
@@ -18,6 +19,7 @@ export default async function MyOrderPage({ params, searchParams }: { params: Pr
   const balance = orderBalance(order.status, order.totalTiyin, payments);
   return (
     <OrderDetail order={order} back="/workspace/orders" created={(await searchParams).created === "1"}
+      actions={order.status === "READY" ? <ReceiptConfirm orderId={order.id} defaultName={order.delivery?.name ?? s.fullName} /> : undefined}
       payments={<PaymentsPanel orderId={order.id} status={order.status} totalTiyin={order.totalTiyin} {...balance} payments={payments} canManage={false} />} />
   );
 }

@@ -208,6 +208,13 @@ const uzLatn = {
       types: { CENTER: "O‘quv markazi", SCHOOL: "Maktab", TUTOR: "Repetitor" }, purchasesHint: "Tasdiqlangan buyurtmalar",
     },
   },
+  receipt: {
+    customerTitle: "Kitoblarni oldingizmi?", customerHint: "Kitoblar qo‘lingizga yetib kelgach, shu yerda tasdiqlang.",
+    customerButton: "Kitoblarni oldim", name: "Kim qabul qildi", note: "Izoh (ixtiyoriy)", notePh: "Masalan: hammasi joyida",
+    confirm: "Tasdiqlash", title: "Qabul qilish", viaCustomer: "Mijoz o‘zi tasdiqladi", viaStaff: "PRINTORA xodimi tasdiqladi",
+    staffHow: "Qanday bilindi", staffReason: "Kitoblar yetib borganini qanday bildingiz?", staffPh: "Masalan: mijoz telefonda tasdiqladi",
+    staffConfirm: "Yetkazildi deb tasdiqlash", staffHint: "Mijoz o‘zi ham kabinetida tasdiqlashi mumkin.", by: "kim", at: "Vaqt",
+  },
   delivery: {
     title: "Yetkazib berish", recipient: "Qabul qiluvchi", phone: "Telefon", address: "Manzil", none: "Yetkazish ma’lumoti kiritilmagan",
     edit: "O‘zgartirish", add: "Qo‘shish", save: "Saqlash", reason: "O‘zgartirish sababi", reasonPh: "Masalan: mijoz telefonda yangi manzil aytdi",

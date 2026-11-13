@@ -4,7 +4,6 @@ import { audit } from "@/lib/audit";
 import { orderCode } from "@/lib/orderNumber";
 import { DEBT_STATUSES } from "@/lib/services/payments";
 import { normalizePhone } from "@/lib/phone";
-import { publicDemoActive } from "@/lib/testMode";
 
 export const ORDER_STATUSES = ["NEW", "CONFIRMED", "PRINTING", "READY", "DELIVERED", "CANCELLED"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
@@ -75,15 +74,11 @@ export const STATUS_FLOW: Record<OrderStatus, readonly OrderStatus[]> = {
 export const MAX_STATUS_NOTE = 500;
 
 /**
- * K-23 (PO decision 2026-11-09): D-55 handover evidence (QR scan + customer e-signature) is not
- * implemented yet, so marking an order DELIVERED without evidence is allowed ONLY in local testing:
- * ALLOW_UNVERIFIED_DELIVERY=1 and NODE_ENV is not "production". Otherwise the server refuses.
- * D-55 must be implemented before any real (production) use.
+ * PO 13.11.2026 (replaces the local-only K-23 switch): DELIVERED is reached in two ways, both recorded
+ * by the database (012_order_receipt.sql) — the customer confirms in their cabinet (confirmReceipt), or
+ * PRINTORA staff confirm after learning the books arrived, writing how they know (the status note).
  */
-export function unverifiedDeliveryAllowed(env: Record<string, string | undefined> = process.env): boolean {
-  // public DEMO site (PO 13.11.2026): demo database only, see src/lib/publicDemo.ts
-  return (env.ALLOW_UNVERIFIED_DELIVERY === "1" && env.NODE_ENV !== "production") || publicDemoActive();
-}
+export const MIN_RECEIPT_NOTE = 3;
 
 export const statusInput = z.object({
   from: z.enum(ORDER_STATUSES),
@@ -102,8 +97,8 @@ export type StatusInput = z.infer<typeof statusInput>;
 export async function changeOrderStatus(ctx: Ctx, id: string, input: StatusInput): Promise<{ status: OrderStatus }> {
   if (ctx.zone !== "internal") throw new OrderError("status_not_allowed", "Holatni faqat PRINTORA xodimi o‘zgartiradi");
   if (!STATUS_FLOW[input.from].includes(input.to)) throw new OrderError("status_not_allowed", "Bu holatga o‘tkazib bo‘lmaydi");
-  if (input.to === "DELIVERED" && !unverifiedDeliveryAllowed()) {
-    throw new OrderError("delivery_evidence_required", "«Yetkazildi» uchun topshirish dalili (QR va mijoz imzosi, D-55) kerak. Hozir faqat lokal sinov rejimida mumkin.");
+  if (input.to === "DELIVERED" && (input.note ?? "").length < MIN_RECEIPT_NOTE) {
+    throw new OrderError("delivery_evidence_required", "Kitoblar mijozga yetib borganini qanday bilganingizni yozing (masalan: mijoz telefonda tasdiqladi)");
   }
   return withContext(ctx, async (db) => {
     await db.query("select set_config('app.status_note', $1, true)", [input.note ?? ""]);
@@ -113,8 +108,11 @@ export async function changeOrderStatus(ctx: Ctx, id: string, input: StatusInput
       if (p.rows[0].n > 0) throw new OrderError("has_payments", "Buyurtmada to‘lov bor. Avval to‘lovlarni sabab bilan bekor qiling, keyin buyurtmani bekor qiling.");
     }
     const r = await db.query(
-      "update orders o set status = $2, updated_at = now() from organizations g where o.id = $1 and o.status = $3 and g.id = o.org_id returning o.org_id, o.org_number, g.order_prefix",
-      [id, input.to, input.from],
+      `update orders o set status = $2, updated_at = now(),
+              received_via = case when $2 = 'DELIVERED' then 'STAFF' else o.received_via end,
+              received_note = case when $2 = 'DELIVERED' then $4 else o.received_note end
+         from organizations g where o.id = $1 and o.status = $3 and g.id = o.org_id returning o.org_id, o.org_number, g.order_prefix`,
+      [id, input.to, input.from, input.note],
     );
     if (!r.rowCount) {
       const cur = await db.query("select status from orders where id = $1", [id]);
@@ -263,7 +261,18 @@ export async function getOrder(ctx: Ctx, id: string) {
     );
     const x = o.rows[0];
     const dl = (n: unknown, p: unknown, a: unknown) => (n ? { name: n as string, phone: p as string, address: a as string } : null);
+    // receipt confirmation (012). Staff names and the staff note ("how we know") are shown only inside PRINTORA.
+    let receivedByName: string | null = null;
+    if (ctx.zone === "internal" && x.received_by) {
+      receivedByName = (await db.query("select full_name from users where id = $1", [x.received_by])).rows[0]?.full_name ?? null;
+    }
+    const receipt = x.received_via ? {
+      via: x.received_via as "CUSTOMER" | "STAFF", name: (x.received_name as string) ?? null, at: x.received_at as Date,
+      note: ctx.zone === "internal" || x.received_via === "CUSTOMER" ? ((x.received_note as string) ?? null) : null,
+      by: receivedByName,
+    } : null;
     return {
+      receipt,
       delivery: dl(x.delivery_name, x.delivery_phone, x.delivery_address),
       deliveryHistory: dev.rows.map((e) => ({
         before: dl(e.old_name, e.old_phone, e.old_address), after: dl(e.new_name, e.new_phone, e.new_address),
@@ -310,6 +319,31 @@ export async function changeDelivery(ctx: Ctx, id: string, input: DeliveryChange
       zone: ctx.zone, actorUserId: ctx.userId, orgId: c.org_id, action: "order.delivery", entity: "order", entityId: id,
       details: { code: orderCode(c.order_prefix, c.org_number), reason: input.reason },
     });
+  });
+}
+
+/** PO 13.11.2026: the customer confirms in their cabinet that the books arrived. */
+export const receiptInput = z.object({
+  name: z.string().trim().min(2, "Kim qabul qilganini yozing").max(120),
+  note: z.string().trim().max(500).optional().transform((s) => (s ? s : null)),
+});
+export type ReceiptInput = z.infer<typeof receiptInput>;
+
+export async function confirmReceipt(ctx: Ctx, id: string, input: ReceiptInput): Promise<{ status: OrderStatus }> {
+  if (ctx.zone !== "workspace") throw new OrderError("status_not_allowed", "Qabul qilishni mijoz o‘z kabinetida tasdiqlaydi");
+  return withContext(ctx, async (db) => {
+    const cur = await db.query(
+      "select o.status, o.org_number, g.order_prefix from orders o join organizations g on g.id = o.org_id where o.id = $1", [id]);
+    if (!cur.rowCount) throw new OrderError("not_found", "Buyurtma topilmadi"); // RLS: other organisations' orders are invisible
+    if (cur.rows[0].status !== "READY") {
+      throw new OrderError("status_conflict", "Buyurtma «Tayyor» holatida emas — tasdiqlab bo‘lmaydi. Sahifani yangilang.", cur.rows[0].status);
+    }
+    await db.query("select confirm_order_received($1, $2, $3)", [id, input.name, input.note]);
+    await audit(db, {
+      zone: ctx.zone, actorUserId: ctx.userId, orgId: ctx.orgId, action: "order.received", entity: "order", entityId: id,
+      details: { code: orderCode(cur.rows[0].order_prefix, cur.rows[0].org_number), name: input.name },
+    });
+    return { status: "DELIVERED" as const };
   });
 }
 

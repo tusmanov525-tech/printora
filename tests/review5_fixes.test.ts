@@ -5,7 +5,7 @@ import { NextRequest } from "next/server";
 import { closePool, withContext } from "@/lib/db";
 import { createSession } from "@/lib/auth/session";
 import { hasPermission, type InternalRole } from "@/lib/auth/permissions";
-import { changeOrderStatus, getOrder, orderInput, OrderError, placeOrder, statusInput, unverifiedDeliveryAllowed, type OrderStatus } from "@/lib/services/orders";
+import { changeOrderStatus, getOrder, orderInput, OrderError, placeOrder, statusInput, type OrderStatus } from "@/lib/services/orders";
 import { POST as statusRoute } from "@/app/api/v1/internal/orders/[id]/status/route";
 import { expectPgError, fixtures, migratorUrl, PG, resetDb } from "./helpers";
 
@@ -16,7 +16,9 @@ afterAll(async () => { await closePool(); });
 const A = () => ({ zone: "workspace" as const, orgId: f.orgA, userId: f.userA });
 const I = () => ({ zone: "internal" as const, userId: f.admin });
 const myOrder = async () => (await placeOrder(A(), f.orgA, orderInput.parse({ items: [{ bookId: f.book1, quantity: 1 }] }))).id;
-const move = (id: string, from: OrderStatus, to: OrderStatus, note?: string) => changeOrderStatus(I(), id, statusInput.parse({ from, to, note }));
+// PO 13.11.2026 (012): staff confirm DELIVERED with a note how they know the books arrived
+const move = (id: string, from: OrderStatus, to: OrderStatus, note?: string) =>
+  changeOrderStatus(I(), id, statusInput.parse({ from, to, note: note ?? (to === "DELIVERED" ? "Mijoz telefonda tasdiqladi" : undefined) }));
 const errCode = (p: Promise<unknown>) => p.then(() => "ok", (e) => (e instanceof OrderError ? e.code : String(e)));
 async function readyOrder() {
   const id = await myOrder();
@@ -37,39 +39,24 @@ async function callStatus(id: string, body: unknown, opts: { token?: string; ori
   return { status: res.status, body: await res.json() };
 }
 
-describe("K-23: DELIVERED without D-55 evidence only in local testing", () => {
-  it("the switch: ALLOW_UNVERIFIED_DELIVERY=1 AND NODE_ENV not production", () => {
-    expect(unverifiedDeliveryAllowed({ ALLOW_UNVERIFIED_DELIVERY: "1", NODE_ENV: "development" })).toBe(true);
-    expect(unverifiedDeliveryAllowed({ ALLOW_UNVERIFIED_DELIVERY: "1", NODE_ENV: "test" })).toBe(true);
-    expect(unverifiedDeliveryAllowed({ ALLOW_UNVERIFIED_DELIVERY: "1", NODE_ENV: "production" })).toBe(false);
-    expect(unverifiedDeliveryAllowed({ NODE_ENV: "development" })).toBe(false);
-    for (const v of ["0", "true", "yes", ""]) expect(unverifiedDeliveryAllowed({ ALLOW_UNVERIFIED_DELIVERY: v, NODE_ENV: "development" })).toBe(false);
-  });
-
-  it("switch off: the server refuses DELIVERED; the order stays READY and no history row is written", async () => {
-    vi.stubEnv("ALLOW_UNVERIFIED_DELIVERY", "");
+describe("K-23 → PO 13.11.2026 (012): DELIVERED only with a receipt confirmation", () => {
+  it("staff without a note how they know: refused; the order stays READY and no history row is written", async () => {
     const id = await readyOrder();
-    expect(await errCode(move(id, "READY", "DELIVERED"))).toBe("delivery_evidence_required");
+    expect(await errCode(changeOrderStatus(I(), id, statusInput.parse({ from: "READY", to: "DELIVERED" })))).toBe("delivery_evidence_required");
+    expect(await errCode(changeOrderStatus(I(), id, statusInput.parse({ from: "READY", to: "DELIVERED", note: "ok" })))).toBe("delivery_evidence_required");
     const o = (await getOrder(I(), id))!;
-    expect([o.status, o.history.length]).toEqual(["READY", 3]);
+    expect([o.status, o.history.length, o.receipt]).toEqual(["READY", 3, null]);
   });
 
-  it("switch on but NODE_ENV=production: refused", async () => {
-    const id = await readyOrder();
-    vi.stubEnv("ALLOW_UNVERIFIED_DELIVERY", "1");
+  it("staff with a note: DELIVERED, recorded as STAFF with the note — in production too (no local switch any more)", async () => {
     vi.stubEnv("NODE_ENV", "production");
-    expect(await errCode(move(id, "READY", "DELIVERED"))).toBe("delivery_evidence_required");
-    expect((await getOrder(I(), id))!.status).toBe("READY");
-  });
-
-  it("switch on in local testing: allowed", async () => {
-    vi.stubEnv("ALLOW_UNVERIFIED_DELIVERY", "1");
-    const id = await readyOrder();
-    expect(await move(id, "READY", "DELIVERED")).toEqual({ status: "DELIVERED" });
-  });
-
-  it("the API answers 422 delivery_evidence_required when the switch is off", async () => {
     vi.stubEnv("ALLOW_UNVERIFIED_DELIVERY", "");
+    const id = await readyOrder();
+    expect(await move(id, "READY", "DELIVERED", "Mijoz telefonda tasdiqladi")).toEqual({ status: "DELIVERED" });
+    expect((await getOrder(I(), id))!.receipt).toMatchObject({ via: "STAFF", note: "Mijoz telefonda tasdiqladi", by: "Admin" });
+  });
+
+  it("the API answers 422 delivery_evidence_required without a note", async () => {
     const id = await readyOrder();
     const { token } = await createSession(f.admin);
     const r = await callStatus(id, { from: "READY", to: "DELIVERED" }, { token });
@@ -77,8 +64,7 @@ describe("K-23: DELIVERED without D-55 evidence only in local testing", () => {
     expect((await getOrder(I(), id))!.status).toBe("READY");
   });
 
-  it("other transitions do not depend on the switch", async () => {
-    vi.stubEnv("ALLOW_UNVERIFIED_DELIVERY", "");
+  it("other transitions need no note", async () => {
     const id = await myOrder();
     expect(await move(id, "NEW", "CONFIRMED")).toEqual({ status: "CONFIRMED" });
   });
