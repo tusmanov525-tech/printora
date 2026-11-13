@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { apiError, internalApi, readJson } from "@/lib/http";
 import { changeOrderStatus, OrderError, statusInput } from "@/lib/services/orders";
+import { notifyOrder } from "@/lib/services/telegram";
 
 /** Step 3: PRINTORA staff move an order to the next status (or cancel it with a reason). */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -14,6 +15,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if ("error" in parsed) return parsed.error;
   try {
     const r = await changeOrderStatus({ zone: "internal", userId: g.session.userId }, id, parsed.data);
+    await notifyOrder({ zone: "internal", userId: g.session.userId }, id, { type: "status", status: r.status }); // D-60: tell the customer (best effort)
     return NextResponse.json({ ok: true, ...r });
   } catch (e) {
     if (e instanceof OrderError) {

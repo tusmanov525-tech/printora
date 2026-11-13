@@ -4,6 +4,8 @@ import Icon from "@/components/Icon";
 import { requireWorkspace } from "@/lib/auth/server";
 import { customerTopBookIds, listCatalog } from "@/lib/services/books";
 import { t } from "@/i18n";
+import TelegramConnect from "@/components/TelegramConnect";
+import { isLinked, telegramConfigured } from "@/lib/services/telegram";
 
 export const dynamic = "force-dynamic";
 /** Presentation demo (PO 10.11.2026): customer store home. */
@@ -15,6 +17,8 @@ export default async function StoreHome() {
   const byId = new Map(books.map((b) => [b.id, b]));
   // recommended: what this customer orders most, topped up with other catalogue books
   const rec = [...top.map((id) => byId.get(id)).filter((b) => b !== undefined), ...books.filter((b) => !top.includes(b.id))].slice(0, 6);
+  const tg = telegramConfigured();
+  const linked = tg ? await isLinked(ctx) : false;
   const newest = [...books].sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt)).slice(0, 6);
   const counts = new Map<string, number>();
   for (const b of books) counts.set(b.subject, (counts.get(b.subject) ?? 0) + 1);
@@ -28,6 +32,8 @@ export default async function StoreHome() {
           <input type="search" name="q" placeholder={t("store.search")} aria-label={t("store.search")} />
         </form>
       </section>
+
+      <TelegramConnect endpoint="/api/v1/workspace/telegram" linked={linked} configured={tg} hint={t("telegram.customerHint")} />
 
       <section className="shelf">
         <div className="shelf-head"><h2>{t("store.categories")}</h2></div>

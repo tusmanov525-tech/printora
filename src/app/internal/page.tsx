@@ -8,6 +8,8 @@ import { listOrders } from "@/lib/services/orders";
 import { formatUZS } from "@/lib/money";
 import { formatDateTime } from "@/lib/date";
 import { t } from "@/i18n";
+import TelegramConnect from "@/components/TelegramConnect";
+import { isLinked, telegramConfigured } from "@/lib/services/telegram";
 
 export const dynamic = "force-dynamic";
 /** Presentation demo (PO 10.11.2026): admin dashboard. All figures are computed from the database. */
@@ -17,6 +19,8 @@ export default async function Dashboard() {
   const { kpis, daily, topBooks } = await dashboardStats(ctx, { days: 14, top: 5 });
   const recent = (await listOrders(ctx)).slice(0, 6);
   const st = kpis.byStatus;
+  const tg = telegramConfigured();
+  const linked = tg ? await isLinked(ctx) : false;
   const cards = [
     { label: t("admin.dash.total"), value: kpis.total, icon: "orders", href: "/internal/orders" },
     { label: t("admin.dash.today"), value: kpis.today, icon: "plus", href: "/internal/orders" },
@@ -32,6 +36,8 @@ export default async function Dashboard() {
         <Link className="btn" href="/internal/orders/new"><Icon name="plus" size={18} />{t("orders.new")}</Link>
       </div>
       <p className="small muted data-note">{kpis.isTest ? t("admin.dash.testData") : t("admin.dash.realData")}</p>
+
+      <TelegramConnect endpoint="/api/v1/internal/telegram" linked={linked} configured={tg} hint={t("telegram.staffHint")} />
 
       <section className="kpi-hero">
         <div className="kpi-big">

@@ -208,6 +208,27 @@ const uzLatn = {
       types: { CENTER: "O‘quv markazi", SCHOOL: "Maktab", TUTOR: "Repetitor" }, purchasesHint: "Tasdiqlangan buyurtmalar",
     },
   },
+  telegram: {
+    title: "Telegram xabarlari", connect: "Telegramga ulash", linked: "Telegram ulangan ✓", unlink: "Uzish",
+    customerHint: "Buyurtma holati va to‘lovlar haqida Telegram’da xabar olasiz.",
+    staffHint: "Yangi buyurtma va mijoz qabul qilgani haqida Telegram’da xabar olasiz.",
+    afterOpen: "Telegram’da «Start» ni bosing, keyin shu sahifani yangilang.",
+    off: "Telegram bot hali sozlanmagan.",
+    bot: {
+      welcome: "Assalomu alaykum! Bu PRINTORA boti. Xabar olish uchun PRINTORA kabinetingizda «Telegramga ulash» tugmasini bosing.",
+      help: "Xabar olish uchun PRINTORA kabinetingizda «Telegramga ulash» tugmasini bosing.",
+      expired: "Havola eskirgan yoki allaqachon ishlatilgan. Kabinetingizda «Telegramga ulash» ni qayta bosing.",
+      linkedCustomer: "✅ Ulandi! «{org}» buyurtmalari va to‘lovlari haqida xabarlar shu yerga keladi.",
+      linkedStaff: "✅ Ulandi! Yangi buyurtmalar va mijoz qabul qilgani haqida xabarlar shu yerga keladi.",
+    },
+    msg: {
+      created: "🆕 Yangi buyurtma {code}\n{org}\nSumma: {total}\n{url}",
+      received: "📦 {code} — mijoz kitoblarni qabul qilganini tasdiqladi.\n{org}, qabul qildi: {name}\n{url}",
+      payment: "💳 {code}: to‘lov qabul qilindi — {amount}.\nQoldiq: {remaining}\n{url}",
+      status: "📚 {code}: holati — {status}.{extra}\n{url}",
+      statusHint: { NEW: "", CONFIRMED: " Tez orada bosmaga beriladi.", PRINTING: " Kitoblaringiz chop etilmoqda.", READY: " Kitoblar tayyor! Qabul qilganingizda kabinetda «Kitoblarni oldim» ni bosing.", DELIVERED: " Rahmat!", CANCELLED: "" },
+    },
+  },
   receipt: {
     customerTitle: "Kitoblarni oldingizmi?", customerHint: "Kitoblar qo‘lingizga yetib kelgach, shu yerda tasdiqlang.",
     customerButton: "Kitoblarni oldim", name: "Kim qabul qildi", note: "Izoh (ixtiyoriy)", notePh: "Masalan: hammasi joyida",
