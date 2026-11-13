@@ -65,7 +65,10 @@ const NO_KEYBOARD = { remove_keyboard: true };
 type TgMessage = {
   chat?: { id?: number; type?: string }; from?: { id?: number }; text?: string;
   contact?: { phone_number?: string; user_id?: number };
+  document?: { file_id?: string; file_name?: string; mime_type?: string; file_size?: number };
+  photo?: unknown[]; caption?: string;
 };
+const MAX_PDF_BYTES = 20 * 1024 * 1024; // Telegram lets a bot download files up to 20 MB
 
 /**
  * Webhook (no user session here):
@@ -77,6 +80,22 @@ export async function handleUpdate(update: unknown): Promise<void> {
   const msg = (update as { message?: TgMessage })?.message;
   const chatId = msg?.chat?.id;
   if (typeof chatId !== "number" || msg?.chat?.type !== "private") return; // personal chats only
+
+  // PO 13.11.2026: a customer sends the PDF of a book that is not in the list → a book request
+  if (msg.document || msg.photo) {
+    const d = msg.document;
+    const isPdf = !!d?.file_id && (d.mime_type === "application/pdf" || /\.pdf$/i.test(d.file_name ?? ""));
+    if (!isPdf) { await sendMessage(chatId, t("requests.tgPdfOnly")); return; }
+    if ((d!.file_size ?? 0) > MAX_PDF_BYTES) { await sendMessage(chatId, t("requests.tgTooBig")); return; }
+    const r = await withContext({ zone: "auth" }, async (db) => (await db.query(
+      "select request_id, org_name, staff_chats from telegram_book_request($1, $2, $3, $4, $5)",
+      [chatId, d!.file_id, d!.file_name ?? "kitob.pdf", d!.file_size ?? null, msg.caption ?? null])).rows[0]);
+    if (!r) { await sendMessage(chatId, t("requests.tgNotLinked")); return; }
+    await sendMessage(chatId, t("requests.tgReceived", { file: d!.file_name ?? "PDF" }));
+    const staffText = t("requests.tgStaff", { org: r.org_name, file: d!.file_name ?? "PDF", url: `${baseUrl()}/internal/requests` });
+    await Promise.all(((r.staff_chats as string[]) ?? []).map((c) => sendMessage(c, staffText)));
+    return;
+  }
 
   if (msg.contact) {
     if (!msg.from?.id || msg.contact.user_id !== msg.from.id) { await sendMessage(chatId, t("telegram.login.ownOnly"), ASK_CONTACT); return; }

@@ -551,3 +551,18 @@ a.kpi:hover { text-decoration: none; border-color: var(--primary); }
   .inv-note { font-size: 6.5pt; margin-top: 3mm; }
   .inv-stamp { top: 25mm; right: 4mm; font-size: 14pt; }
 }
+
+/* PO 13.11.2026: private books and PDF requests */
+.badge.private { background: #f3e8ff; color: #6b21a8; }
+.badge.req-new { background: var(--warn-soft); color: var(--warn-ink); }
+.badge.req-accepted { background: var(--ok-soft); color: var(--ok); }
+.badge.req-rejected { background: var(--danger-soft); color: var(--danger); }
+.request-list { display: flex; flex-direction: column; gap: 12px; }
+.request-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.request-form { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
+.request-card { margin-bottom: 20px; }
+.request-card h2 { margin-top: 0; }
+.req-mini { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.req-mini li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; border-top: 1px solid var(--line); padding-top: 6px; }
+.req-note { flex-basis: 100%; }
+a.btn.tg-btn { background: #229ED9; color: #fff; }

@@ -4,16 +4,17 @@ import { useRouter } from "next/navigation";
 import { callApi } from "@/components/api";
 import { t } from "@/i18n";
 
-export interface BookFormValues { title: string; subject: string; level: string; pages: string; price: string; description: string; isActive: boolean }
-const EMPTY: BookFormValues = { title: "", subject: "", level: "", pages: "", price: "", description: "", isActive: true };
+export interface BookFormValues { title: string; subject: string; level: string; pages: string; price: string; description: string; isActive: boolean; orgId: string }
+const EMPTY: BookFormValues = { title: "", subject: "", level: "", pages: "", price: "", description: "", isActive: true, orgId: "" };
 
-export default function BookForm({ id, initial, subjects }: { id?: string; initial?: BookFormValues; subjects: string[] }) {
+/** PO 13.11.2026: orgs = customers for a private book ("Kimga tegishli"); empty = PRINTORA catalogue for everyone. */
+export default function BookForm({ id, initial, subjects, orgs = [] }: { id?: string; initial?: BookFormValues; subjects: string[]; orgs?: { id: string; name: string }[] }) {
   const router = useRouter();
   const [v, setV] = useState<BookFormValues>(initial ?? EMPTY);
   const [errors, setErrors] = useState<Record<string, string[]>>({});
   const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const set = (k: keyof BookFormValues) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+  const set = (k: keyof BookFormValues) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
     setV({ ...v, [k]: k === "isActive" ? (e.target as HTMLInputElement).checked : e.target.value });
 
   async function submit(e: React.FormEvent) {
@@ -55,6 +56,15 @@ export default function BookForm({ id, initial, subjects }: { id?: string; initi
         <label htmlFor="b-description">{t("books.fields.description")}</label>
         <textarea id="b-description" value={v.description} onChange={set("description")} />
         {errors.description && <span className="err">{errors.description[0]}</span>}
+      </div>
+      <div className="field">
+        <label htmlFor="b-orgId">{t("books2.owner")}</label>
+        <select id="b-orgId" value={v.orgId} onChange={set("orgId")}>
+          <option value="">{t("books2.everyone")}</option>
+          {orgs.map((o) => <option key={o.id} value={o.id}>{t("books2.privateFor", { org: o.name })}</option>)}
+        </select>
+        <span className="hint">{t("books2.ownerHint")}</span>
+        {errors.orgId && <span className="err">{errors.orgId[0]}</span>}
       </div>
       <label className="check"><input type="checkbox" checked={v.isActive} onChange={set("isActive")} /> {t("books.fields.isActive")}</label>
       {id && <p className="small muted">{t("books.priceNote")}</p>}

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 import { requireInternal } from "@/lib/auth/server";
 import { getBook, listAllBooks } from "@/lib/services/books";
+import { listCustomers } from "@/lib/services/customers";
 import { formatUZS } from "@/lib/money";
 import { t } from "@/i18n";
 import { formatDateTime } from "@/lib/date";
@@ -18,15 +19,16 @@ export default async function BookEditPage({ params }: { params: Promise<{ id: s
   if (!data) notFound();
   const subjects = [...new Set((await listAllBooks(ctx)).map((b) => b.subject))];
   const b = data.book;
+  const orgs = (await listCustomers(ctx)).filter((o) => o.status === "ACTIVE" || o.id === b.orgId).map((o) => ({ id: o.id, name: o.name }));
   return (
     <>
       <p className="small"><Link href="/internal/books">← {t("books.back")}</Link></p>
       <div className="page-head"><h1>{b.title}</h1></div>
       <div className="split">
         <div className="card">
-          <BookForm id={b.id} subjects={subjects} initial={{
+          <BookForm id={b.id} subjects={subjects} orgs={orgs} initial={{
             title: b.title, subject: b.subject, level: b.level ?? "", pages: b.pages ? String(b.pages) : "",
-            price: String(b.priceTiyin / 100), description: b.description ?? "", isActive: b.isActive,
+            price: String(b.priceTiyin / 100), description: b.description ?? "", isActive: b.isActive, orgId: b.orgId ?? "",
           }} />
         </div>
         <div className="card">

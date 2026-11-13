@@ -1,0 +1,27 @@
+PRINTORA local verification — 2026-11-13T15:13:51.536Z
+Node: v24.22.1
+PostgreSQL: PostgreSQL 16.15, compiled by Visual C++ build 1944, 64-bit
+
+[OK] db:setup (fresh test DB)
+
+[OK] db:migrate --test
+  applied 007_order_numbers.sql
+  applied 008_test_data_separation.sql
+  applied 009_payments.sql
+  applied 010_payment_rules.sql
+  applied 011_order_delivery.sql
+  applied 012_order_receipt.sql
+  applied 013_telegram.sql
+  applied 014_private_books.sql
+
+[OK] test
+  ✓ K-12: money limits keep values exact in JavaScript > the largest possible order (50 lines × 10 000 × max price) stays below Number.MAX_SAFE_INTEGER  461ms
+  Test Files  22 passed (22)
+  Tests  246 passed (246)
+
+[OK] typecheck
+
+[OK] build
+  ✓ Compiled successfully in 6.2s
+
+RESULT: ALL PASSED

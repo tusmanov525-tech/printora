@@ -5,7 +5,7 @@ import { Stepper } from "@/components/AddToCart";
 import { formatUZS } from "@/lib/money";
 import { t } from "@/i18n";
 
-interface B { id: string; title: string; subject: string; level: string | null; priceTiyin: number }
+interface B { id: string; title: string; subject: string; level: string | null; priceTiyin: number; orgId: string | null }
 interface L { bookId: string; quantity: number }
 
 export default function NewOrderForm({ orgs, books }: { orgs: { id: string; name: string }[]; books: B[] }) {
@@ -47,7 +47,8 @@ export default function NewOrderForm({ orgs, books }: { orgs: { id: string; name
             <div className="line" key={i}>
               <select aria-label={t("orders.book")} value={l.bookId} onChange={(e) => upd(i, { bookId: e.target.value })}>
                 <option value="">{t("orders.chooseBook")}</option>
-                {books.map((b) => (
+                {/* PO 13.11.2026: a private book only for its owner customer */}
+                {books.filter((b) => !b.orgId || b.orgId === orgId).map((b) => (
                   <option key={b.id} value={b.id} disabled={used.has(b.id) && b.id !== l.bookId}>
                     {b.title.replace(/\s*\(TEST\)$/, "")} — {formatUZS(b.priceTiyin)}
                   </option>

@@ -4,6 +4,7 @@ import Icon from "@/components/Icon";
 import { requireInternal } from "@/lib/auth/server";
 import { hasPermission } from "@/lib/auth/permissions";
 import { listAllBooks } from "@/lib/services/books";
+import { listCustomers } from "@/lib/services/customers";
 import { formatUZS } from "@/lib/money";
 import { t } from "@/i18n";
 import BookForm from "./BookForm";
@@ -14,6 +15,7 @@ export default async function BooksPage({ searchParams }: { searchParams: Promis
   const sp = await searchParams;
   const all = await listAllBooks({ zone: "internal", userId: s.userId });
   const canManage = hasPermission(s.internalRole, "books.manage");
+  const orgs = (await listCustomers({ zone: "internal", userId: s.userId })).filter((o) => o.status === "ACTIVE").map((o) => ({ id: o.id, name: o.name }));
   const subjects = [...new Set(all.map((b) => b.subject))].sort((a, b) => a.localeCompare(b));
   const q = (sp.q ?? "").trim().slice(0, 100).toLowerCase();
   const subject = (sp.subject ?? "").slice(0, 80);
@@ -38,7 +40,7 @@ export default async function BooksPage({ searchParams }: { searchParams: Promis
         <div>
           <div className="table-wrap">
             <table className="stack books-table">
-              <thead><tr><th>{t("admin.books.cover")}</th><th>{t("books.fields.title")}</th><th>{t("books.fields.subject")}</th><th>{t("books.fields.level")}</th><th className="num">{t("books.fields.price")}</th><th>{t("admin.books.availability")}</th><th>{t("orders.status")}</th></tr></thead>
+              <thead><tr><th>{t("admin.books.cover")}</th><th>{t("books.fields.title")}</th><th>{t("books.fields.subject")}</th><th>{t("books.fields.level")}</th><th className="num">{t("books.fields.price")}</th><th>{t("books2.owner")}</th><th>{t("orders.status")}</th></tr></thead>
               <tbody>
                 {books.map((b) => (
                   <tr key={b.id} className="clickable">
@@ -51,7 +53,7 @@ export default async function BooksPage({ searchParams }: { searchParams: Promis
                     <td data-label={t("books.fields.subject")}>{b.subject}</td>
                     <td data-label={t("books.fields.level")}>{b.level ?? "—"}</td>
                     <td data-label={t("books.fields.price")} className="num"><strong>{formatUZS(b.priceTiyin)}</strong></td>
-                    <td data-label={t("admin.books.availability")} className="small">{t("admin.books.onDemand")}</td>
+                    <td data-label={t("books2.owner")} className="small">{b.orgId ? <span className="badge private">{t("books2.private")}: {b.ownerName}</span> : <span className="muted">{t("books2.everyone")}</span>}</td>
                     <td data-label={t("orders.status")}>{b.isActive ? <span className="badge ok">{t("books.status.active")}</span> : <span className="badge">{t("books.status.hidden")}</span>}</td>
                   </tr>
                 ))}
@@ -63,7 +65,7 @@ export default async function BooksPage({ searchParams }: { searchParams: Promis
         {canManage && (
           <div className="card">
             <h2>{t("books.add")}</h2>
-            <BookForm subjects={subjects} />
+            <BookForm subjects={subjects} orgs={orgs} />
           </div>
         )}
       </div>

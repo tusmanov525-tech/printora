@@ -154,7 +154,8 @@ export async function placeOrder(ctx: Ctx, orgId: string, input: OrderInput): Pr
     await db.query("select pg_advisory_xact_lock_shared(hashtextextended('book:' || x::text, 0)) from unnest($1::uuid[]) x order by x", [ids]);
     // PO 2026-11-09: test organisations order only test books, real organisations only real books
     // (also enforced by the database, 008_test_data_separation.sql)
-    const books = await db.query("select id, title, price_tiyin from books where id = any($1::uuid[]) and is_active and is_test = $2", [ids, org.rows[0].is_test]);
+    // PO 13.11.2026: a private book can be ordered only by its owner organisation (also enforced by the database, 014)
+    const books = await db.query("select id, title, price_tiyin from books where id = any($1::uuid[]) and is_active and is_test = $2 and (org_id is null or org_id = $3)", [ids, org.rows[0].is_test, orgId]);
     if (books.rowCount !== ids.length) throw new OrderError("book_unavailable", "Tanlangan kitoblardan biri katalogda yo‘q yoki yashirilgan");
     const byId = new Map(books.rows.map((b) => [b.id as string, b]));
 
@@ -351,7 +352,7 @@ export async function confirmReceipt(ctx: Ctx, id: string, input: ReceiptInput):
 export async function orderFormData(ctx: Ctx) {
   return withContext(ctx, async (db) => ({
     orgs: (await db.query("select id, name from organizations where status = 'ACTIVE' order by name")).rows as { id: string; name: string }[],
-    books: (await db.query("select id, title, subject, level, price_tiyin from books where is_active order by subject, title")).rows
-      .map((b) => ({ id: b.id as string, title: b.title as string, subject: b.subject as string, level: (b.level as string) ?? null, priceTiyin: Number(b.price_tiyin) })),
+    books: (await db.query("select id, title, subject, level, price_tiyin, org_id from books where is_active order by subject, title")).rows
+      .map((b) => ({ id: b.id as string, title: b.title as string, subject: b.subject as string, level: (b.level as string) ?? null, priceTiyin: Number(b.price_tiyin), orgId: (b.org_id as string) ?? null })),
   }));
 }

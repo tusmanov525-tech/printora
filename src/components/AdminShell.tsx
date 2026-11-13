@@ -12,6 +12,7 @@ export default function AdminShell({ who, children }: { who: { name: string; rol
       { href: "/internal/orders", label: t("nav.orders"), icon: "orders" },
       { href: "/internal/books", label: t("nav.books"), icon: "book" },
       { href: "/internal/customers", label: t("nav.customers"), icon: "users" },
+      { href: "/internal/requests", label: t("requests.nav"), icon: "printer" },
     ] },
     { title: t("admin.sections.manage"), links: [
       { href: "/internal/debts", label: t("nav.debts"), icon: "wallet" },
