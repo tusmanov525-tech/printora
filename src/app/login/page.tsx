@@ -3,6 +3,8 @@ import Brand from "@/components/Brand";
 import { currentSession } from "@/lib/auth/server";
 import { homeFor } from "@/lib/auth/session";
 import LoginForm from "./LoginForm";
+import { devEchoEnabled } from "@/lib/auth/otp";
+import { telegramConfigured } from "@/lib/services/telegram";
 
 export const dynamic = "force-dynamic";
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ no_access?: string }> }) {
@@ -13,7 +15,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     <div className="login-wrap">
       <div className="card login-card">
         <Brand />
-        <LoginForm noAccess={sp.no_access === "1"} />
+        <LoginForm noAccess={sp.no_access === "1"} telegramBot={telegramConfigured() ? process.env.TELEGRAM_BOT_USERNAME! : null} codeOnScreen={devEchoEnabled()} />
       </div>
     </div>
   );

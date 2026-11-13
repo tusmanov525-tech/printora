@@ -21,6 +21,10 @@ const uzLatn = {
     devCode: "Sinov rejimi: SMS yuborilmaydi. Kod:",
     noAccess: "Bu raqam hech bir tashkilotga biriktirilmagan. PRINTORA bilan bog‘laning.",
     notRegistered: "Akkauntni PRINTORA xodimi ochadi. Raqamingiz ro‘yxatda bo‘lmasa, kod kelmaydi.",
+    viaTelegram: "Telegram orqali kod olish",
+    telegramSteps: "Telegram’da PRINTORA boti ochiladi: «Start», keyin «📱 Raqamni yuborish» ni bosing. Kod Telegram’ga keladi — shu yerga yozing.",
+    telegramSent: "Kod Telegram’dagi PRINTORA botiga keladi.",
+    orScreen: "yoki",
     errors: {
       phone: "Telefon raqami noto‘g‘ri",
       rate_limited: "Juda ko‘p urinish. 10 daqiqadan keyin qayta urinib ko‘ring.",
@@ -220,6 +224,14 @@ const uzLatn = {
       expired: "Havola eskirgan yoki allaqachon ishlatilgan. Kabinetingizda «Telegramga ulash» ni qayta bosing.",
       linkedCustomer: "✅ Ulandi! «{org}» buyurtmalari va to‘lovlari haqida xabarlar shu yerga keladi.",
       linkedStaff: "✅ Ulandi! Yangi buyurtmalar va mijoz qabul qilgani haqida xabarlar shu yerga keladi.",
+    },
+    login: {
+      ask: "PRINTORA’ga kirish kodi uchun pastdagi «📱 Raqamni yuborish» tugmasini bosing.",
+      code: "🔐 PRINTORA’ga kirish kodi: {code}\nKod 5 daqiqa amal qiladi. Uni hech kimga bermang — PRINTORA xodimlari ham kodni so‘ramaydi.",
+      unknown: "Bu raqam PRINTORA’da ro‘yxatdan o‘tmagan. Akkauntni PRINTORA xodimi ochadi — biz bilan bog‘laning.",
+      ownOnly: "Faqat o‘zingizning raqamingizni yuboring — pastdagi tugmani bosing.",
+      uzOnly: "Hozircha faqat O‘zbekiston raqamlari (+998) bilan kirish mumkin.",
+      rateLimited: "Juda ko‘p urinish. 10 daqiqadan keyin qayta urinib ko‘ring.",
     },
     msg: {
       created: "🆕 Yangi buyurtma {code}\n{org}\nSumma: {total}\n{url}",

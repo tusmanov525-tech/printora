@@ -8,6 +8,7 @@ import { closePool, withContext } from "@/lib/db";
 import { changeOrderStatus, orderInput, placeOrder, statusInput } from "@/lib/services/orders";
 import { createLinkCode, handleUpdate, isLinked, notifyOrder, telegramConfigured, unlink } from "@/lib/services/telegram";
 import { POST as webhook } from "@/app/api/v1/telegram/webhook/route";
+import { verifyOtp } from "@/lib/auth/otp";
 import { expectPgError, fixtures, PG, resetDb } from "./helpers";
 
 let f: Awaited<ReturnType<typeof fixtures>>;
@@ -117,5 +118,38 @@ describe("webhook", () => {
     expect((await call("wrong-value-for-tests!")).status).toBe(401);
     expect((await call("s3cret-value-for-tests")).status).toBe(200);
     expect(sent.at(-1)!.text).toMatch(/PRINTORA/);
+  });
+});
+
+describe("login code through Telegram (PO 13.11.2026, instead of SMS)", () => {
+  const contact = (chatId: number, fromId: number, ownerId: number, phone: string) =>
+    handleUpdate({ message: { chat: { id: chatId, type: "private" }, from: { id: fromId }, contact: { phone_number: phone, user_id: ownerId } } });
+  const codeIn = (text: string) => /(\d{6})/.exec(text)?.[1];
+
+  it("/start login asks for the phone with a contact button", async () => {
+    await start(900, "/start login");
+    expect(sent.at(-1)!.text).toMatch(/Raqamni yuborish/);
+    expect(JSON.stringify((sent.at(-1) as { reply_markup?: unknown }).reply_markup)).toContain("request_contact");
+  });
+
+  it("own contact of a registered user → a code in Telegram that logs in", async () => {
+    await contact(900, 42, 42, "998900000011"); // Owner A (fixtures)
+    const code = codeIn(sent.at(-1)!.text)!;
+    expect(code).toMatch(/^\d{6}$/);
+    expect(await verifyOtp("+998900000011", code)).toMatchObject({ ok: true, userId: f.userA });
+  });
+
+  it("someone else's contact gets no code; an unknown number gets no code", async () => {
+    await contact(900, 42, 77, "998900000011");
+    expect(codeIn(sent.at(-1)!.text)).toBeUndefined();
+    await contact(900, 42, 42, "+998909999999");
+    expect(sent.at(-1)!.text).toMatch(/ro‘yxatdan o‘tmagan/);
+    expect(codeIn(sent.at(-1)!.text)).toBeUndefined();
+  });
+
+  it("the same limits as SMS codes apply", async () => {
+    for (let i = 0; i < 3; i++) await contact(900, 42, 42, "998900000011");
+    await contact(900, 42, 42, "998900000011");
+    expect(sent.at(-1)!.text).toMatch(/Juda ko‘p/);
   });
 });

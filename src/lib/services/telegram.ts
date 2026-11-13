@@ -4,6 +4,8 @@ import { orderCode } from "@/lib/orderNumber";
 import { formatUZS } from "@/lib/money";
 import { DEBT_STATUSES } from "@/lib/services/payments";
 import { t } from "@/i18n";
+import { normalizePhone } from "@/lib/phone";
+import { requestOtpViaTelegram } from "@/lib/auth/otp";
 
 /**
  * Telegram bot notifications (D-60; PO 13.11.2026, bot @printora_uz_bot). Off unless TELEGRAM_BOT_TOKEN is set.
@@ -43,12 +45,12 @@ export async function unlink(ctx: Ctx): Promise<void> {
 }
 
 /** Sends one message; returns false on any problem (never throws). */
-export async function sendMessage(chatId: number | string, text: string): Promise<boolean> {
+export async function sendMessage(chatId: number | string, text: string, replyMarkup?: unknown): Promise<boolean> {
   if (!process.env.TELEGRAM_BOT_TOKEN) return false;
   try {
     const r = await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ chat_id: chatId, text, disable_web_page_preview: true }),
+      body: JSON.stringify({ chat_id: chatId, text, disable_web_page_preview: true, ...(replyMarkup ? { reply_markup: replyMarkup } : {}) }),
       signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
     });
     return r.ok;
@@ -57,13 +59,39 @@ export async function sendMessage(chatId: number | string, text: string): Promis
   }
 }
 
-/** Webhook: handles "/start <code>" (link) and plain "/start" (instructions). No user session here: the code is the key. */
+const ASK_CONTACT = { keyboard: [[{ text: "📱 Raqamni yuborish", request_contact: true }]], resize_keyboard: true, one_time_keyboard: true };
+const NO_KEYBOARD = { remove_keyboard: true };
+
+type TgMessage = {
+  chat?: { id?: number; type?: string }; from?: { id?: number }; text?: string;
+  contact?: { phone_number?: string; user_id?: number };
+};
+
+/**
+ * Webhook (no user session here):
+ *  - "/start <code>" links a chat (013); plain "/start" greets;
+ *  - "/start login" or "/login" asks for the phone number (PO 13.11.2026: login code via Telegram instead of SMS);
+ *  - a shared contact gets a login code — only for the sender's OWN contact (Telegram-confirmed number).
+ */
 export async function handleUpdate(update: unknown): Promise<void> {
-  const msg = (update as { message?: { chat?: { id?: number; type?: string }; text?: string } })?.message;
+  const msg = (update as { message?: TgMessage })?.message;
   const chatId = msg?.chat?.id;
-  if (typeof chatId !== "number" || typeof msg?.text !== "string") return;
-  if (msg.chat?.type !== "private") return; // personal chats only
-  const m = /^\/start(?:\s+([A-Za-z0-9_-]{16,64}))?\s*$/.exec(msg.text.trim());
+  if (typeof chatId !== "number" || msg?.chat?.type !== "private") return; // personal chats only
+
+  if (msg.contact) {
+    if (!msg.from?.id || msg.contact.user_id !== msg.from.id) { await sendMessage(chatId, t("telegram.login.ownOnly"), ASK_CONTACT); return; }
+    const phone = normalizePhone(msg.contact.phone_number ?? "");
+    if (!phone) { await sendMessage(chatId, t("telegram.login.uzOnly"), NO_KEYBOARD); return; }
+    const r = await requestOtpViaTelegram(phone, chatId);
+    await sendMessage(chatId,
+      !r.ok ? t("telegram.login.rateLimited") : r.code ? t("telegram.login.code", { code: r.code }) : t("telegram.login.unknown"),
+      NO_KEYBOARD);
+    return;
+  }
+  if (typeof msg.text !== "string") return;
+  const text = msg.text.trim();
+  if (/^\/(start\s+login|login)$/i.test(text) || /^kirish$/i.test(text)) { await sendMessage(chatId, t("telegram.login.ask"), ASK_CONTACT); return; }
+  const m = /^\/start(?:\s+([A-Za-z0-9_-]{16,64}))?\s*$/.exec(text);
   if (!m) { await sendMessage(chatId, t("telegram.bot.help")); return; }
   if (!m[1]) { await sendMessage(chatId, t("telegram.bot.welcome")); return; }
   const r = await withContext({ zone: "auth" }, async (db) =>

@@ -45,12 +45,10 @@ async function failedToday(db: PoolClient, phone: string): Promise<number> {
 }
 
 export type RequestResult = { ok: true; devCode?: string } | { ok: false; reason: "rate_limited" };
+type Issued = { ok: true; code: string | null } | { ok: false; reason: "rate_limited" };
 
-/**
- * Same answer whether or not the phone is registered (no account enumeration).
- * No self-registration in v0.1 (D-64): unknown numbers simply get no code.
- */
-export async function requestOtp(phone: string, source = "unknown"): Promise<RequestResult> {
+/** Creates a challenge under the limits. `code` is null for unknown numbers (an unusable row is stored anyway). */
+async function issueOtp(phone: string, source: string): Promise<Issued> {
   return withContext({ zone: "auth", authPhone: phone }, async (db) => {
     await lockPhone(db, phone);
     const limits = await db.query(
@@ -63,7 +61,6 @@ export async function requestOtp(phone: string, source = "unknown"): Promise<Req
     if (by_phone >= OTP_MAX_SENDS || by_source >= OTP_MAX_SENDS_PER_SOURCE || (await failedToday(db, phone)) >= OTP_MAX_FAILED_PER_DAY) {
       return { ok: false, reason: "rate_limited" } as const;
     }
-
     const user = await db.query("select id from users where phone = $1 and status = 'ACTIVE'", [phone]);
     const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
     // A row is stored for unknown numbers too (unusable hash) so limits apply equally.
@@ -72,12 +69,29 @@ export async function requestOtp(phone: string, source = "unknown"): Promise<Req
       "insert into otp_challenges(phone, code_hash, expires_at, source) values ($1, $2, now() + ($3 || ' milliseconds')::interval, $4)",
       [phone, hash, OTP_TTL_MS, source],
     );
-    if (!user.rowCount) return { ok: true } as const;
-
-    if (!devEchoEnabled()) return { ok: true } as const; // SMS delivery will go here (Q-06)
-    console.info(`[DEV OTP] ${phone} -> ${code}`); // local development only (K-03)
-    return { ok: true, devCode: code } as const;
+    return { ok: true, code: user.rowCount ? code : null } as const;
   });
+}
+
+/**
+ * Same answer whether or not the phone is registered (no account enumeration).
+ * No self-registration in v0.1 (D-64): unknown numbers simply get no code.
+ */
+export async function requestOtp(phone: string, source = "unknown"): Promise<RequestResult> {
+  const r = await issueOtp(phone, source);
+  if (!r.ok) return r;
+  if (!r.code || !devEchoEnabled()) return { ok: true } as const; // SMS delivery would go here (Q-06)
+  console.info(`[DEV OTP] ${phone} -> ${r.code}`); // local development / DEMO site only (K-03)
+  return { ok: true, devCode: r.code } as const;
+}
+
+/**
+ * PO 13.11.2026: login code through the Telegram bot instead of SMS. Called only with a phone number that
+ * Telegram itself confirmed belongs to the person writing to the bot (their own shared contact).
+ * The code goes to that Telegram chat only — never into the API response.
+ */
+export async function requestOtpViaTelegram(phone: string, chatId: number): Promise<{ ok: true; code: string | null } | { ok: false; reason: "rate_limited" }> {
+  return issueOtp(phone, "tg:" + chatId);
 }
 
 export type VerifyResult = { ok: true; userId: string } | { ok: false; reason: "invalid" | "expired" | "too_many_attempts" };
