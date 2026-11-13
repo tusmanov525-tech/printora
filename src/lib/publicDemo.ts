@@ -25,8 +25,19 @@ export function publicDemoRequested(env: Env = process.env): boolean {
 export async function verifyPublicDemoDatabase(env: Env = process.env): Promise<void> {
   g.__printoraPublicDemo = false;
   if (!publicDemoRequested(env)) return;
-  const marker = await withContext({ zone: "auth" }, async (db) =>
-    (await db.query("select shobj_description(oid, 'pg_database') as c from pg_database where datname = current_database()")).rows[0]?.c ?? null);
+  // A hosted database that scales to zero may drop the first connection while it wakes up: retry the
+  // connection a few times. A wrong marker is never retried — it refuses at once.
+  let marker: string | null = null;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      marker = await withContext({ zone: "auth" }, async (db) =>
+        (await db.query("select shobj_description(oid, 'pg_database') as c from pg_database where datname = current_database()")).rows[0]?.c ?? null);
+      break;
+    } catch (e) {
+      if (attempt >= 6) throw e;
+      await new Promise((r) => setTimeout(r, 500 * attempt));
+    }
+  }
   if (marker !== DEMO_DB_MARKER) {
     throw new Error(`PRINTORA: refusing to start — PRINTORA_PUBLIC_DEMO=1 but the database is not marked ${DEMO_DB_MARKER}`);
   }

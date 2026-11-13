@@ -28,6 +28,8 @@ function pool(): Pool {
       max: 10,
       // hosted demo database (Neon, PO 13.11.2026): TLS with certificate check; local PostgreSQL: none
       ssl: process.env.DB_SSL === "1" ? { rejectUnauthorized: true } : undefined,
+      connectionTimeoutMillis: 15000,
+      idleTimeoutMillis: 30000,
     });
   }
   return g.__printoraPool;
