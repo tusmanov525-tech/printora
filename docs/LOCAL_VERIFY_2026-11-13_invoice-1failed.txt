@@ -1,0 +1,32 @@
+PRINTORA local verification — 2026-11-13T14:13:51.207Z
+Node: v24.22.1
+PostgreSQL: PostgreSQL 16.15, compiled by Visual C++ build 1944, 64-bit
+
+[OK] db:setup (fresh test DB)
+
+[OK] db:migrate --test
+  applied 006_order_status.sql
+  applied 007_order_numbers.sql
+  applied 008_test_data_separation.sql
+  applied 009_payments.sql
+  applied 010_payment_rules.sql
+  applied 011_order_delivery.sql
+  applied 012_order_receipt.sql
+  applied 013_telegram.sql
+
+[FAILED] test
+  × the switch is server-side and works only outside production > production with the setting switched on: the server refuses to start 279ms
+  ✓ K-12: money limits keep values exact in JavaScript > the largest possible order (50 lines × 10 000 × max price) stays below Number.MAX_SAFE_INTEGER  320ms
+  Test Files  1 failed | 20 passed (21)
+  Tests  1 failed | 238 passed (239)
+  ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+  FAIL  tests/test_mode.test.ts > the switch is server-side and works only outside production > production with the setting switched on: the server refuses to start
+  AssertionError: promise resolved "undefined" instead of rejecting
+  Error {
+
+[OK] typecheck
+
+[OK] build
+  ✓ Compiled successfully in 5.4s
+
+RESULT: SOMETHING FAILED

@@ -30,7 +30,8 @@ export default function OrderDetail({ order, back, created, showOrg, actions, pa
           {!showOrg && <div className="success-actions"><Link className="btn" href="/workspace/orders">{t("store.success.toOrders")}</Link><Link className="btn secondary" href="/workspace">{t("store.success.toHome")}</Link></div>}
         </div>
       )}
-      <div className="page-head"><div><h1>{t("orders.detail", { n: order.code })}</h1><div className="muted small">{formatDateTime(order.createdAt)}</div></div><StatusBadge status={order.status} /></div>
+      <div className="page-head"><div><h1>{t("orders.detail", { n: order.code })}</h1><div className="muted small">{formatDateTime(order.createdAt)}</div></div>
+        <div className="head-actions"><StatusBadge status={order.status} /><a className="btn secondary" href={`/invoice/${order.id}`} target="_blank" rel="noopener">{t("invoice.open")}</a></div></div>
       <div className="split">
         <div className="main-col">
           <div className="table-wrap">

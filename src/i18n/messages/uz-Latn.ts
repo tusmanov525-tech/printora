@@ -212,6 +212,13 @@ const uzLatn = {
       types: { CENTER: "O‘quv markazi", SCHOOL: "Maktab", TUTOR: "Repetitor" }, purchasesHint: "Tasdiqlangan buyurtmalar",
     },
   },
+  invoice: {
+    open: "Hisob (invoice)", title: "Hisob № {n}", date: "Sana", orderDate: "Buyurtma sanasi", seller: "Yetkazib beruvchi", buyer: "Xaridor",
+    org: "Tashkilot", inn: "STIR (INN)", address: "Manzil", phone: "Telefon", account: "Hisob raqami", bank: "Bank",
+    due: "To‘lanishi kerak", inWords: "So‘z bilan", noVat: "QQSsiz", director: "Rahbar", accountant: "Bosh hisobchi", stamp: "M.O‘.",
+    print: "Chop etish / PDF", back: "Buyurtmaga qaytish", pdfHint: "PDF uchun: «Chop etish» → printer o‘rniga «PDF sifatida saqlash».",
+    note: "Bu to‘lov uchun hisob. Rasmiy elektron hisob-faktura (e-faktura) alohida rasmiylashtiriladi.",
+  },
   telegram: {
     title: "Telegram xabarlari", connect: "Telegramga ulash", linked: "Telegram ulangan ✓", unlink: "Uzish",
     customerHint: "Buyurtma holati va to‘lovlar haqida Telegram’da xabar olasiz.",

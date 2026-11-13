@@ -1,0 +1,26 @@
+PRINTORA local verification — 2026-11-13T14:16:16.487Z
+Node: v24.22.1
+PostgreSQL: PostgreSQL 16.15, compiled by Visual C++ build 1944, 64-bit
+
+[OK] db:setup (fresh test DB)
+
+[OK] db:migrate --test
+  applied 006_order_status.sql
+  applied 007_order_numbers.sql
+  applied 008_test_data_separation.sql
+  applied 009_payments.sql
+  applied 010_payment_rules.sql
+  applied 011_order_delivery.sql
+  applied 012_order_receipt.sql
+  applied 013_telegram.sql
+
+[OK] test
+  Test Files  21 passed (21)
+  Tests  239 passed (239)
+
+[OK] typecheck
+
+[OK] build
+  ✓ Compiled successfully in 3.6s
+
+RESULT: ALL PASSED

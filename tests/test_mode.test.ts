@@ -77,6 +77,7 @@ describe("the switch is server-side and works only outside production", () => {
     for (const v of [undefined, "", "0"]) expect(startupProblems({ PRINTORA_LOCAL_TEST_MODE: v, NODE_ENV: "production" })).toEqual([]);
     expect(startupProblems({ PRINTORA_LOCAL_TEST_MODE: "1", NODE_ENV: "development" })).toEqual([]);
     prodWithFlag();
+    vi.stubEnv("NEXT_RUNTIME", "nodejs"); // Next.js sets this; the checks run in the Node.js runtime only
     await expect(register()).rejects.toThrow(/refusing to start/); // the real Next.js startup hook
     normalMode();
     await expect(register()).resolves.toBeUndefined();
