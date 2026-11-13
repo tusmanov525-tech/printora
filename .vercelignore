@@ -1,0 +1,10 @@
+# never upload local secrets or local-only files to Vercel (PO 13.11.2026)
+.env
+.env.*
+!.env.example
+.neon
+.vercel
+.claude
+node_modules
+.next
+docs/LOCAL_VERIFY_*

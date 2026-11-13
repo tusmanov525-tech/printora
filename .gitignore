@@ -7,3 +7,6 @@ next-env.d.ts
 .neon
 .env.neon
 .vercel
+
+.vercel
+.env*
