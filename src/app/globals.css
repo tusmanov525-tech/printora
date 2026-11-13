@@ -299,6 +299,9 @@ tr.clickable:hover td { background: var(--head-bg); }
 .admin-page .split { grid-template-columns: 1fr; }
 @media (min-width: 1280px) { .admin-page .split { grid-template-columns: minmax(0, 1fr) 360px; } }
 .code-link { white-space: nowrap; }
+.delivery-form { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
+.delivery-history { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
+.delivery-history h3 { margin: 0 0 8px; }
 @media (max-width: 640px) {
   .stack tfoot tr { display: flex; justify-content: space-between; padding: 10px 14px; }
   .stack tfoot td { display: block; padding: 0; border: 0; }

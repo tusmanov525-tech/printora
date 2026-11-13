@@ -31,6 +31,7 @@ export const TABLE_CHECKS = {
   order_number_counters: "select count(*) from order_number_counters c join organizations g on g.id = c.org_id where not g.is_test",
   payments: "select count(*) from payments p join organizations g on g.id = p.org_id join users u on u.id = p.created_by where not (g.is_test and u.is_test)",
   order_status_events: "select count(*) from order_status_events e join organizations g on g.id = e.org_id left join users u on u.id = e.changed_by where not g.is_test or (e.changed_by is not null and not coalesce(u.is_test, false))",
+  order_delivery_events: "select count(*) from order_delivery_events e join organizations g on g.id = e.org_id left join users u on u.id = e.changed_by where not g.is_test or (e.changed_by is not null and not coalesce(u.is_test, false))",
   audit_log: "select count(*) from audit_log a left join organizations g on g.id = a.org_id left join users u on u.id = a.actor_user_id where (a.org_id is not null and not coalesce(g.is_test, false)) or (a.actor_user_id is not null and not coalesce(u.is_test, false))",
 };
 

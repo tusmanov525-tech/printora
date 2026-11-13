@@ -206,6 +206,12 @@ const uzLatn = {
       types: { CENTER: "O‘quv markazi", SCHOOL: "Maktab", TUTOR: "Repetitor" }, purchasesHint: "Tasdiqlangan buyurtmalar",
     },
   },
+  delivery: {
+    title: "Yetkazib berish", recipient: "Qabul qiluvchi", phone: "Telefon", address: "Manzil", none: "Yetkazish ma’lumoti kiritilmagan",
+    edit: "O‘zgartirish", add: "Qo‘shish", save: "Saqlash", reason: "O‘zgartirish sababi", reasonPh: "Masalan: mijoz telefonda yangi manzil aytdi",
+    reasonHint: "Ichki — mijozga ko‘rinmaydi. O‘zgarish tarixda saqlanadi.", history: "O‘zgarishlar tarixi", final: "Buyurtma yakunlangan — o‘zgartirib bo‘lmaydi.",
+    was: "Avval", now: "Endi", empty: "bo‘sh",
+  },
   store: {
     hello: "Assalomu alaykum!", helloSub: "Kerakli kitobni toping va bir necha bosishda buyurtma bering",
     search: "Kitob yoki fan qidiring", categories: "Fanlar", recommended: "Siz uchun tavsiya", newBooks: "Yangi kitoblar", seeAll: "Barchasi",

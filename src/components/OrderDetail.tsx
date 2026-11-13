@@ -9,8 +9,10 @@ import { t } from "@/i18n";
 import type { getOrder } from "@/lib/services/orders";
 
 type O = NonNullable<Awaited<ReturnType<typeof getOrder>>>;
-export default function OrderDetail({ order, back, created, showOrg, actions, payments }: {
+export default function OrderDetail({ order, back, created, showOrg, actions, payments, deliveryEditor }: {
   order: O; back: string; created?: boolean; showOrg?: boolean; actions?: React.ReactNode;
+  /** PO 13.11.2026 (option b): staff-only editor for delivery details */
+  deliveryEditor?: React.ReactNode;
   /** Step 4 (D-41): payments panel */
   payments?: React.ReactNode;
 }) {
@@ -47,6 +49,34 @@ export default function OrderDetail({ order, back, created, showOrg, actions, pa
               <tfoot><tr><td colSpan={3}>{t("orders.total")}</td><td className="num">{formatUZS(order.totalTiyin)}</td></tr></tfoot>
             </table>
           </div>
+          <div className="card">
+            <div className="card-head"><h2>{t("delivery.title")}</h2></div>
+            {order.delivery ? (
+              <dl className="kv">
+                <dt>{t("delivery.recipient")}</dt><dd><strong>{order.delivery.name}</strong></dd>
+                <dt>{t("delivery.phone")}</dt><dd><a href={`tel:${order.delivery.phone}`}>{formatPhone(order.delivery.phone)}</a></dd>
+                <dt>{t("delivery.address")}</dt><dd>{order.delivery.address}</dd>
+              </dl>
+            ) : <p className="small muted" style={{ marginTop: 0 }}>{t("delivery.none")}</p>}
+            {deliveryEditor}
+            {order.deliveryHistory.length > 0 && (
+              <div className="delivery-history">
+                <h3 className="small">{t("delivery.history")}</h3>
+                <ul className="timeline">
+                  {order.deliveryHistory.map((h, i) => (
+                    <li key={i}>
+                      <span className="small muted">{formatDateTime(h.at)}</span>
+                      <div className="small">
+                        <div>{t("delivery.was")}: {h.before ? `${h.before.name}, ${formatPhone(h.before.phone)}, ${h.before.address}` : t("delivery.empty")}</div>
+                        <div>{t("delivery.now")}: <strong>{h.after ? `${h.after.name}, ${formatPhone(h.after.phone)}, ${h.after.address}` : t("delivery.empty")}</strong></div>
+                        <div className="muted">«{h.reason}»{h.by ? ` · ${h.by}` : ""}</div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
           {(showOrg || order.note) && (
             <div className="card">
               {showOrg && (<>
@@ -58,7 +88,7 @@ export default function OrderDetail({ order, back, created, showOrg, actions, pa
                 </dl>
               </>)}
               {order.note && (<>
-                <h2 style={{ marginTop: showOrg ? 16 : 0 }}>{t("admin.orders.delivery")}</h2>
+                <h2 style={{ marginTop: showOrg ? 16 : 0 }}>{t("orders.note")}</h2>
                 <p className="note-text">{order.note}</p>
               </>)}
             </div>

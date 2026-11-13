@@ -3,7 +3,7 @@ import { withContext, type Ctx } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { orderCode } from "@/lib/orderNumber";
 import { DEBT_STATUSES } from "@/lib/services/payments";
-import { formatPhone, normalizePhone } from "@/lib/phone";
+import { normalizePhone } from "@/lib/phone";
 
 export const ORDER_STATUSES = ["NEW", "CONFIRMED", "PRINTING", "READY", "DELIVERED", "CANCELLED"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
@@ -16,9 +16,9 @@ const line = z.object({
 });
 
 /**
- * Presentation demo (PO 10.11.2026): checkout asks for recipient, phone and delivery address.
- * There are no delivery columns yet (that needs a migration and PO approval), so the server writes
- * them into the order note in a fixed, readable form. Optional — the API works without it as before.
+ * Delivery details (PO 10.11.2026; own fields since migration 011, PO 13.11.2026): recipient, phone and
+ * address, stored in orders.delivery_*. Optional — staff may place an order without them.
+ * After placing, only PRINTORA staff change them, with a reason; every change is kept (option b).
  */
 export const deliveryInput = z.object({
   name: z.string().trim().min(2, "Ism-familiyani yozing").max(120),
@@ -40,20 +40,19 @@ export const orderInput = z.object({
 });
 export type OrderInput = z.infer<typeof orderInput>;
 
-/** Order note as stored: delivery details first (if given), then the customer's comment; never over 1000 characters. */
-export function composeOrderNote(note: string | null, delivery?: DeliveryInput): string | null {
-  if (!delivery) return note;
-  const head = `Yetkazish manzili: ${delivery.address}\nQabul qiluvchi: ${delivery.name}, ${formatPhone(delivery.phone)}`;
-  if (!note) return head;
-  const room = MAX_NOTE - head.length - "\nIzoh: ".length;
-  return room > 0 ? `${head}\nIzoh: ${note.slice(0, room)}` : head;
-}
+export const MIN_DELIVERY_REASON = 3; // same rule in the database (011_order_delivery.sql)
+export const deliveryChangeInput = deliveryInput.extend({
+  reason: z.string().trim().min(MIN_DELIVERY_REASON, "O‘zgartirish sababini yozing (kamida 3 belgi)").max(500),
+});
+export type DeliveryChangeInput = z.infer<typeof deliveryChangeInput>;
+/** Delivery details cannot change once the order is finished. */
+export const DELIVERY_FINAL: readonly OrderStatus[] = ["DELIVERED", "CANCELLED"];
 
 export const internalOrderInput = orderInput.extend({ orgId: z.string().uuid("Mijozni tanlang") });
 
 export class OrderError extends Error {
   constructor(
-    public code: "book_unavailable" | "org_unavailable" | "not_found" | "status_not_allowed" | "status_conflict" | "delivery_evidence_required" | "test_data_mix" | "has_payments",
+    public code: "book_unavailable" | "org_unavailable" | "not_found" | "status_not_allowed" | "status_conflict" | "delivery_evidence_required" | "test_data_mix" | "has_payments" | "delivery_final" | "delivery_unchanged",
     message: string,
     public current?: OrderStatus,
   ) { super(message); }
@@ -167,8 +166,10 @@ export async function placeOrder(ctx: Ctx, orgId: string, input: OrderInput): Pr
     const total = lines.reduce((s, l) => s + l.total, 0n);
 
     const o = await db.query(
-      "insert into orders(org_id, total_tiyin, note, created_by, placed_via) values ($1,$2,$3,$4,$5) returning id, org_number",
-      [orgId, total.toString(), composeOrderNote(input.note, input.delivery), ctx.userId, ctx.zone === "internal" ? "PRINTORA" : "WORKSPACE"],
+      `insert into orders(org_id, total_tiyin, note, created_by, placed_via, delivery_name, delivery_phone, delivery_address)
+       values ($1,$2,$3,$4,$5,$6,$7,$8) returning id, org_number`,
+      [orgId, total.toString(), input.note, ctx.userId, ctx.zone === "internal" ? "PRINTORA" : "WORKSPACE",
+        input.delivery?.name ?? null, input.delivery?.phone ?? null, input.delivery?.address ?? null],
     );
     const { id, org_number: orgNumber } = o.rows[0]; // D-66: assigned by the database (per organisation)
     const code = orderCode(org.rows[0].order_prefix, orgNumber);
@@ -251,8 +252,21 @@ export async function getOrder(ctx: Ctx, id: string) {
         order by e.id`,
       [id],
     );
+    // Delivery change history (011): internal only — RLS returns no rows to customers; not even queried for them.
+    const dev = ctx.zone !== "internal" ? { rows: [] as Record<string, unknown>[] } : await db.query(
+      `select e.old_name, e.old_phone, e.old_address, e.new_name, e.new_phone, e.new_address, e.reason, e.changed_at, u.full_name as changed_by_name
+         from order_delivery_events e left join users u on u.id = e.changed_by
+        where e.order_id = $1 order by e.id`,
+      [id],
+    );
     const x = o.rows[0];
+    const dl = (n: unknown, p: unknown, a: unknown) => (n ? { name: n as string, phone: p as string, address: a as string } : null);
     return {
+      delivery: dl(x.delivery_name, x.delivery_phone, x.delivery_address),
+      deliveryHistory: dev.rows.map((e) => ({
+        before: dl(e.old_name, e.old_phone, e.old_address), after: dl(e.new_name, e.new_phone, e.new_address),
+        reason: e.reason as string, at: e.changed_at as Date, by: (e.changed_by_name as string) ?? null,
+      })),
       id: x.id as string, code: orderCode(x.order_prefix, x.org_number), orgNumber: x.org_number as number, status: x.status as OrderStatus, totalTiyin: Number(x.total_tiyin),
       note: (x.note as string) ?? null, createdAt: x.created_at as Date, updatedAt: x.updated_at as Date,
       placedVia: x.placed_via as "WORKSPACE" | "PRINTORA",
@@ -264,6 +278,36 @@ export async function getOrder(ctx: Ctx, id: string) {
         at: e.changed_at as Date, by: (e.changed_by_name as string) ?? null,
       })),
     };
+  });
+}
+
+/**
+ * PO 13.11.2026 (option b): PRINTORA staff change the delivery details of an open order, with a reason.
+ * The database checks the reason and the status again and writes the history row itself (011).
+ */
+export async function changeDelivery(ctx: Ctx, id: string, input: DeliveryChangeInput): Promise<void> {
+  if (ctx.zone !== "internal") throw new OrderError("status_not_allowed", "Yetkazish ma’lumotlarini faqat PRINTORA xodimi o‘zgartiradi");
+  return withContext(ctx, async (db) => {
+    const cur = await db.query(
+      `select o.status, o.org_id, o.org_number, g.order_prefix, o.delivery_name, o.delivery_phone, o.delivery_address
+         from orders o join organizations g on g.id = o.org_id where o.id = $1 for update of o`, [id]);
+    if (!cur.rowCount) throw new OrderError("not_found", "Buyurtma topilmadi");
+    const c = cur.rows[0];
+    if ((DELIVERY_FINAL as readonly string[]).includes(c.status)) {
+      throw new OrderError("delivery_final", "Buyurtma yakunlangan — yetkazish ma’lumotlarini o‘zgartirib bo‘lmaydi", c.status);
+    }
+    if (c.delivery_name === input.name && c.delivery_phone === input.phone && c.delivery_address === input.address) {
+      throw new OrderError("delivery_unchanged", "Hech narsa o‘zgarmadi");
+    }
+    await db.query("select set_config('app.delivery_reason', $1, true)", [input.reason]);
+    await db.query(
+      "update orders set delivery_name = $2, delivery_phone = $3, delivery_address = $4, updated_at = now() where id = $1",
+      [id, input.name, input.phone, input.address],
+    );
+    await audit(db, {
+      zone: ctx.zone, actorUserId: ctx.userId, orgId: c.org_id, action: "order.delivery", entity: "order", entityId: id,
+      details: { code: orderCode(c.order_prefix, c.org_number), reason: input.reason },
+    });
   });
 }
 

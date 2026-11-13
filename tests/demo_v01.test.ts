@@ -4,7 +4,7 @@
  */
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { closePool } from "@/lib/db";
-import { changeOrderStatus, composeOrderNote, getOrder, listOrders, orderInput, paymentState, placeOrder, statusInput } from "@/lib/services/orders";
+import { changeOrderStatus, getOrder, listOrders, orderInput, paymentState, placeOrder, statusInput } from "@/lib/services/orders";
 import { recordPayment, paymentInput } from "@/lib/services/payments";
 import { dashboardStats } from "@/lib/services/stats";
 import { customerTopBookIds, getCatalogBook } from "@/lib/services/books";
@@ -20,24 +20,20 @@ const I = () => ({ zone: "internal" as const, userId: f.admin });
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tashkent" }).format(new Date());
 
 describe("checkout delivery details", () => {
-  it("are validated and written into the order note in a fixed form", async () => {
+  it("are validated and stored in their own fields (011); the note stays the customer's comment", async () => {
     const input = orderInput.parse({ items: [{ bookId: f.book1, quantity: 2 }], note: "Hafta oxirigacha",
       delivery: { name: "Ali Valiyev", phone: "90 123 45 67", address: "Toshkent, Chilonzor 5" } });
     expect(input.delivery!.phone).toBe("+998901234567");
     const { id } = await placeOrder(A(), f.orgA, input);
     const o = (await getOrder(A(), id))!;
-    expect(o.note).toBe("Yetkazish manzili: Toshkent, Chilonzor 5\nQabul qiluvchi: Ali Valiyev, +998 90 123 45 67\nIzoh: Hafta oxirigacha");
+    expect(o.note).toBe("Hafta oxirigacha");
+    expect(o.delivery).toEqual({ name: "Ali Valiyev", phone: "+998901234567", address: "Toshkent, Chilonzor 5" });
   });
   it("refuses a wrong phone or an empty address", () => {
     const bad = (delivery: object) => orderInput.safeParse({ items: [{ bookId: f.book1, quantity: 1 }], delivery }).success;
     expect(bad({ name: "Ali", phone: "123", address: "Toshkent, Chilonzor" })).toBe(false);
     expect(bad({ name: "Ali", phone: "901234567", address: "" })).toBe(false);
     expect(bad({ name: "Ali", phone: "901234567", address: "Toshkent" })).toBe(true);
-  });
-  it("never makes a note longer than the database allows (1000)", () => {
-    const n = composeOrderNote("x".repeat(1000), { name: "A".repeat(120), phone: "+998901234567", address: "B".repeat(300) })!;
-    expect(n.length).toBeLessThanOrEqual(1000);
-    expect(composeOrderNote("izoh")).toBe("izoh");
   });
 });
 
