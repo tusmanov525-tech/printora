@@ -216,7 +216,8 @@ const uzLatn = {
     open: "Hisob (invoice)", title: "Hisob № {n}", date: "Sana", orderDate: "Buyurtma sanasi", seller: "Yetkazib beruvchi", buyer: "Xaridor",
     org: "Tashkilot", inn: "STIR (INN)", address: "Manzil", phone: "Telefon", account: "Hisob raqami", bank: "Bank",
     due: "To‘lanishi kerak", inWords: "So‘z bilan", noVat: "QQSsiz", director: "Rahbar", accountant: "Bosh hisobchi", stamp: "M.O‘.",
-    print: "Chop etish / PDF", back: "Buyurtmaga qaytish", pdfHint: "PDF uchun: «Chop etish» → printer o‘rniga «PDF sifatida saqlash».",
+    copy1: "1-nusxa — mijoz uchun", copy2: "2-nusxa — PRINTORA uchun",
+    print: "Chop etish / PDF", back: "Buyurtmaga qaytish", pdfHint: "A4 gorizontal, bir varaqda 2 nusxa. PDF uchun: «Chop etish» → «PDF sifatida saqlash».",
     note: "Bu to‘lov uchun hisob. Rasmiy elektron hisob-faktura (e-faktura) alohida rasmiylashtiriladi.",
   },
   telegram: {

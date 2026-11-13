@@ -521,10 +521,33 @@ a.kpi:hover { text-decoration: none; border-color: var(--primary); }
 .inv-note { margin-top: 24px; }
 .inv-stamp { position: absolute; top: 120px; right: 40px; transform: rotate(-12deg); border: 3px solid var(--danger); color: var(--danger); font-weight: 900; font-size: 26px; padding: 6px 16px; border-radius: 8px; opacity: .8; }
 @media (max-width: 640px) { .inv { padding: 20px 16px; } .inv-head, .inv-parties { grid-template-columns: 1fr; display: grid; } .inv-title { text-align: left; } .inv-sign { grid-template-columns: 1fr; } }
+.inv-seal { width: 104px; height: 104px; color: #1d4ea3; transform: rotate(-9deg); opacity: .88; }
+.inv-sign { grid-template-columns: 1fr 1fr 110px; }
+.print-only { display: none; }
+.inv-copy { font-size: 8pt; color: var(--muted); text-align: right; margin-bottom: 2mm; }
+/* PO 13.11.2026: A4 landscape, two copies side by side (A5 each) */
 @media print {
   .no-print, .test-banner { display: none !important; }
+  .print-only { display: block; }
   body { background: #fff; }
+  @page { size: A4 landscape; margin: 7mm; }
   .inv-page { padding: 0; max-width: none; }
-  .inv { border: 0; padding: 0; }
-  @page { size: A4; margin: 14mm; }
+  .inv-sheet { display: grid; grid-template-columns: 1fr 1fr; column-gap: 12mm; }
+  .inv-sheet > .inv + .inv { border-left: 1px dashed #9aa3af !important; padding-left: 6mm !important; margin-left: -6mm; }
+  .inv { border: 0 !important; border-radius: 0; padding: 0 !important; font-size: 8.5pt; break-inside: avoid; }
+  .inv h1 { font-size: 13pt; }
+  .inv-head { padding-bottom: 2mm; margin-bottom: 3mm; border-bottom-width: 2px; }
+  .inv-head img { width: 95px; height: auto; }
+  .inv-parties { gap: 4mm; margin-bottom: 3mm; }
+  .inv-parties dl { font-size: 8pt; gap: 1px 6px; }
+  .inv-parties h2 { font-size: 7pt; margin-bottom: 1mm; }
+  .inv-table { font-size: 8pt; }
+  .inv-table th, .inv-table td { padding: 1.5mm 2mm; }
+  .inv-due td { font-size: 9pt; }
+  .inv-words { font-size: 8pt; margin: 2mm 0 4mm; }
+  .inv-sign { font-size: 8pt; grid-template-columns: 1fr 1fr 26mm; gap: 3mm; }
+  .inv-seal { width: 26mm; height: 26mm; }
+  .inv-blank { min-width: 25mm; }
+  .inv-note { font-size: 6.5pt; margin-top: 3mm; }
+  .inv-stamp { top: 25mm; right: 4mm; font-size: 14pt; }
 }

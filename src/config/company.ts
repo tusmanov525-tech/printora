@@ -11,6 +11,6 @@ export const COMPANY = {
   bankAccount: "",     // hisob raqami (20 xonali)
   bankName: "",
   mfo: "",
-  director: "",
+  director: "Odina Nozmatova",
   vatPayer: false,     // QQS to'lovchisimi
 } as const;
