@@ -26,6 +26,8 @@ function pool(): Pool {
       user: "printora_app",
       password: process.env.DB_APP_PASSWORD,
       max: 10,
+      // hosted demo database (Neon, PO 13.11.2026): TLS with certificate check; local PostgreSQL: none
+      ssl: process.env.DB_SSL === "1" ? { rejectUnauthorized: true } : undefined,
     });
   }
   return g.__printoraPool;

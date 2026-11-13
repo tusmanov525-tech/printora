@@ -11,7 +11,15 @@
 type Env = Record<string, string | undefined>;
 
 export function localTestMode(env: Env = process.env): boolean {
-  return env.PRINTORA_LOCAL_TEST_MODE === "1" && env.NODE_ENV !== "production";
+  return (env.PRINTORA_LOCAL_TEST_MODE === "1" && env.NODE_ENV !== "production") || publicDemoActive();
+}
+
+/**
+ * Public DEMO site (PO 13.11.2026), see src/lib/publicDemo.ts: true only after the start-up check confirmed
+ * this server is connected to the marked demo database. Read from a process-wide flag set by that check.
+ */
+export function publicDemoActive(): boolean {
+  return (globalThis as unknown as { __printoraPublicDemo?: boolean }).__printoraPublicDemo === true;
 }
 
 /** Settings that must never be active in production. Any value other than empty or "0" counts as set. */

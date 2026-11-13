@@ -1,7 +1,7 @@
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import { t } from "@/i18n";
-import { localTestMode } from "@/lib/testMode";
+import { localTestMode, publicDemoActive } from "@/lib/testMode";
 
 export const metadata: Metadata = {
   title: "PRINTORA — Kitob buyurtmalari",
@@ -20,7 +20,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="uz">
       <body>
-        {localTestMode()
+        {publicDemoActive()
+          ? <div className="test-banner test-mode" role="status"><strong>{t("app.demoSiteOn")}</strong> {t("app.demoSiteDetail")}</div>
+          : localTestMode()
           ? <div className="test-banner test-mode" role="status"><strong>{t("app.testModeOn")}</strong> {t("app.testModeDetail")}</div>
           : process.env.NODE_ENV !== "production" && <div className="test-banner">{t("app.testBanner")}</div>}
         {children}

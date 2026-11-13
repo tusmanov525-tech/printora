@@ -3,6 +3,8 @@ const uzLatn = {
   app: { name: "PRINTORA", tagline: "Ta’lim va nashriyot platformasi", testBanner: "Lokal sinov muhiti · faqat test ma’lumotlari",
     testModeOn: "LOKAL SINOV REJIMI YOQILGAN.",
     testModeDetail: "Yangi mijozlar, ularning mas’ullari va kitoblar SINOV ma’lumoti sifatida saqlanadi (PRINTORA_LOCAL_TEST_MODE=1).",
+    demoSiteOn: "PRINTORA DEMO-SAYTI.",
+    demoSiteDetail: "Barcha ma’lumotlar sinov uchun to‘qilgan. Haqiqiy shaxsiy ma’lumot kiritmang. Kirish kodi ekranda ko‘rsatiladi.",
     testModeOff: "Lokal sinov rejimi o‘chiq: yangi mijoz HAQIQIY deb saqlanadi va sinov ma’lumotlari bilan aralashtirib bo‘lmaydi." },
   nav: { catalog: "Katalog", cart: "Savat", myOrders: "Buyurtmalarim", orders: "Buyurtmalar", books: "Kitoblar", customers: "Mijozlar", debts: "Qarzlar", balance: "Hisob-kitob", logout: "Chiqish", internal: "PRINTORA boshqaruvi", dashboard: "Bosh sahifa", reports: "Hisobotlar" },
   login: {

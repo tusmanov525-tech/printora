@@ -4,6 +4,7 @@ import { audit } from "@/lib/audit";
 import { orderCode } from "@/lib/orderNumber";
 import { DEBT_STATUSES } from "@/lib/services/payments";
 import { normalizePhone } from "@/lib/phone";
+import { publicDemoActive } from "@/lib/testMode";
 
 export const ORDER_STATUSES = ["NEW", "CONFIRMED", "PRINTING", "READY", "DELIVERED", "CANCELLED"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
@@ -80,7 +81,8 @@ export const MAX_STATUS_NOTE = 500;
  * D-55 must be implemented before any real (production) use.
  */
 export function unverifiedDeliveryAllowed(env: Record<string, string | undefined> = process.env): boolean {
-  return env.ALLOW_UNVERIFIED_DELIVERY === "1" && env.NODE_ENV !== "production";
+  // public DEMO site (PO 13.11.2026): demo database only, see src/lib/publicDemo.ts
+  return (env.ALLOW_UNVERIFIED_DELIVERY === "1" && env.NODE_ENV !== "production") || publicDemoActive();
 }
 
 export const statusInput = z.object({

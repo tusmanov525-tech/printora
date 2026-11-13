@@ -8,12 +8,17 @@ import pg from "pg";
 import { url, isTest } from "./env.mjs";
 
 const e = process.env;
-if (!["localhost", "127.0.0.1", "::1"].includes(e.DB_HOST)) { console.error("demo: refused — local database only"); process.exit(2); }
+// local database, or the dedicated hosted DEMO database (marker set by scripts/neon-setup.mjs, PO 13.11.2026)
+const local = ["localhost", "127.0.0.1", "::1"].includes(e.DB_HOST);
 if (isTest) { console.error("demo: refused — the test database is managed by the tests"); process.exit(2); }
 
 const c = new pg.Client({ connectionString: url("printora_migrator", false) });
 await c.connect();
 const q = (sql, p = []) => c.query(sql, p);
+if (!local) {
+  const m = (await q("select shobj_description(oid, 'pg_database') as c from pg_database where datname = current_database()")).rows[0]?.c;
+  if (m !== "PRINTORA_DEMO_DATABASE") { console.error("demo: refused — not local and not the marked DEMO database"); await c.end(); process.exit(2); }
+}
 const has = async (prefix) => (await q("select 1 from organizations where order_prefix = $1", [prefix])).rowCount > 0;
 try {
   await q("begin");

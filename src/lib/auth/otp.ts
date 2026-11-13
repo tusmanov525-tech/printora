@@ -1,4 +1,5 @@
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
+import { publicDemoActive } from "@/lib/testMode";
 import type { PoolClient } from "pg";
 import { withContext } from "@/lib/db";
 import { audit } from "@/lib/audit";
@@ -26,7 +27,8 @@ export function hashCode(phone: string, code: string): string {
 
 /** Local-only echo of the code (no SMS provider yet, Q-06). Never in production. */
 export function devEchoEnabled(): boolean {
-  return process.env.DEV_OTP_ECHO === "1" && process.env.NODE_ENV !== "production";
+  // public DEMO site (PO 13.11.2026): demo database only, see src/lib/publicDemo.ts
+  return (process.env.DEV_OTP_ECHO === "1" && process.env.NODE_ENV !== "production") || publicDemoActive();
 }
 
 /** Serialises all OTP work for one phone number (K-05: no parallel bypass of limits). */
