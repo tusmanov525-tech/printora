@@ -34,6 +34,7 @@ export const TABLE_CHECKS = {
   order_delivery_events: "select count(*) from order_delivery_events e join organizations g on g.id = e.org_id left join users u on u.id = e.changed_by where not g.is_test or (e.changed_by is not null and not coalesce(u.is_test, false))",
   telegram_link_codes: "select count(*) from telegram_link_codes c join users u on u.id = c.user_id where not u.is_test",
   telegram_links: "select count(*) from telegram_links l join users u on u.id = l.user_id where not u.is_test",
+  telegram_settings: null, // bot settings (files chat id), no business data
   book_requests: "select count(*) from book_requests r join organizations g on g.id = r.org_id where not g.is_test",
   audit_log: "select count(*) from audit_log a left join organizations g on g.id = a.org_id left join users u on u.id = a.actor_user_id where (a.org_id is not null and not coalesce(g.is_test, false)) or (a.actor_user_id is not null and not coalesce(u.is_test, false))",
 };

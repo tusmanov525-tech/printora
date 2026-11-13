@@ -2,7 +2,7 @@ import { z } from "zod";
 import { withContext, type Ctx } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { bookInput, insertBook } from "@/lib/services/books";
-import { sendMessage } from "@/lib/services/telegram";
+import { filesMessageLink, sendMessage } from "@/lib/services/telegram";
 import { formatUZS } from "@/lib/money";
 import { t } from "@/i18n";
 
@@ -13,6 +13,8 @@ import { t } from "@/i18n";
 export type RequestStatus = "NEW" | "ACCEPTED" | "REJECTED";
 export interface BookRequest {
   id: string; orgId: string; orgName: string; fileName: string | null; fileSize: number | null; comment: string | null;
+  /** 015: link to the copy in the PRINTORA files chat (big files never come to the site) */
+  filesLink: string | null; inFilesChat: boolean;
   status: RequestStatus; bookId: string | null; bookTitle: string | null; decisionNote: string | null; createdAt: Date; decidedAt: Date | null;
 }
 
@@ -27,6 +29,7 @@ export async function listRequests(ctx: Ctx, filter: { status?: RequestStatus } 
       where ($1::text is null or r.status = $1) order by (r.status = 'NEW') desc, r.created_at desc limit 200`,
     [filter.status ?? null])).rows.map((r) => ({
       id: r.id, orgId: r.org_id, orgName: r.org_name, fileName: r.file_name ?? null, fileSize: r.file_size ?? null, comment: r.comment ?? null,
+      filesLink: filesMessageLink(r.files_chat_id, r.files_message_id), inFilesChat: r.files_message_id != null,
       status: r.status, bookId: r.book_id ?? null, bookTitle: r.book_title ? String(r.book_title).replace(/\s*\(TEST\)$/, "") : null,
       // the staff reason for a rejection is shown to the customer too (they need to know why)
       decisionNote: r.decision_note ?? null, createdAt: r.created_at, decidedAt: r.decided_at ?? null,

@@ -9,7 +9,7 @@ import { t } from "@/i18n";
 
 export const dynamic = "force-dynamic";
 const STATUSES: RequestStatus[] = ["NEW", "ACCEPTED", "REJECTED"];
-const kb = (n: number | null) => (n ? `${Math.max(1, Math.round(n / 1024))} KB` : "");
+const kb = (n: number | null) => (!n ? "" : n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
 /** PO 13.11.2026: books customers sent as PDF through the bot. */
 export default async function RequestsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
@@ -39,7 +39,14 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
                 <span className={`badge req-${r.status.toLowerCase()}`}>{t(`requests.status.${r.status}`)}</span>
               </div>
               {r.comment && <p className="small" style={{ margin: "6px 0" }}>{t("requests.comment")}: {r.comment}</p>}
-              <p style={{ margin: "8px 0" }}><a className="btn secondary" href={`/api/v1/internal/book-requests/${r.id}/file`}>{t("requests.download")}</a></p>
+              <p style={{ margin: "8px 0" }}>
+                {r.filesLink
+                  ? <a className="btn tg-btn" href={r.filesLink} target="_blank" rel="noopener">{t("requests.openInTelegram")}</a>
+                  : r.inFilesChat ? <span className="small">{t("requests.inFilesChat")}</span>
+                  : (r.fileSize ?? 0) <= 20 * 1024 * 1024
+                    ? <a className="btn secondary" href={`/api/v1/internal/book-requests/${r.id}/file`}>{t("requests.download")}</a>
+                    : <span className="small muted">{t("requests.noFilesChat")}</span>}
+              </p>
               {r.status === "ACCEPTED" && r.bookId && <p className="small">{t("requests.book")}: <Link href={`/internal/books/${r.bookId}`}>{r.bookTitle}</Link></p>}
               {r.status === "REJECTED" && <p className="small muted">«{r.decisionNote}»</p>}
               {r.status === "NEW" && canManage && <RequestActions id={r.id} defaultTitle={(r.fileName ?? "").replace(/\.pdf$/i, "").slice(0, 200)} subjects={subjects} />}

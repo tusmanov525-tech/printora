@@ -68,7 +68,28 @@ type TgMessage = {
   document?: { file_id?: string; file_name?: string; mime_type?: string; file_size?: number };
   photo?: unknown[]; caption?: string;
 };
-const MAX_PDF_BYTES = 20 * 1024 * 1024; // Telegram lets a bot download files up to 20 MB
+
+/** Telegram "copyMessage": puts the customer's file into the PRINTORA files chat (no size limit, unlike downloads). */
+async function copyToFilesChat(filesChat: string, fromChat: number, messageId: number, caption: string): Promise<number | null> {
+  try {
+    const r = await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/copyMessage`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ chat_id: filesChat, from_chat_id: fromChat, message_id: messageId, caption: caption.slice(0, 1000) }),
+      signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+    });
+    const j = await r.json();
+    return j?.ok && typeof j.result?.message_id === "number" ? j.result.message_id : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Link to a message in a private supergroup (-100…); null for other chats. */
+export function filesMessageLink(chatId: number | string | null, messageId: number | string | null): string | null {
+  if (chatId == null || messageId == null) return null;
+  const m = /^-100(\d+)$/.exec(String(chatId));
+  return m ? `https://t.me/c/${m[1]}/${messageId}` : null;
+}
 
 /**
  * Webhook (no user session here):
@@ -77,22 +98,45 @@ const MAX_PDF_BYTES = 20 * 1024 * 1024; // Telegram lets a bot download files up
  *  - a shared contact gets a login code — only for the sender's OWN contact (Telegram-confirmed number).
  */
 export async function handleUpdate(update: unknown): Promise<void> {
-  const msg = (update as { message?: TgMessage })?.message;
+  const msg = (update as { message?: TgMessage & { message_id?: number } })?.message;
   const chatId = msg?.chat?.id;
-  if (typeof chatId !== "number" || msg?.chat?.type !== "private") return; // personal chats only
+  if (typeof chatId !== "number" || !msg) return;
 
-  // PO 13.11.2026: a customer sends the PDF of a book that is not in the list → a book request
+  // PO 13.11.2026: "/printora_fayllar" in a group makes it the PRINTORA files chat — only from a staff member's account
+  if (msg.chat?.type === "group" || msg.chat?.type === "supergroup") {
+    if (/^\/printora_fayllar(@\w+)?$/i.test((msg.text ?? "").trim()) && typeof msg.from?.id === "number") {
+      const ok = await withContext({ zone: "auth" }, async (db) =>
+        (await db.query("select telegram_set_files_chat($1, $2) as ok", [msg.from!.id, chatId])).rows[0]?.ok === true);
+      await sendMessage(chatId, ok ? t("requests.tgFilesChatSet") : t("requests.tgFilesChatDenied"));
+    }
+    return;
+  }
+  if (msg.chat?.type !== "private") return; // otherwise personal chats only
+
+  // PO 13.11.2026: a customer sends the PDF of a book that is not in the list → a book request.
+  // The file itself goes to the PRINTORA files chat; the site keeps only its name (any size).
   if (msg.document || msg.photo) {
     const d = msg.document;
     const isPdf = !!d?.file_id && (d.mime_type === "application/pdf" || /\.pdf$/i.test(d.file_name ?? ""));
     if (!isPdf) { await sendMessage(chatId, t("requests.tgPdfOnly")); return; }
-    if ((d!.file_size ?? 0) > MAX_PDF_BYTES) { await sendMessage(chatId, t("requests.tgTooBig")); return; }
+    const name = d!.file_name ?? "kitob.pdf";
     const r = await withContext({ zone: "auth" }, async (db) => (await db.query(
-      "select request_id, org_name, staff_chats from telegram_book_request($1, $2, $3, $4, $5)",
-      [chatId, d!.file_id, d!.file_name ?? "kitob.pdf", d!.file_size ?? null, msg.caption ?? null])).rows[0]);
-    if (!r) { await sendMessage(chatId, t("requests.tgNotLinked")); return; }
-    await sendMessage(chatId, t("requests.tgReceived", { file: d!.file_name ?? "PDF" }));
-    const staffText = t("requests.tgStaff", { org: r.org_name, file: d!.file_name ?? "PDF", url: `${baseUrl()}/internal/requests` });
+      "select result, request_id, org_name, staff_chats, files_chat from telegram_book_request($1, $2, $3, $4, $5)",
+      [chatId, d!.file_id, name, d!.file_size ?? null, msg.caption ?? null])).rows[0]);
+    if (!r || r.result === "not_linked") { await sendMessage(chatId, t("requests.tgNotLinked")); return; }
+    if (r.result === "daily_limit") { await sendMessage(chatId, t("requests.tgDailyLimit")); return; }
+    if (r.result === "queue_limit") { await sendMessage(chatId, t("requests.tgQueueLimit")); return; }
+    await sendMessage(chatId, t("requests.tgReceived", { file: name }));
+    let link: string | null = null;
+    if (r.files_chat && typeof msg.message_id === "number") {
+      const caption = t("requests.tgFilesCaption", { org: r.org_name, file: name, comment: msg.caption ?? "—" });
+      const copied = await copyToFilesChat(String(r.files_chat), chatId, msg.message_id, caption);
+      if (copied) {
+        await withContext({ zone: "auth" }, (db) => db.query("select telegram_book_request_forwarded($1, $2, $3)", [r.request_id, r.files_chat, copied]));
+        link = filesMessageLink(r.files_chat, copied);
+      }
+    }
+    const staffText = t("requests.tgStaff", { org: r.org_name, file: name, url: link ?? `${baseUrl()}/internal/requests` });
     await Promise.all(((r.staff_chats as string[]) ?? []).map((c) => sendMessage(c, staffText)));
     return;
   }
