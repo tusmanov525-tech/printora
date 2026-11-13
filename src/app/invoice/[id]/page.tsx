@@ -65,11 +65,12 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
             <h2>{t("invoice.seller")}</h2>
             <dl>
               <dt>{t("invoice.org")}</dt><dd><strong><Line v={COMPANY.legalName || COMPANY.name} /></strong></dd>
-              <dt>{t("invoice.inn")}</dt><dd><Line v={COMPANY.inn} /></dd>
+              {/* PO 13.11.2026: STIR and bank account are not needed for now — shown only when filled in */}
+              {COMPANY.inn && (<><dt>{t("invoice.inn")}</dt><dd>{COMPANY.inn}</dd></>)}
               <dt>{t("invoice.address")}</dt><dd><Line v={COMPANY.address} /></dd>
               <dt>{t("invoice.phone")}</dt><dd><Line v={COMPANY.phone} /></dd>
-              <dt>{t("invoice.account")}</dt><dd><Line v={COMPANY.bankAccount} /></dd>
-              <dt>{t("invoice.bank")}</dt><dd><Line v={COMPANY.bankName} />{COMPANY.mfo ? `, MFO ${COMPANY.mfo}` : ""}</dd>
+              {COMPANY.bankAccount && (<><dt>{t("invoice.account")}</dt><dd>{COMPANY.bankAccount}</dd>
+                <dt>{t("invoice.bank")}</dt><dd><Line v={COMPANY.bankName} />{COMPANY.mfo ? `, MFO ${COMPANY.mfo}` : ""}</dd></>)}
             </dl>
           </div>
           <div>
