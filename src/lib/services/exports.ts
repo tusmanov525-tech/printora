@@ -2,7 +2,7 @@ import type { Ctx } from "@/lib/db";
 import type { Sheet } from "@/lib/xlsx";
 import { listOrders, paymentState, type OrderStatus } from "@/lib/services/orders";
 import { listDebts } from "@/lib/services/payments";
-import { dashboardStats } from "@/lib/services/stats";
+import { periodLabel, salesReport, type ReportRange } from "@/lib/services/salesReport";
 import { formatDate } from "@/lib/date";
 import { formatPhone } from "@/lib/phone";
 import { t } from "@/i18n";
@@ -42,19 +42,20 @@ export async function debtsSheets(ctx: Ctx): Promise<Sheet[]> {
   }];
 }
 
-export async function reportsSheets(ctx: Ctx): Promise<Sheet[]> {
+/** PO 14.11.2026: the report for the chosen interval and grouping (days / months / years). */
+export async function reportsSheets(ctx: Ctx, range: ReportRange): Promise<Sheet[]> {
   staffOnly(ctx);
-  const { kpis, daily, monthly, topBooks } = await dashboardStats(ctx, { days: 92, months: 12, top: 50 });
-  const dmy = (ymd: string) => `${ymd.slice(8, 10)}.${ymd.slice(5, 7)}.${ymd.slice(0, 4)}`;
+  const r = await salesReport(ctx, range, 200);
   const statuses: OrderStatus[] = ["NEW", "CONFIRMED", "PRINTING", "READY", "DELIVERED", "CANCELLED"];
+  const col = range.group === "day" ? "Kun" : range.group === "month" ? "Oy" : "Yil";
   return [
-    { name: "Kunlik savdo", header: ["Kun", "Buyurtmalar", "Sotuv (so‘m)"], rows: daily.map((d) => [dmy(d.day), d.orders, som(d.salesTiyin)]) },
-    { name: "Oylik savdo", header: ["Oy", "Buyurtmalar", "Sotuv (so‘m)"], rows: monthly.map((d) => [`${d.day.slice(5, 7)}.${d.day.slice(0, 4)}`, d.orders, som(d.salesTiyin)]) },
-    { name: "Kitoblar", header: ["Kitob", "Fan", "Daraja", "Nusxa", "Summa (so‘m)"], rows: topBooks.map((b) => [b.title, b.subject ?? "", b.level ?? "", b.copies, som(b.revenueTiyin)]) },
+    { name: "Savdo", header: [col, "Buyurtmalar", "Nusxa", "Sotuv (so‘m)"],
+      rows: [...r.periods.map((p): (string | number)[] => [periodLabel(p.key), p.orders, p.copies, som(p.salesTiyin)]), ["JAMI", r.totals.orders, r.totals.copies, som(r.totals.salesTiyin)]] },
+    { name: "Kitoblar", header: ["Kitob", "Fan", "Daraja", "Nusxa", "Summa (so‘m)"], rows: r.topBooks.map((b) => [b.title, b.subject ?? "", b.level ?? "", b.copies, som(b.revenueTiyin)]) },
     { name: "Umumiy", header: ["Ko‘rsatkich", "Qiymat"], rows: [
-      ["Jami buyurtmalar", kpis.total], ["Jami sotuv (so‘m)", som(kpis.salesTiyin)], ["To‘langan (so‘m)", som(kpis.paidTiyin)],
-      ["Qarz (so‘m)", som(Math.max(0, kpis.salesTiyin - kpis.paidTiyin))], ["Faol mijozlar", kpis.customers],
-      ...statuses.map((s): [string, number] => [`Holat: ${t(`orders.statusLabels.${s}`)}`, kpis.byStatus[s] ?? 0]),
+      ["Davr", `${periodLabel(range.from)} — ${periodLabel(range.to)}`],
+      ["Buyurtmalar", r.totals.orders], ["Nusxa", r.totals.copies], ["Sotuv (so‘m)", som(r.totals.salesTiyin)], ["Shu davrda to‘langan (so‘m)", som(r.totals.paidTiyin)],
+      ...statuses.map((x): [string, number] => [`Holat: ${t(`orders.statusLabels.${x}`)}`, r.byStatus[x] ?? 0]),
     ] },
   ];
 }

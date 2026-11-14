@@ -213,6 +213,11 @@ const uzLatn = {
     },
   },
   exportX: { button: "Excel’ga yuklash" },
+  rep: {
+    from: "Qaysi sanadan", to: "Qaysi sanagacha", groupBy: "Ko‘rinish", show: "Ko‘rsatish",
+    group: { day: "Kunlar bo‘yicha", month: "Oylar bo‘yicha", year: "Yillar bo‘yicha" }, col: { day: "Kun", month: "Oy", year: "Yil" },
+    years: "Yillar", allYears: "Barcha yillar", months: "{y}-yil oylari", copies: "Nusxa", paidIn: "Shu davrda to‘langan",
+  },
   reorder: {
     button: "Qayta buyurtma", none: "Bu kitoblar hozir katalogda yo‘q",
     notice: "{code} buyurtmasidagi kitoblar savatga qo‘shildi. Sonini tekshirib, buyurtmani rasmiylashtiring — narx bugungi narx bo‘yicha.",

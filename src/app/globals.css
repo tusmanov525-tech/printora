@@ -604,3 +604,12 @@ a.btn.tg-btn { background: #229ED9; color: #fff; }
   .admin-page { padding: 0; max-width: none; }
   .prod-card, .prod-totals { box-shadow: none; break-inside: avoid; }
 }
+
+/* PO 14.11.2026: report interval */
+.report-filter { margin-bottom: 18px; display: flex; flex-direction: column; gap: 12px; }
+.report-form { display: grid; grid-template-columns: 1fr; gap: 0 12px; align-items: end; }
+.report-form .field { margin-bottom: 10px; }
+.report-form .btn { margin-bottom: 10px; }
+@media (min-width: 800px) { .report-form { grid-template-columns: 1fr 1fr 1fr auto; } }
+.report-quick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.report-title { margin: 4px 0 12px; }

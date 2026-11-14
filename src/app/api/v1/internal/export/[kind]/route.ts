@@ -4,6 +4,7 @@ import { loadSession, SESSION_COOKIE } from "@/lib/auth/session";
 import { buildXlsx } from "@/lib/xlsx";
 import { debtsSheets, ordersSheets, reportsSheets } from "@/lib/services/exports";
 import { ORDER_STATUSES, type OrderStatus } from "@/lib/services/orders";
+import { normalizeRange } from "@/lib/services/salesReport";
 import { audit } from "@/lib/audit";
 import { withContext } from "@/lib/db";
 
@@ -19,7 +20,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ kind
   const sp = req.nextUrl.searchParams;
   const status = (ORDER_STATUSES as readonly string[]).includes(sp.get("status") ?? "") ? (sp.get("status") as OrderStatus) : undefined;
   const sheets = kind === "orders" ? await ordersSheets(ctx, { status, q: (sp.get("q") ?? "").slice(0, 100) })
-    : kind === "debts" ? await debtsSheets(ctx) : await reportsSheets(ctx);
+    : kind === "debts" ? await debtsSheets(ctx)
+    : await reportsSheets(ctx, normalizeRange({ from: sp.get("from"), to: sp.get("to"), group: sp.get("group") }));
   // who downloaded what (D-15 audit): exports carry customer names and amounts
   await withContext(ctx, (db) => audit(db, { zone: "internal", actorUserId: s.userId, action: "export.xlsx", entity: "export", entityId: kind, details: { rows: sheets[0].rows.length } }));
   const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tashkent" }).format(new Date());

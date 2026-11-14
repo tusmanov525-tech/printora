@@ -8,6 +8,7 @@ import { debtsSheets, ordersSheets, reportsSheets } from "@/lib/services/exports
 import { changeOrderStatus, orderInput, placeOrder, statusInput } from "@/lib/services/orders";
 import { createSession } from "@/lib/auth/session";
 import { GET as exportRoute } from "@/app/api/v1/internal/export/[kind]/route";
+import { normalizeRange } from "@/lib/services/salesReport";
 import { fixtures, resetDb } from "./helpers";
 
 let f: Awaited<ReturnType<typeof fixtures>>;
@@ -56,8 +57,9 @@ describe("exports", () => {
     await changeOrderStatus(I(), id, statusInput.parse({ from: "NEW", to: "CONFIRMED" }));
     const [debts] = await debtsSheets(I());
     expect(debts.rows.find((r) => r[0] === "Org A")).toEqual(["Org A", "OA", 35000, 0, 35000, 1]);
-    const reports = await reportsSheets(I());
-    expect(reports.map((s) => s.name)).toEqual(["Kunlik savdo", "Oylik savdo", "Kitoblar", "Umumiy"]);
+    const reports = await reportsSheets(I(), normalizeRange({}));
+    expect(reports.map((s) => s.name)).toEqual(["Savdo", "Kitoblar", "Umumiy"]);
+    expect(reports[0].rows.at(-1)).toEqual(["JAMI", 2, 1, 35000]); // 2 orders (one NEW), 1 copy sold, 35 000 so'm
   });
 
   it("staff only: customers cannot export; the route answers 403 without a staff session and a real xlsx with one", async () => {
