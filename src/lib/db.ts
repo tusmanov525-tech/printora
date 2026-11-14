@@ -6,7 +6,8 @@ import { Pool, type PoolClient } from "pg";
  * i.e. transaction-local, so nothing leaks to the next user of a pooled connection (SEC-05).
  * Connects as printora_app: not superuser, not owner, no BYPASSRLS (SEC-01).
  */
-export type Zone = "auth" | "workspace" | "internal";
+/** "cron": the daily scheduler job (no user session) — only the telegram_cron_* functions answer in this zone (017). */
+export type Zone = "auth" | "workspace" | "internal" | "cron";
 export interface Ctx {
   zone: Zone;
   userId?: string | null;

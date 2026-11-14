@@ -613,3 +613,15 @@ a.btn.tg-btn { background: #229ED9; color: #fff; }
 @media (min-width: 800px) { .report-form { grid-template-columns: 1fr 1fr 1fr auto; } }
 .report-quick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .report-title { margin: 4px 0 12px; }
+
+/* PO 14.11.2026: messages to customers */
+.msg-card { margin-bottom: 16px; }
+.msg-card h2, .msg-card h3 { margin: 0; }
+.msg-card.on { border-left: 4px solid var(--ok); }
+.msg-auto { display: grid; grid-template-columns: 1fr; gap: 0 16px; }
+@media (min-width: 1280px) { .msg-auto { grid-template-columns: repeat(3, 1fr); align-items: start; } }
+.msg-days { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.msg-days .chip { cursor: pointer; user-select: none; }
+.msg-confirm { display: flex; flex-direction: column; gap: 10px; }
+.switch { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.switch input { width: 20px; height: 20px; accent-color: var(--ok); }

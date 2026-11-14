@@ -1,0 +1,22 @@
+import type { NextRequest } from "next/server";
+import { NextResponse } from "next/server";
+import { timingSafeEqual } from "node:crypto";
+import { runDailyMessages } from "@/lib/services/messages";
+
+/**
+ * Daily scheduler entry (PO 14.11.2026): sends today's automatic Telegram messages. Called once a day by the
+ * host's scheduler (Vercel Cron sends "Authorization: Bearer <CRON_SECRET>"; on a server — a cron job with the
+ * same header). Without CRON_SECRET configured the endpoint does not exist. Calling it twice a day sends nothing twice.
+ */
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+export async function GET(req: NextRequest) {
+  const secret = process.env.CRON_SECRET;
+  if (!secret) return new NextResponse(null, { status: 404 });
+  const got = Buffer.from(req.headers.get("authorization") ?? "");
+  const want = Buffer.from(`Bearer ${secret}`);
+  if (got.length !== want.length || !timingSafeEqual(got, want)) return new NextResponse(null, { status: 401 });
+  const sent = await runDailyMessages();
+  return NextResponse.json({ ok: true, sent });
+}

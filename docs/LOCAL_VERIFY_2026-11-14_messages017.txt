@@ -1,0 +1,27 @@
+PRINTORA local verification — 2026-11-14T13:12:51.852Z
+Node: v24.22.1
+PostgreSQL: PostgreSQL 16.15, compiled by Visual C++ build 1944, 64-bit
+
+[OK] db:setup (fresh test DB)
+
+[OK] db:migrate --test
+  applied 010_payment_rules.sql
+  applied 011_order_delivery.sql
+  applied 012_order_receipt.sql
+  applied 013_telegram.sql
+  applied 014_private_books.sql
+  applied 015_book_request_files.sql
+  applied 016_price_calculator.sql
+  applied 017_telegram_messages.sql
+
+[OK] test
+  ✓ fix 1: payment date must be a real calendar date > the error message says the date does not exist  305ms
+  Test Files  28 passed (28)
+  Tests  283 passed (283)
+
+[OK] typecheck
+
+[OK] build
+  ✓ Compiled successfully in 6.9s
+
+RESULT: ALL PASSED
