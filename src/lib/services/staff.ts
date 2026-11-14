@@ -11,6 +11,9 @@ import { localTestMode } from "@/lib/testMode";
 export interface Position { id: string; code: "OWNER" | "MANAGER" | null; name: string; isOwner: boolean; permissions: string[]; staff: number }
 export interface StaffMember { userId: string; name: string; phone: string; positionId: string; positionName: string; isOwner: boolean; since: Date; isSelf: boolean }
 
+/** 019: someone who left — kept for the record; `activeNow` = taken back since. */
+export interface ArchivedStaff { id: string; userId: string; name: string; phone: string; positionId: string | null; positionName: string; hiredAt: Date | null; removedAt: Date; removedBy: string | null; activeNow: boolean }
+
 export class StaffError extends Error {
   constructor(public code: "forbidden" | "not_found" | "in_use" | "test_mix" | "customer" | "last_owner" | "name_taken", message: string) { super(message); }
 }
@@ -31,7 +34,7 @@ async function run<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-export async function getStaffAdmin(ctx: Ctx): Promise<{ positions: Position[]; staff: StaffMember[] }> {
+export async function getStaffAdmin(ctx: Ctx): Promise<{ positions: Position[]; staff: StaffMember[]; archive: ArchivedStaff[] }> {
   if (ctx.zone !== "internal") throw new StaffError("forbidden", "Faqat PRINTORA xodimi");
   return withContext(ctx, async (db) => {
     if (!(await db.query("select app_is_owner() as ok")).rows[0].ok) throw new StaffError("forbidden", "Bu bo‘lim faqat Owner uchun");
@@ -42,7 +45,14 @@ export async function getStaffAdmin(ctx: Ctx): Promise<{ positions: Position[]; 
       `select u.id, u.full_name, u.phone, r.position_id, p.name as position_name, p.is_owner, r.granted_at
          from internal_roles r join users u on u.id = r.user_id join staff_positions p on p.id = r.position_id
         order by p.is_owner desc, u.full_name`);
+    const a = await db.query(
+      `select a.id, a.user_id, u.full_name, u.phone, a.position_id, a.position_name, a.hired_at, a.removed_at, rb.full_name as removed_by,
+              exists (select 1 from internal_roles r where r.user_id = a.user_id) as active_now
+         from staff_archive a join users u on u.id = a.user_id left join users rb on rb.id = a.removed_by
+        order by a.removed_at desc limit 200`);
     return {
+      archive: a.rows.map((r) => ({ id: String(r.id), userId: r.user_id, name: r.full_name, phone: r.phone, positionId: r.position_id ?? null, positionName: r.position_name,
+        hiredAt: r.hired_at ?? null, removedAt: r.removed_at, removedBy: r.removed_by ?? null, activeNow: r.active_now })),
       positions: p.rows.map((r) => ({ id: r.id, code: r.code ?? null, name: r.name, isOwner: r.is_owner, permissions: r.permissions as string[], staff: r.staff })),
       staff: s.rows.map((r) => ({ userId: r.id, name: r.full_name, phone: r.phone, positionId: r.position_id, positionName: r.position_name, isOwner: r.is_owner, since: r.granted_at, isSelf: r.id === ctx.userId })),
     };
@@ -62,6 +72,7 @@ export const staffAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("addStaff"), name: z.string().trim().min(2, "Kamida 2 belgi").max(120), phone, positionId: z.string().uuid("Lavozimni tanlang") }),
   z.object({ action: z.literal("moveStaff"), userId: z.string().uuid(), positionId: z.string().uuid() }),
   z.object({ action: z.literal("removeStaff"), userId: z.string().uuid() }),
+  z.object({ action: z.literal("restoreStaff"), userId: z.string().uuid(), positionId: z.string().uuid("Lavozimni tanlang") }),
 ]);
 export type StaffAction = z.infer<typeof staffAction>;
 
@@ -81,6 +92,16 @@ export async function applyStaffAction(ctx: Ctx, a: StaffAction): Promise<void> 
         break;
       }
       case "removeStaff": await db.query("select staff_remove($1)", [a.userId]); break;
+      case "restoreStaff": {
+        // only someone from the archive who is not staff now; staff_set checks the rest (customer phone, test/real)
+        const u = await db.query(
+          `select u.phone, u.full_name, u.is_test from users u
+            where u.id = $1 and exists (select 1 from staff_archive a where a.user_id = u.id)
+              and not exists (select 1 from internal_roles r where r.user_id = u.id)`, [a.userId]);
+        if (!u.rowCount) throw new StaffError("not_found", "Arxivda topilmadi yoki allaqachon ishlayapti");
+        await db.query("select staff_set($1, $2, $3, $4)", [u.rows[0].phone, u.rows[0].full_name, a.positionId, u.rows[0].is_test]);
+        break;
+      }
     }
   }));
 }

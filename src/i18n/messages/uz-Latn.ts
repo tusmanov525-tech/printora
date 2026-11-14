@@ -221,6 +221,8 @@ const uzLatn = {
     positions: "Lavozimlar va huquqlar", positionsHint: "Belgilangan narsalarni shu lavozimdagi xodim ko‘radi va qila oladi. O‘zgarish saqlangach, xodim sahifani yangilaganda kuchga kiradi.",
     positionName: "Lavozim nomi", positionPh: "Masalan: Hisobchi", newPosition: "Yangi lavozim qo‘shish", createPosition: "Lavozimni yaratish", deletePosition: "Lavozimni o‘chirish",
     inUse: "Bu lavozimda xodim bor", count: "{n} kishi", ownerHint: "Owner hamma narsani ko‘radi va qila oladi. Xodimlar va lavozimlarni faqat Owner boshqaradi. Bu lavozimni o‘zgartirib bo‘lmaydi.",
+    tabArchive: "Arxiv", archiveEmpty: "Arxiv bo‘sh — hali hech kim ishdan chiqmagan", wasPosition: "Lavozimi", period: "Ishlagan davri", removedBy: "Kim chiqargan",
+    restore: "Qayta ishga olish", restoreYes: "Ishga olish", worksAgain: "yana ishlayapti", archiveHint: "Ishdan chiqqan xodimlar. Yozuvlar o‘chirilmaydi. Qayta ishga olinsa, xodim yana «Xodimlar» ro‘yxatida paydo bo‘ladi.",
     tabNew: "Yangi", tabList: "Xodimlar", tabPositions: "Lavozimlar", colName: "Ismi", since: "Qo‘shilgan", editPosition: "Lavozimini o‘zgartirish",
     editRights: "Lavozim huquqlarini o‘zgartirish", peopleCount: "Xodimlar", rights: "Nimalarga ruxsati bor", allRights: "Hammasi", noRights: "Hech narsa belgilanmagan", fixed: "o‘zgarmaydi",
     group: { orders: "Buyurtmalar", production: "Ishlab chiqarish", books: "Kitoblar", customers: "Mijozlar", money: "Pul va hisobot", prices: "Narxlar", messages: "Xabarlar" },

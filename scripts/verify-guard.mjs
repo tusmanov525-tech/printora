@@ -36,6 +36,7 @@ export const TABLE_CHECKS = {
   telegram_links: "select count(*) from telegram_links l join users u on u.id = l.user_id where not u.is_test",
   price_items: null, price_item_prices: null, price_rules: null, // PRINTORA tariffs (configuration)
   telegram_auto_messages: null, telegram_broadcasts: null, // bot message settings and send log (texts written by PRINTORA)
+  staff_archive: "select count(*) from staff_archive a join users u on u.id = a.user_id where not u.is_test",
   staff_positions: null, // positions and their rights (configuration)
   telegram_settings: null, // bot settings (files chat id), no business data
   book_requests: "select count(*) from book_requests r join organizations g on g.id = r.org_id where not g.is_test",

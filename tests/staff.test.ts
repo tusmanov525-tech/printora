@@ -143,3 +143,39 @@ describe("rights are enforced on the routes", () => {
     expect(exp.status).toBe(403);
   });
 });
+
+describe("019: archive of staff who left", () => {
+  it("removing a staff member keeps a record: who, position, period, removed by; the Owner can take them back", async () => {
+    const worker = await pos("Ishchi xodim"); const rahbar = await pos("Rahbar");
+    await act(O(), { action: "addStaff", name: "Ishchi Bir", phone: "900000097", positionId: worker.id });
+    const uid = await userByPhone("+998900000097");
+    expect((await getStaffAdmin(O())).archive).toEqual([]);
+    await act(O(), { action: "removeStaff", userId: uid });
+    let { archive, staff } = await getStaffAdmin(O());
+    expect(staff.some((s) => s.userId === uid)).toBe(false);
+    expect(archive).toHaveLength(1);
+    expect(archive[0]).toMatchObject({ userId: uid, name: "Ishchi Bir", phone: "+998900000097", positionName: "Ishchi xodim", positionId: worker.id, removedBy: "Egasi", activeNow: false });
+    expect(archive[0].hiredAt).toBeInstanceOf(Date);
+    // back to work, in another position; the old record stays and shows they work again
+    await act(O(), { action: "restoreStaff", userId: uid, positionId: rahbar.id });
+    ({ archive, staff } = await getStaffAdmin(O()));
+    expect(staff.find((s) => s.userId === uid)?.positionName).toBe("Rahbar");
+    expect(archive).toMatchObject([{ userId: uid, positionName: "Ishchi xodim", activeNow: true }]);
+    expect((await sessionOf(uid)).positionName).toBe("Rahbar");
+    // leaving twice gives two records
+    await act(O(), { action: "removeStaff", userId: uid });
+    expect((await getStaffAdmin(O())).archive.map((a) => a.positionName)).toEqual(["Rahbar", "Ishchi xodim"]);
+  });
+
+  it("only the Owner sees or restores; someone who was never staff cannot be 'restored'; records cannot be changed", async () => {
+    const worker = await pos("Ishchi xodim");
+    await act(O(), { action: "addStaff", name: "Ishchi Ikki", phone: "900000098", positionId: worker.id });
+    const uid = await userByPhone("+998900000098");
+    await act(O(), { action: "removeStaff", userId: uid });
+    expect((await withContext(M(), (db) => db.query("select * from staff_archive"))).rowCount).toBe(0); // a Rahbar sees nothing (RLS)
+    expect(await err(act(M(), { action: "restoreStaff", userId: uid, positionId: worker.id }))).toBe("not_found");
+    expect(await err(act(O(), { action: "restoreStaff", userId: f.userA, positionId: worker.id }))).toBe("not_found"); // a customer, never staff
+    await expectPgError(withContext(O(), (db) => db.query("delete from staff_archive")), { code: "42501" });
+    await expectPgError(withContext(O(), (db) => db.query("update staff_archive set position_name = 'x'")), { code: "42501" });
+  });
+});

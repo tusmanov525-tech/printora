@@ -6,7 +6,7 @@ import { callApi } from "@/components/api";
 import { formatPhone } from "@/lib/phone";
 import { formatDate } from "@/lib/date";
 import { t } from "@/i18n";
-import type { Position, StaffMember } from "@/lib/services/staff";
+import type { ArchivedStaff, Position, StaffMember } from "@/lib/services/staff";
 
 /**
  * Staff section (PO 14.11.2026; layout per PO's reference, 15.11.2026): a row of buttons on top
@@ -44,9 +44,10 @@ function Rights({ value, onChange, idp }: { value: string[]; onChange: (v: strin
   );
 }
 
-export default function StaffPanel({ positions, staff }: { positions: Position[]; staff: StaffMember[] }) {
+export default function StaffPanel({ positions, staff, archive }: { positions: Position[]; staff: StaffMember[]; archive: ArchivedStaff[] }) {
   const router = useRouter();
-  const [view, setView] = useState<"staff" | "positions">("staff");
+  const [view, setView] = useState<"staff" | "positions" | "archive">("staff");
+  const [restoring, setRestoring] = useState<{ userId: string; positionId: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [adding, setAdding] = useState(false);
@@ -64,7 +65,7 @@ export default function StaffPanel({ positions, staff }: { positions: Position[]
     after?.();
     router.refresh();
   }
-  const open = (v: "staff" | "positions") => { setView(v); setMsg(null); setAdding(false); setEditing(null); setRemoving(null); setPos(null); };
+  const open = (v: "staff" | "positions" | "archive") => { setView(v); setMsg(null); setAdding(false); setEditing(null); setRemoving(null); setPos(null); setRestoring(null); };
 
   return (
     <>
@@ -72,6 +73,7 @@ export default function StaffPanel({ positions, staff }: { positions: Position[]
         <button type="button" className={`tab-btn primary${view === "staff" && adding ? " active" : ""}`} onClick={() => { open("staff"); setAdding(true); }}><Icon name="plus" size={18} />{t("staff.tabNew")}</button>
         <button type="button" role="tab" aria-selected={view === "staff"} className={`tab-btn${view === "staff" && !adding ? " active" : ""}`} onClick={() => open("staff")}><Icon name="users" size={18} />{t("staff.tabList")} <span className="tab-count">{staff.length}</span></button>
         <button type="button" role="tab" aria-selected={view === "positions"} className={`tab-btn accent${view === "positions" ? " active" : ""}`} onClick={() => open("positions")}>{t("staff.tabPositions")} <span className="tab-count">{positions.length}</span></button>
+        <button type="button" role="tab" aria-selected={view === "archive"} className={`tab-btn${view === "archive" ? " active" : ""}`} onClick={() => open("archive")}><Icon name="inbox" size={18} />{t("staff.tabArchive")} <span className="tab-count">{archive.length}</span></button>
       </div>
       {msg && <div className={`alert ${msg.kind}`} role="status">{msg.text}</div>}
 
@@ -188,6 +190,44 @@ export default function StaffPanel({ positions, staff }: { positions: Position[]
         </div>
         <p className="small muted">{t("staff.ownerHint")}</p>
       </>)}
+
+      {view === "archive" && (archive.length === 0 ? <div className="card muted">{t("staff.archiveEmpty")}</div> : (<>
+        <div className="table-wrap staff-table">
+          <table className="stack">
+            <thead><tr><th className="col-n">#</th><th>{t("staff.colName")}</th><th>{t("staff.wasPosition")}</th><th>{t("admin.customers.phone")}</th><th>{t("staff.period")}</th><th>{t("staff.removedBy")}</th><th className="col-actions"></th></tr></thead>
+            <tbody>
+              {archive.map((a, i) => (
+                <tr key={a.id}>
+                  <td data-label="#" className="col-n muted">{i + 1}</td>
+                  <td data-label={t("staff.colName")}><span className="staff-dot" style={{ background: "#9aa3af" }} aria-hidden /><strong>{a.name}</strong></td>
+                  <td data-label={t("staff.wasPosition")} className="muted">{a.positionName}</td>
+                  <td data-label={t("admin.customers.phone")} className="nowrap">{formatPhone(a.phone)}</td>
+                  <td data-label={t("staff.period")} className="small nowrap">{a.hiredAt ? formatDate(a.hiredAt) : "…"} — {formatDate(a.removedAt)}</td>
+                  <td data-label={t("staff.removedBy")} className="small muted">{a.removedBy ?? "—"}</td>
+                  <td data-label="" className="col-actions">
+                    {a.activeNow ? <span className="badge ok">{t("staff.worksAgain")}</span>
+                      : restoring?.userId === a.userId ? (
+                        <span className="staff-edit">
+                          <select aria-label={`${t("staff.position")}: ${a.name}`} value={restoring.positionId} onChange={(e) => setRestoring({ ...restoring, positionId: e.target.value })}>
+                            <option value="">{t("staff.choosePosition")}</option>
+                            {positions.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                          </select>
+                          <button type="button" className="btn" disabled={busy || !restoring.positionId}
+                            onClick={() => send({ action: "restoreStaff", userId: a.userId, positionId: restoring.positionId }, () => setRestoring(null))}>{t("staff.restoreYes")}</button>
+                          <button type="button" className="btn secondary" onClick={() => setRestoring(null)}>{t("orders.cancelBack")}</button>
+                        </span>
+                      ) : archive.findIndex((x) => x.userId === a.userId) === i && (
+                        <button type="button" className="btn secondary" disabled={busy}
+                          onClick={() => setRestoring({ userId: a.userId, positionId: positions.some((p) => p.id === a.positionId && !p.isOwner) ? a.positionId! : "" })}>{t("staff.restore")}</button>
+                      )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="small muted">{t("staff.archiveHint")}</p>
+      </>))}
     </>
   );
 }
