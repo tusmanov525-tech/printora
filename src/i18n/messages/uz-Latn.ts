@@ -212,6 +212,7 @@ const uzLatn = {
       types: { CENTER: "O‘quv markazi", SCHOOL: "Maktab", TUTOR: "Repetitor" }, purchasesHint: "Tasdiqlangan buyurtmalar",
     },
   },
+  exportX: { button: "Excel’ga yuklash" },
   reorder: {
     button: "Qayta buyurtma", none: "Bu kitoblar hozir katalogda yo‘q",
     notice: "{code} buyurtmasidagi kitoblar savatga qo‘shildi. Sonini tekshirib, buyurtmani rasmiylashtiring — narx bugungi narx bo‘yicha.",

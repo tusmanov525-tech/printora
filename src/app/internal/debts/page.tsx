@@ -20,6 +20,7 @@ export default async function DebtsPage({ searchParams }: { searchParams: Promis
       <nav className="chips">
         <Link className={`chip${all ? "" : " active"}`} href="/internal/debts">{t("debts.onlyOpen")}</Link>
         <Link className={`chip${all ? " active" : ""}`} href="/internal/debts?all=1">{t("debts.all")}</Link>
+        <a className="btn secondary" style={{ marginLeft: "auto" }} href="/api/v1/internal/export/debts">{t("exportX.button")}</a>
       </nav>
       {rows.length === 0 ? <div className="card muted">{t("debts.empty")}</div> : (
         <div className="table-wrap">

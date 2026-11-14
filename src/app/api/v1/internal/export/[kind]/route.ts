@@ -1,0 +1,32 @@
+import type { NextRequest } from "next/server";
+import { NextResponse } from "next/server";
+import { loadSession, SESSION_COOKIE } from "@/lib/auth/session";
+import { buildXlsx } from "@/lib/xlsx";
+import { debtsSheets, ordersSheets, reportsSheets } from "@/lib/services/exports";
+import { ORDER_STATUSES, type OrderStatus } from "@/lib/services/orders";
+import { audit } from "@/lib/audit";
+import { withContext } from "@/lib/db";
+
+const NAMES = { orders: "buyurtmalar", debts: "qarzlar", reports: "hisobotlar" } as const;
+
+/** PO 14.11.2026: "Excel'ga yuklash" — PRINTORA staff download orders, debts or reports as .xlsx (a plain link, so GET). */
+export async function GET(req: NextRequest, { params }: { params: Promise<{ kind: string }> }) {
+  const s = await loadSession(req.cookies.get(SESSION_COOKIE)?.value);
+  if (!s?.internalRole) return new NextResponse("Ruxsat yo‘q", { status: 403 });
+  const { kind } = await params;
+  if (!(kind in NAMES)) return new NextResponse("Topilmadi", { status: 404 });
+  const ctx = { zone: "internal" as const, userId: s.userId };
+  const sp = req.nextUrl.searchParams;
+  const status = (ORDER_STATUSES as readonly string[]).includes(sp.get("status") ?? "") ? (sp.get("status") as OrderStatus) : undefined;
+  const sheets = kind === "orders" ? await ordersSheets(ctx, { status, q: (sp.get("q") ?? "").slice(0, 100) })
+    : kind === "debts" ? await debtsSheets(ctx) : await reportsSheets(ctx);
+  // who downloaded what (D-15 audit): exports carry customer names and amounts
+  await withContext(ctx, (db) => audit(db, { zone: "internal", actorUserId: s.userId, action: "export.xlsx", entity: "export", entityId: kind, details: { rows: sheets[0].rows.length } }));
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tashkent" }).format(new Date());
+  const body = buildXlsx(sheets);
+  return new NextResponse(new Uint8Array(body), { headers: {
+    "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "content-disposition": `attachment; filename="printora-${NAMES[kind as keyof typeof NAMES]}-${day}.xlsx"`,
+    "cache-control": "no-store",
+  } });
+}

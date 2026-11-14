@@ -31,7 +31,8 @@ export default async function ReportsPage() {
   const totalCopies = topBooks.reduce((a, b) => a + b.copies, 0);
   return (
     <>
-      <div className="page-head"><div><h1>{t("admin.reports.title")}</h1><div className="muted small">{t("admin.reports.rule")}</div></div></div>
+      <div className="page-head"><div><h1>{t("admin.reports.title")}</h1><div className="muted small">{t("admin.reports.rule")}</div></div>
+        <a className="btn secondary" href="/api/v1/internal/export/reports">{t("exportX.button")}</a></div>
       <p className="small muted data-note">{kpis.isTest ? t("admin.dash.testData") : t("admin.dash.realData")}</p>
       <div className="dash-grid">
         <section className="card span-2">

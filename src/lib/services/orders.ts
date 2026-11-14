@@ -206,7 +206,7 @@ export function paymentState(o: Pick<OrderRow, "status" | "paidTiyin" | "remaini
   return o.paidTiyin > 0 ? "PARTIAL" : "UNPAID";
 }
 
-export async function listOrders(ctx: Ctx, filter: { orgId?: string; status?: OrderStatus } = {}): Promise<OrderRow[]> {
+export async function listOrders(ctx: Ctx, filter: { orgId?: string; status?: OrderStatus; /** rows to return (pages: 200; Excel export: more) */ limit?: number } = {}): Promise<OrderRow[]> {
   return withContext(ctx, async (db) => {
     const r = await db.query(
       `select o.id, o.org_number, g.order_prefix, o.status, o.total_tiyin, o.created_at, o.placed_via, o.org_id, g.name as org_name, g.contact_phone,
@@ -218,8 +218,8 @@ export async function listOrders(ctx: Ctx, filter: { orgId?: string; status?: Or
           and ($2::text is null or o.status = $2)
         group by o.id, g.name, g.order_prefix, g.contact_phone
         order by o.created_at desc
-        limit 200`,
-      [filter.orgId ?? null, filter.status ?? null],
+        limit $3`,
+      [filter.orgId ?? null, filter.status ?? null, Math.min(Math.max(filter.limit ?? 200, 1), 5000)],
     );
     return r.rows.map((x) => ({
       id: x.id, code: orderCode(x.order_prefix, x.org_number), orgNumber: x.org_number, status: x.status, totalTiyin: Number(x.total_tiyin), createdAt: x.created_at,

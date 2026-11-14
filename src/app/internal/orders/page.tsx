@@ -22,7 +22,10 @@ export default async function InternalOrdersPage({ searchParams }: { searchParam
     <>
       <div className="page-head">
         <div><h1>{t("orders.title")}</h1><div className="muted small">{t("admin.orders.found", { n: rows.length })}</div></div>
-        {hasPermission(s.internalRole, "orders.manage") && <Link className="btn" href="/internal/orders/new"><Icon name="plus" size={18} />{t("orders.new")}</Link>}
+        <div className="head-actions">
+          <a className="btn secondary" href={"/api/v1/internal/export/orders" + href(status).replace("/internal/orders", "")}>{t("exportX.button")}</a>
+          {hasPermission(s.internalRole, "orders.manage") && <Link className="btn" href="/internal/orders/new"><Icon name="plus" size={18} />{t("orders.new")}</Link>}
+        </div>
       </div>
       <div className="toolbar">
         <form action="/internal/orders" role="search" className="search-box">
