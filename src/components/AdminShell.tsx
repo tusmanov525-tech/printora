@@ -3,29 +3,35 @@ import LogoutButton from "./LogoutButton";
 import Icon from "./Icon";
 import { t } from "@/i18n";
 import { localTestMode } from "@/lib/testMode";
+import { staffHome, type Permission } from "@/lib/auth/permissions";
 
-/** Presentation demo (PO 10.11.2026): PRINTORA admin layout — left sidebar, top header. */
-export default function AdminShell({ who, children }: { who: { name: string; role: string }; children: React.ReactNode }) {
+/**
+ * PRINTORA admin layout — left sidebar, top header (presentation demo, PO 10.11.2026).
+ * 018 (PO 14.11.2026): the menu shows only the sections this person's position may open.
+ */
+export default function AdminShell({ who, permissions, children }: { who: { name: string; role: string }; permissions: Permission[]; children: React.ReactNode }) {
+  const link = (href: string, label: string, icon: string, perm: Permission, exact = false) => ({ href, label, icon, perm, exact });
   const groups = [
     { title: t("admin.sections.sales"), links: [
-      { href: "/internal", label: t("nav.dashboard"), icon: "dashboard", exact: true },
-      { href: "/internal/orders", label: t("nav.orders"), icon: "orders" },
-      { href: "/internal/production", label: t("prod.nav"), icon: "printer" },
-      { href: "/internal/books", label: t("nav.books"), icon: "book" },
-      { href: "/internal/customers", label: t("nav.customers"), icon: "users" },
-      { href: "/internal/requests", label: t("requests.nav"), icon: "inbox" },
-      { href: "/internal/pricing", label: t("calc.nav"), icon: "calc" },
+      link("/internal", t("nav.dashboard"), "dashboard", "dashboard.view", true),
+      link("/internal/orders", t("nav.orders"), "orders", "orders.view"),
+      link("/internal/production", t("prod.nav"), "printer", "production.view"),
+      link("/internal/books", t("nav.books"), "book", "books.view"),
+      link("/internal/customers", t("nav.customers"), "users", "customers.view"),
+      link("/internal/requests", t("requests.nav"), "inbox", "books.manage"),
+      link("/internal/pricing", t("calc.nav"), "calc", "prices.view"),
     ] },
     { title: t("admin.sections.manage"), links: [
-      { href: "/internal/debts", label: t("nav.debts"), icon: "wallet" },
-      { href: "/internal/reports", label: t("nav.reports"), icon: "chart" },
-      { href: "/internal/messages", label: t("msg.nav"), icon: "send" },
+      link("/internal/debts", t("nav.debts"), "wallet", "debts.view"),
+      link("/internal/reports", t("nav.reports"), "chart", "reports.view"),
+      link("/internal/messages", t("msg.nav"), "send", "messages.manage"),
+      link("/internal/staff", t("staff.nav"), "users", "staff.manage"),
     ] },
-  ];
+  ].map((g) => ({ ...g, links: g.links.filter((l) => permissions.includes(l.perm)) })).filter((g) => g.links.length > 0);
   return (
     <div className="admin">
       <aside className="admin-side">
-        <a className="admin-logo" href="/internal"><img src="/brand/printora-logo-color.svg" alt={t("app.name")} width={121} height={40} /></a>
+        <a className="admin-logo" href={staffHome({ permissions })}><img src="/brand/printora-logo-color.svg" alt={t("app.name")} width={121} height={40} /></a>
         <nav className="admin-nav" aria-label={t("admin.menu")}>
           {groups.map((g) => (
             <div key={g.title} className="admin-nav-group">

@@ -8,7 +8,7 @@ import { fetchRequestFile } from "@/lib/services/bookRequests";
 /** PRINTORA staff download the PDF of a request (fetched from Telegram on demand). A plain link, so GET. */
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const s = await loadSession(req.cookies.get(SESSION_COOKIE)?.value);
-  if (!s || !hasPermission(s.internalRole, "books.manage")) return new NextResponse("Ruxsat yo‘q", { status: 403 });
+  if (!s || !hasPermission(s, "books.manage")) return new NextResponse("Ruxsat yo‘q", { status: 403 });
   const { id } = await params;
   if (!z.string().uuid().safeParse(id).success) return new NextResponse("Topilmadi", { status: 404 });
   const f = await fetchRequestFile({ zone: "internal", userId: s.userId }, id);

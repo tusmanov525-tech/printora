@@ -8,7 +8,7 @@ import { t } from "@/i18n";
 
 export const dynamic = "force-dynamic";
 export default async function InternalOrdersPage({ searchParams }: { searchParams: Promise<{ status?: string; q?: string }> }) {
-  const s = await requireInternal();
+  const s = await requireInternal("orders.view");
   const sp = await searchParams;
   const status = (ORDER_STATUSES as readonly string[]).includes(sp.status ?? "") ? (sp.status as OrderStatus) : undefined;
   const q = (sp.q ?? "").trim().slice(0, 100);
@@ -24,7 +24,7 @@ export default async function InternalOrdersPage({ searchParams }: { searchParam
         <div><h1>{t("orders.title")}</h1><div className="muted small">{t("admin.orders.found", { n: rows.length })}</div></div>
         <div className="head-actions">
           <a className="btn secondary" href={"/api/v1/internal/export/orders" + href(status).replace("/internal/orders", "")}>{t("exportX.button")}</a>
-          {hasPermission(s.internalRole, "orders.manage") && <Link className="btn" href="/internal/orders/new"><Icon name="plus" size={18} />{t("orders.new")}</Link>}
+          {hasPermission(s, "orders.manage") && <Link className="btn" href="/internal/orders/new"><Icon name="plus" size={18} />{t("orders.new")}</Link>}
         </div>
       </div>
       <div className="toolbar">

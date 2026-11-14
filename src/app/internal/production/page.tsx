@@ -26,13 +26,13 @@ function Totals({ rows }: { rows: BookTotal[] }) {
   );
 }
 
-function Card({ o, canManage }: { o: QueueOrder; canManage: boolean }) {
+function Card({ o, canManage, canOpen }: { o: QueueOrder; canManage: boolean; canOpen: boolean }) {
   const days = waitDays(o.since);
   return (
     <article className="card prod-card">
       <div className="prod-head">
         <div>
-          <Link href={`/internal/orders/${o.id}`} className="code-link"><strong>{o.code}</strong></Link>
+          {canOpen ? <Link href={`/internal/orders/${o.id}`} className="code-link"><strong>{o.code}</strong></Link> : <strong className="code-link">{o.code}</strong>}
           <div className="small muted">{o.orgName}</div>
         </div>
         <div className="prod-meta">
@@ -53,9 +53,10 @@ function Card({ o, canManage }: { o: QueueOrder; canManage: boolean }) {
 
 /** PO 14.11.2026: production queue for the print shop — what is being printed and what waits, oldest first. */
 export default async function ProductionPage() {
-  const s = await requireInternal();
+  const s = await requireInternal("production.view");
   const q = await getProductionQueue({ zone: "internal", userId: s.userId });
-  const canManage = hasPermission(s.internalRole, "orders.manage");
+  const canManage = hasPermission(s, "production.manage") || hasPermission(s, "orders.manage");
+  const canOpen = hasPermission(s, "orders.view"); // a production-only position sees no order page (amounts)
   return (
     <>
       <div className="page-head">
@@ -67,14 +68,14 @@ export default async function ProductionPage() {
           <h2>{t("prod.printing")} <span className="badge st-print">{q.printing.length}</span></h2>
           {q.printing.length === 0 ? <div className="card muted">{t("prod.emptyPrinting")}</div> : (<>
             <Totals rows={q.printingTotals} />
-            {q.printing.map((o) => <Card key={o.id} o={o} canManage={canManage} />)}
+            {q.printing.map((o) => <Card key={o.id} o={o} canManage={canManage} canOpen={canOpen} />)}
           </>)}
         </section>
         <section>
           <h2>{t("prod.waiting")} <span className="badge st-conf">{q.waiting.length}</span></h2>
           {q.waiting.length === 0 ? <div className="card muted">{t("prod.emptyWaiting")}</div> : (<>
             <Totals rows={q.waitingTotals} />
-            {q.waiting.map((o) => <Card key={o.id} o={o} canManage={canManage} />)}
+            {q.waiting.map((o) => <Card key={o.id} o={o} canManage={canManage} canOpen={canOpen} />)}
           </>)}
         </section>
       </div>

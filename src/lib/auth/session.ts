@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { withContext } from "@/lib/db";
-import type { InternalRole } from "@/lib/auth/permissions";
+import { permissionsOf, staffHome, type InternalRole, type Permission } from "@/lib/auth/permissions";
 
 export const SESSION_COOKIE = "printora_session";
 export const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // PROPOSED DEFAULT
@@ -12,6 +12,10 @@ export interface Session {
   fullName: string;
   phone: string;
   internalRole: InternalRole | null;
+  /** 018: the staff member's position and what it may do (empty for customers) */
+  positionName: string | null;
+  isOwner: boolean;
+  permissions: Permission[];
   memberships: Membership[];
   activeOrgId: string | null;
 }
@@ -47,8 +51,8 @@ export async function loadSession(token: string | undefined | null): Promise<Ses
   // Step 2: read only this user's row and role (K-01: auth context sees one user, not all).
   const base = await withContext({ zone: "auth", userId: sess.user_id }, async (db) => {
     const r = await db.query(
-      `select u.id as user_id, u.full_name, u.phone, ir.role
-         from users u left join internal_roles ir on ir.user_id = u.id
+      `select u.id as user_id, u.full_name, u.phone, ir.role, sp.name as position_name, sp.is_owner, sp.permissions
+         from users u left join internal_roles ir on ir.user_id = u.id left join staff_positions sp on sp.id = ir.position_id
         where u.id = $1 and u.status = 'ACTIVE'`,
       [sess.user_id],
     );
@@ -71,6 +75,9 @@ export async function loadSession(token: string | undefined | null): Promise<Ses
     fullName: base.full_name,
     phone: base.phone,
     internalRole: (base.role as InternalRole) ?? null,
+    positionName: (base.position_name as string) ?? null,
+    isOwner: base.is_owner === true,
+    permissions: base.role ? permissionsOf({ isOwner: base.is_owner === true, permissions: (base.permissions as string[]) ?? [] }) : [],
     memberships,
     activeOrgId: active?.orgId ?? null,
   };
@@ -78,7 +85,7 @@ export async function loadSession(token: string | undefined | null): Promise<Ses
 
 /** Where a user lands after login. */
 export function homeFor(s: Session): string {
-  if (s.internalRole) return "/internal";
+  if (s.internalRole) return staffHome(s);
   if (s.activeOrgId) return "/workspace";
   return "/login?no_access=1";
 }

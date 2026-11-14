@@ -13,13 +13,13 @@ const kb = (n: number | null) => (!n ? "" : n >= 1024 * 1024 ? `${(n / 1024 / 10
 
 /** PO 13.11.2026: books customers sent as PDF through the bot. */
 export default async function RequestsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
-  const s = await requireInternal();
+  const s = await requireInternal("books.manage");
   const sp = await searchParams;
   const status = (STATUSES as string[]).includes(sp.status ?? "") ? (sp.status as RequestStatus) : undefined;
   const ctx = { zone: "internal" as const, userId: s.userId };
   const rows = await listRequests(ctx, { status });
   const subjects = [...new Set((await listAllBooks(ctx)).map((b) => b.subject))];
-  const canManage = hasPermission(s.internalRole, "books.manage");
+  const canManage = hasPermission(s, "books.manage");
   return (
     <>
       <div className="page-head"><div><h1>{t("requests.title")}</h1><div className="muted small">{t("requests.customerHint")}</div></div></div>

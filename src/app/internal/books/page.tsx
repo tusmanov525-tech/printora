@@ -11,10 +11,10 @@ import BookForm from "./BookForm";
 
 export const dynamic = "force-dynamic";
 export default async function BooksPage({ searchParams }: { searchParams: Promise<{ denied?: string; q?: string; subject?: string }> }) {
-  const s = await requireInternal();
+  const s = await requireInternal("books.view");
   const sp = await searchParams;
   const all = await listAllBooks({ zone: "internal", userId: s.userId });
-  const canManage = hasPermission(s.internalRole, "books.manage");
+  const canManage = hasPermission(s, "books.manage");
   const orgs = (await listCustomers({ zone: "internal", userId: s.userId })).filter((o) => o.status === "ACTIVE").map((o) => ({ id: o.id, name: o.name }));
   const subjects = [...new Set(all.map((b) => b.subject))].sort((a, b) => a.localeCompare(b));
   const q = (sp.q ?? "").trim().slice(0, 100).toLowerCase();

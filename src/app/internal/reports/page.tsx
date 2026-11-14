@@ -13,7 +13,7 @@ const qs = (from: string, to: string, group: Group) => `?from=${from}&to=${to}&g
  * quick links for each year and each month. All figures are computed from the database.
  */
 export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string; group?: string }> }) {
-  const s = await requireInternal();
+  const s = await requireInternal("reports.view");
   const sp = await searchParams;
   const range = normalizeRange(sp);
   const r = await salesReport({ zone: "internal", userId: s.userId }, range);

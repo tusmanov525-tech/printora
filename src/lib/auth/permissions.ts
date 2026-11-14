@@ -1,22 +1,53 @@
 /**
- * PRINTORA internal roles (ADR role dictionary, D-64).
- * PRINTORA_ADMIN permission set is a v0.1 default, replaceable once a permission matrix is approved.
+ * PRINTORA staff rights (PO decision 14.11.2026, migration 018 — replaces the two fixed roles of K-24).
+ * Every staff member has a position (lavozim); the Owner decides in the app what each position may see and do.
+ * The Owner position has every right, including the only one that cannot be given to other positions:
+ * "staff.manage" (staff and positions).
  */
-export type InternalRole = "PLATFORM_OWNER" | "PRINTORA_ADMIN";
-export type Permission = "customers.register" | "books.manage" | "orders.manage" | "payments.manage";
+export type InternalRole = "PLATFORM_OWNER" | "PRINTORA_ADMIN" | "STAFF";
 
-const ROLE_PERMISSIONS: Record<InternalRole, Permission[] | "*"> = {
-  PLATFORM_OWNER: "*",
-  // payments.manage (step 4, D-41): record / void customer payments — v0.1 technical default, same two roles as K-24
-  PRINTORA_ADMIN: ["customers.register", "books.manage", "orders.manage", "payments.manage"],
-};
+/** Rights an Owner can switch on or off for a position — the same list as the CHECK in 018_staff_positions.sql. */
+export const GRANTABLE_PERMISSIONS = [
+  "dashboard.view",
+  "orders.view", "orders.manage",
+  "production.view", "production.manage",
+  "books.view", "books.manage",
+  "customers.view", "customers.register",
+  "payments.manage", "debts.view", "reports.view",
+  "prices.view", "prices.manage",
+  "messages.manage",
+] as const;
+export type GrantablePermission = (typeof GRANTABLE_PERMISSIONS)[number];
+export type Permission = GrantablePermission | "staff.manage";
+export const ALL_PERMISSIONS: Permission[] = [...GRANTABLE_PERMISSIONS, "staff.manage"];
 
-/**
- * K-24 (PO decision 2026-11-09): orders.manage only for PLATFORM_OWNER and PRINTORA_ADMIN.
- * Any role not listed above (unknown value, customer role, prototype key) has no permission.
- */
-export function hasPermission(role: InternalRole | null | undefined, perm: Permission): boolean {
-  if (!role || !Object.hasOwn(ROLE_PERMISSIONS, role)) return false;
-  const p = ROLE_PERMISSIONS[role];
-  return p === "*" || p.includes(perm);
+/** Rights of a position row. Unknown strings are dropped; an Owner has everything. */
+export function permissionsOf(position: { isOwner: boolean; permissions: readonly string[] } | null | undefined): Permission[] {
+  if (!position) return [];
+  if (position.isOwner) return [...ALL_PERMISSIONS];
+  return GRANTABLE_PERMISSIONS.filter((p) => position.permissions.includes(p));
+}
+
+/** Does this person (a loaded session) have the right? No session, a customer, or a position without it: no. */
+export function hasPermission(who: { permissions: readonly Permission[] } | null | undefined, perm: Permission): boolean {
+  return !!who && Array.isArray(who.permissions) && who.permissions.includes(perm);
+}
+
+/** Internal pages in menu order with the right each one needs — also decides where a staff member lands after login. */
+export const STAFF_PAGES: { href: string; perm: Permission }[] = [
+  { href: "/internal", perm: "dashboard.view" },
+  { href: "/internal/orders", perm: "orders.view" },
+  { href: "/internal/production", perm: "production.view" },
+  { href: "/internal/books", perm: "books.view" },
+  { href: "/internal/customers", perm: "customers.view" },
+  { href: "/internal/requests", perm: "books.manage" },
+  { href: "/internal/pricing", perm: "prices.view" },
+  { href: "/internal/debts", perm: "debts.view" },
+  { href: "/internal/reports", perm: "reports.view" },
+  { href: "/internal/messages", perm: "messages.manage" },
+  { href: "/internal/staff", perm: "staff.manage" },
+];
+/** First page this person may open; a position with no rights at all gets an explanation page. */
+export function staffHome(who: { permissions: readonly Permission[] }): string {
+  return STAFF_PAGES.find((p) => who.permissions.includes(p.perm))?.href ?? "/internal/noaccess";
 }

@@ -13,7 +13,7 @@ import { t } from "@/i18n";
 export const dynamic = "force-dynamic";
 /** Presentation demo (PO 10.11.2026): customer profile with order history. */
 export default async function CustomerPage({ params }: { params: Promise<{ id: string }> }) {
-  const s = await requireInternal();
+  const s = await requireInternal("customers.view");
   const { id } = await params;
   if (!z.string().uuid().safeParse(id).success) notFound();
   const ctx = { zone: "internal" as const, userId: s.userId };

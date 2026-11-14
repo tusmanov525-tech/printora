@@ -4,7 +4,7 @@ import pg from "pg";
 import { NextRequest } from "next/server";
 import { closePool, withContext } from "@/lib/db";
 import { createSession } from "@/lib/auth/session";
-import { hasPermission, type InternalRole } from "@/lib/auth/permissions";
+import { hasPermission, permissionsOf } from "@/lib/auth/permissions";
 import { changeOrderStatus, getOrder, orderInput, OrderError, placeOrder, statusInput, type OrderStatus } from "@/lib/services/orders";
 import { POST as statusRoute } from "@/app/api/v1/internal/orders/[id]/status/route";
 import { expectPgError, fixtures, migratorUrl, PG, resetDb } from "./helpers";
@@ -70,14 +70,18 @@ describe("K-23 → PO 13.11.2026 (012): DELIVERED only with a receipt confirmati
   });
 });
 
-describe("K-24 (PO decision): orders.manage only for PLATFORM_OWNER and PRINTORA_ADMIN", () => {
-  it("permission table: only the two internal roles have orders.manage", () => {
-    expect(hasPermission("PLATFORM_OWNER", "orders.manage")).toBe(true);
-    expect(hasPermission("PRINTORA_ADMIN", "orders.manage")).toBe(true);
+describe("K-24 → PO 14.11.2026 (018): orders.manage comes from the staff member's position", () => {
+  it("Owner: every right; another position: only its list; no session, a role name or a prototype key: nothing", () => {
+    expect(hasPermission({ permissions: permissionsOf({ isOwner: true, permissions: [] }) }, "orders.manage")).toBe(true);
+    expect(hasPermission({ permissions: permissionsOf({ isOwner: true, permissions: [] }) }, "staff.manage")).toBe(true);
+    expect(hasPermission({ permissions: permissionsOf({ isOwner: false, permissions: ["orders.manage", "staff.manage", "nonsense"] }) }, "orders.manage")).toBe(true);
+    // "staff.manage" cannot be given to a position — only the Owner has it
+    expect(hasPermission({ permissions: permissionsOf({ isOwner: false, permissions: ["orders.manage", "staff.manage"] }) }, "staff.manage")).toBe(false);
+    expect(hasPermission({ permissions: permissionsOf({ isOwner: false, permissions: ["production.manage"] }) }, "orders.manage")).toBe(false);
     expect(hasPermission(null, "orders.manage")).toBe(false);
     expect(hasPermission(undefined, "orders.manage")).toBe(false);
-    for (const other of ["PRINTORA_STAFF", "OWNER", "ADMIN", "SUPER_ADMIN", "", "constructor", "toString", "__proto__"]) {
-      expect(hasPermission(other as InternalRole, "orders.manage")).toBe(false);
+    for (const other of ["PLATFORM_OWNER", "PRINTORA_ADMIN", "OWNER", "", "constructor", "toString", "__proto__"]) {
+      expect(hasPermission(other as never, "orders.manage")).toBe(false);
     }
   });
 

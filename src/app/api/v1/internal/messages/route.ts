@@ -12,7 +12,7 @@ const action = z.union([
 
 /** PO 14.11.2026: PRINTORA staff send a message to all customers now, or change an automatic message. */
 export async function POST(req: NextRequest) {
-  const g = await internalApi(req, "customers.register");
+  const g = await internalApi(req, "messages.manage");
   if ("error" in g) return g.error;
   const parsed = await readJson(req, action);
   if ("error" in parsed) return parsed.error;

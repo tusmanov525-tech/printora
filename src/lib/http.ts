@@ -45,11 +45,13 @@ export async function readJson<S extends ZodTypeAny>(req: NextRequest, schema: S
 }
 
 /** API guard for internal endpoints: session + permission + same-origin. */
-export async function internalApi(req: NextRequest, perm: Permission): Promise<{ session: Session } | { error: NextResponse }> {
+/** `perm` may be a list: any one of them is enough. `null`: any PRINTORA staff member. */
+export async function internalApi(req: NextRequest, perm: Permission | Permission[] | null): Promise<{ session: Session } | { error: NextResponse }> {
   if (!sameOrigin(req)) return { error: apiError(403, "bad_origin", "Ruxsat etilmagan manba") };
   const session = await loadSession(req.cookies.get(SESSION_COOKIE)?.value);
   if (!session) return { error: apiError(401, "unauthenticated", "Tizimga kiring") };
-  if (!hasPermission(session.internalRole, perm)) return { error: apiError(403, "forbidden", "Bu amal uchun ruxsat yo‘q") };
+  const allowed = perm === null ? !!session.internalRole : (Array.isArray(perm) ? perm : [perm]).some((p) => hasPermission(session, p));
+  if (!allowed) return { error: apiError(403, "forbidden", "Bu amal uchun ruxsat yo‘q") };
   return { session };
 }
 

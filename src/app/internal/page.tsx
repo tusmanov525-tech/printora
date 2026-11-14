@@ -8,13 +8,14 @@ import { listOrders } from "@/lib/services/orders";
 import { formatUZS } from "@/lib/money";
 import { formatDateTime } from "@/lib/date";
 import { t } from "@/i18n";
+import { hasPermission } from "@/lib/auth/permissions";
 import TelegramConnect from "@/components/TelegramConnect";
 import { isLinked, telegramConfigured } from "@/lib/services/telegram";
 
 export const dynamic = "force-dynamic";
 /** Presentation demo (PO 10.11.2026): admin dashboard. All figures are computed from the database. */
 export default async function Dashboard() {
-  const s = await requireInternal();
+  const s = await requireInternal("dashboard.view");
   const ctx = { zone: "internal" as const, userId: s.userId };
   const { kpis, daily, topBooks } = await dashboardStats(ctx, { days: 14, top: 5 });
   const recent = (await listOrders(ctx)).slice(0, 6);
@@ -33,7 +34,7 @@ export default async function Dashboard() {
     <>
       <div className="page-head">
         <div><h1>{t("admin.dash.title")}</h1><div className="muted small">{t("admin.dash.subtitle")}</div></div>
-        <Link className="btn" href="/internal/orders/new"><Icon name="plus" size={18} />{t("orders.new")}</Link>
+        {hasPermission(s, "orders.manage") && <Link className="btn" href="/internal/orders/new"><Icon name="plus" size={18} />{t("orders.new")}</Link>}
       </div>
       <p className="small muted data-note">{kpis.isTest ? t("admin.dash.testData") : t("admin.dash.realData")}</p>
 

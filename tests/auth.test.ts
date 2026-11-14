@@ -76,7 +76,7 @@ describe("sessions and roles", () => {
     const { token } = await createSession(f.admin);
     const s = await loadSession(token);
     expect(s?.internalRole).toBe("PRINTORA_ADMIN");
-    expect(hasPermission(s?.internalRole, "customers.register")).toBe(true);
+    expect(hasPermission(s, "customers.register")).toBe(true);
     expect(hasPermission(null, "customers.register")).toBe(false);
   });
 });

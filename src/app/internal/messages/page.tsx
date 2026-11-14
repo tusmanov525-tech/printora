@@ -8,13 +8,13 @@ import { t } from "@/i18n";
 export const dynamic = "force-dynamic";
 /** PO 14.11.2026: messages to customers through the Telegram bot — managed by the admin. */
 export default async function MessagesPage() {
-  const s = await requireInternal();
+  const s = await requireInternal("messages.manage");
   const m = await getMessagesAdmin({ zone: "internal", userId: s.userId });
   return (
     <>
       <div className="page-head"><div><h1>{t("msg.title")}</h1><div className="muted small">{t("msg.subtitle")}</div></div></div>
       {!m.configured && <div className="alert info">{t("msg.notConfigured")}</div>}
-      {hasPermission(s.internalRole, "customers.register")
+      {hasPermission(s, "messages.manage")
         ? <MessagesPanel auto={m.auto} customers={m.customers} />
         : <div className="alert info">{t("common.denied")}</div>}
       <h2 style={{ marginTop: 24 }}>{t("msg.history")}</h2>

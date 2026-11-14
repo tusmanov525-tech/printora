@@ -7,7 +7,7 @@ import { t } from "@/i18n";
 export const dynamic = "force-dynamic";
 /** Step 4 (D-41): PRINTORA receivables per customer organisation (PRINTORA's own customers only). */
 export default async function DebtsPage({ searchParams }: { searchParams: Promise<{ all?: string }> }) {
-  const s = await requireInternal();
+  const s = await requireInternal("debts.view");
   const all = (await searchParams).all === "1";
   const rows = await listDebts({ zone: "internal", userId: s.userId }, { onlyOpen: !all });
   const total = rows.reduce((a, r) => a + r.remainingTiyin, 0);

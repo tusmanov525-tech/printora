@@ -11,7 +11,7 @@ import { listPayments, orderBalance } from "@/lib/services/payments";
 
 export const dynamic = "force-dynamic";
 export default async function InternalOrderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string }> }) {
-  const s = await requireInternal();
+  const s = await requireInternal("orders.view");
   const { id } = await params;
   if (!z.string().uuid().safeParse(id).success) notFound();
   const ctx = { zone: "internal" as const, userId: s.userId };
@@ -19,14 +19,14 @@ export default async function InternalOrderPage({ params, searchParams }: { para
   if (!order) notFound();
   const payments = await listPayments(ctx, id);
   const balance = orderBalance(order.status, order.totalTiyin, payments);
-  const actions = hasPermission(s.internalRole, "orders.manage")
+  const actions = hasPermission(s, "orders.manage")
     ? <OrderStatusActions key={order.status} orderId={order.id} status={order.status} next={STATUS_FLOW[order.status]} />
     : undefined;
   return (
     <OrderDetail order={order} back="/internal/orders" created={(await searchParams).created === "1"} showOrg actions={actions}
       deliveryEditor={<DeliveryEditor key={order.updatedAt.toString()} orderId={order.id} delivery={order.delivery}
-        canEdit={hasPermission(s.internalRole, "orders.manage") && !DELIVERY_FINAL.includes(order.status)} />}
+        canEdit={hasPermission(s, "orders.manage") && !DELIVERY_FINAL.includes(order.status)} />}
       payments={<PaymentsPanel orderId={order.id} status={order.status} totalTiyin={order.totalTiyin} {...balance} payments={payments}
-        canManage={hasPermission(s.internalRole, "payments.manage")} />} />
+        canManage={hasPermission(s, "payments.manage")} />} />
   );
 }

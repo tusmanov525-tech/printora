@@ -6,6 +6,7 @@ import { debtsSheets, ordersSheets, reportsSheets } from "@/lib/services/exports
 import { ORDER_STATUSES, type OrderStatus } from "@/lib/services/orders";
 import { normalizeRange } from "@/lib/services/salesReport";
 import { audit } from "@/lib/audit";
+import { hasPermission } from "@/lib/auth/permissions";
 import { withContext } from "@/lib/db";
 
 const NAMES = { orders: "buyurtmalar", debts: "qarzlar", reports: "hisobotlar" } as const;
@@ -16,6 +17,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ kind
   if (!s?.internalRole) return new NextResponse("Ruxsat yo‘q", { status: 403 });
   const { kind } = await params;
   if (!(kind in NAMES)) return new NextResponse("Topilmadi", { status: 404 });
+  // 018: the same right as the page the export belongs to
+  const need = kind === "orders" ? "orders.view" : kind === "debts" ? "debts.view" : "reports.view";
+  if (!hasPermission(s, need)) return new NextResponse("Ruxsat yo‘q", { status: 403 });
   const ctx = { zone: "internal" as const, userId: s.userId };
   const sp = req.nextUrl.searchParams;
   const status = (ORDER_STATUSES as readonly string[]).includes(sp.get("status") ?? "") ? (sp.get("status") as OrderStatus) : undefined;

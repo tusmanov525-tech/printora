@@ -11,9 +11,9 @@ import { localTestMode } from "@/lib/testMode";
 
 export const dynamic = "force-dynamic";
 export default async function CustomersPage() {
-  const s = await requireInternal();
+  const s = await requireInternal("customers.view");
   const rows = await listCustomers({ zone: "internal", userId: s.userId });
-  const canRegister = hasPermission(s.internalRole, "customers.register");
+  const canRegister = hasPermission(s, "customers.register");
   return (
     <>
       <div className="page-head"><div><h1>{t("customers.title")}</h1><div className="muted small">{rows.length}</div></div></div>

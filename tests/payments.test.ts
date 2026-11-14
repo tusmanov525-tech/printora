@@ -7,7 +7,7 @@ import pg from "pg";
 import { NextRequest } from "next/server";
 import { closePool, withContext } from "@/lib/db";
 import { createSession } from "@/lib/auth/session";
-import { hasPermission, type InternalRole } from "@/lib/auth/permissions";
+import { hasPermission, permissionsOf } from "@/lib/auth/permissions";
 import { changeOrderStatus, listOrders, orderInput, OrderError, placeOrder, statusInput, type OrderStatus } from "@/lib/services/orders";
 import { listDebts, listPayments, orderBalance, PaymentError, paymentInput, recordPayment, voidPayment } from "@/lib/services/payments";
 import { POST as paymentsRoute } from "@/app/api/v1/internal/orders/[id]/payments/route";
@@ -221,9 +221,11 @@ describe("API and permissions", () => {
   };
 
   it("payments.manage only for PLATFORM_OWNER and PRINTORA_ADMIN", () => {
-    expect(hasPermission("PLATFORM_OWNER", "payments.manage")).toBe(true);
-    expect(hasPermission("PRINTORA_ADMIN", "payments.manage")).toBe(true);
-    for (const r of [null, "OWNER", "ADMIN", "PRINTORA_STAFF"]) expect(hasPermission(r as InternalRole, "payments.manage")).toBe(false);
+    // 018: rights come from the position (Owner: all; Rahbar: its list; anything else: none)
+    expect(hasPermission({ permissions: permissionsOf({ isOwner: true, permissions: [] }) }, "payments.manage")).toBe(true);
+    expect(hasPermission({ permissions: permissionsOf({ isOwner: false, permissions: ["payments.manage"] }) }, "payments.manage")).toBe(true);
+    expect(hasPermission({ permissions: permissionsOf({ isOwner: false, permissions: ["orders.view"] }) }, "payments.manage")).toBe(false);
+    for (const r of [null, "OWNER", "ADMIN", "PRINTORA_STAFF"]) expect(hasPermission(r as never, "payments.manage")).toBe(false); // a role name alone gives nothing
   });
 
   it("staff: 201 then 422 above_remaining on the amount field; void: 200 then 409", async () => {

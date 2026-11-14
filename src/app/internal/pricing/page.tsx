@@ -8,7 +8,7 @@ import { t } from "@/i18n";
 export const dynamic = "force-dynamic";
 /** PO 14.11.2026: "Kitob narxi kalkulyatori" — calculator on today's prices, and the tariffs admin enters by hand. */
 export default async function PricingPage() {
-  const s = await requireInternal();
+  const s = await requireInternal("prices.view");
   const ctx = { zone: "internal" as const, userId: s.userId };
   const tariff = await getTariff(ctx);
   const admin = await getAdminTariff(ctx);
@@ -20,7 +20,7 @@ export default async function PricingPage() {
       </section>
       <h2>{t("calc.tariffs")}</h2>
       <p className="small muted" style={{ marginTop: -6 }}>{t("calc.tariffsHint")}</p>
-      {hasPermission(s.internalRole, "books.manage")
+      {hasPermission(s, "prices.manage")
         ? <TariffEditor items={admin.items} rules={admin.rules} today={admin.today} />
         : <div className="alert info">{t("common.denied")}</div>}
     </>
