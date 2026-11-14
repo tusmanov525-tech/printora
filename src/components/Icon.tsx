@@ -14,6 +14,7 @@ const P: Record<string, string> = {
   check: "M20 6 9 17l-5-5",
   plus: "M12 5v14M5 12h14",
   back: "M15 18l-6-6 6-6",
+  calc: "M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM8 6h8v4H8zM8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01",
   printer: "M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z",
 };
 export default function Icon({ name, size = 20 }: { name: keyof typeof P | string; size?: number }) {

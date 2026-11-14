@@ -67,6 +67,7 @@ export default async function StoreHome() {
 
       {tg && (
         <section className="card request-card">
+          <p style={{ marginTop: 0 }}><Link className="btn secondary" href="/workspace/calculator">{t("calc.open")}</Link></p>
           <h2>{t("requests.customerTitle")}</h2>
           <p className="small muted" style={{ marginTop: 0 }}>{t("requests.customerHint")}</p>
           {linked

@@ -39,7 +39,7 @@ export default function RequestActions({ id, defaultTitle, subjects }: { id: str
     <form onSubmit={go} noValidate className="request-form">
       {error && <div className="alert error" role="alert">{error}</div>}
       {mode === "accept" ? (<>
-        <p className="small muted" style={{ marginTop: 0 }}>{t("requests.acceptHint")}</p>
+        <p className="small muted" style={{ marginTop: 0 }}>{t("requests.acceptHint")} <a href="/internal/pricing" target="_blank" rel="noopener">{t("calc.open")} →</a></p>
         {f("title", t("books.fields.title"))}
         <div className="grid-2">
           {f("subject", t("books.fields.subject"), { list: "rq-subjects" })}

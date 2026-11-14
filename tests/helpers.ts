@@ -47,7 +47,7 @@ export const appUrl = () =>
 export async function resetDb() {
   const c = new pg.Client({ connectionString: migratorUrl() });
   await c.connect();
-  await c.query(`truncate audit_log, payments, order_status_events, order_items, order_number_counters, orders, book_prices, books, sessions, otp_challenges,
+  await c.query(`truncate price_item_prices, price_items, price_rules, audit_log, payments, order_status_events, order_items, order_number_counters, orders, book_prices, books, sessions, otp_challenges,
                  memberships, organizations, internal_roles, users restart identity cascade`);
   await c.end();
 }
