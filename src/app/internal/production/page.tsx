@@ -1,0 +1,83 @@
+import Link from "next/link";
+import QueueAction from "./QueueAction";
+import PrintButton from "@/app/invoice/[id]/PrintButton";
+import { requireInternal } from "@/lib/auth/server";
+import { hasPermission } from "@/lib/auth/permissions";
+import { getProductionQueue, type BookTotal, type QueueOrder } from "@/lib/services/production";
+import { formatDate } from "@/lib/date";
+import { t } from "@/i18n";
+
+export const dynamic = "force-dynamic";
+
+function waitDays(since: Date): number {
+  return Math.max(0, Math.floor((Date.now() - new Date(since).getTime()) / 86400000));
+}
+
+function Totals({ rows }: { rows: BookTotal[] }) {
+  if (!rows.length) return null;
+  return (
+    <div className="table-wrap prod-totals">
+      <table>
+        <thead><tr><th>{t("orders.book")}</th><th className="num">{t("prod.copies")}</th><th className="num">{t("prod.inOrders")}</th></tr></thead>
+        <tbody>{rows.map((r) => <tr key={r.title}><td>{r.title}</td><td className="num"><strong>{r.copies}</strong></td><td className="num">{r.orders}</td></tr>)}</tbody>
+        <tfoot><tr><td>{t("orders.total")}</td><td className="num">{rows.reduce((s, r) => s + r.copies, 0)}</td><td></td></tr></tfoot>
+      </table>
+    </div>
+  );
+}
+
+function Card({ o, canManage }: { o: QueueOrder; canManage: boolean }) {
+  const days = waitDays(o.since);
+  return (
+    <article className="card prod-card">
+      <div className="prod-head">
+        <div>
+          <Link href={`/internal/orders/${o.id}`} className="code-link"><strong>{o.code}</strong></Link>
+          <div className="small muted">{o.orgName}</div>
+        </div>
+        <div className="prod-meta">
+          <strong>{t("prod.copiesN", { n: o.copies })}</strong>
+          <span className={`small ${days >= 3 ? "owed" : "muted"}`}>{days === 0 ? t("prod.today") : t("prod.days", { n: days })} · {formatDate(o.since)}</span>
+        </div>
+      </div>
+      <ul className="prod-items">
+        {o.items.map((i, k) => <li key={k}><span>{i.title}</span><strong>{i.quantity}</strong></li>)}
+      </ul>
+      {o.note && <p className="small muted note-text prod-note">{o.note}</p>}
+      {canManage && (o.status === "CONFIRMED"
+        ? <QueueAction orderId={o.id} from="CONFIRMED" to="PRINTING" label={t("orders.statusActions.PRINTING")} />
+        : <QueueAction orderId={o.id} from="PRINTING" to="READY" label={t("orders.statusActions.READY")} />)}
+    </article>
+  );
+}
+
+/** PO 14.11.2026: production queue for the print shop — what is being printed and what waits, oldest first. */
+export default async function ProductionPage() {
+  const s = await requireInternal();
+  const q = await getProductionQueue({ zone: "internal", userId: s.userId });
+  const canManage = hasPermission(s.internalRole, "orders.manage");
+  return (
+    <>
+      <div className="page-head">
+        <div><h1>{t("prod.title")}</h1><div className="muted small">{t("prod.subtitle")}</div></div>
+        <PrintButton label={t("prod.print")} />
+      </div>
+      <div className="prod-grid">
+        <section>
+          <h2>{t("prod.printing")} <span className="badge st-print">{q.printing.length}</span></h2>
+          {q.printing.length === 0 ? <div className="card muted">{t("prod.emptyPrinting")}</div> : (<>
+            <Totals rows={q.printingTotals} />
+            {q.printing.map((o) => <Card key={o.id} o={o} canManage={canManage} />)}
+          </>)}
+        </section>
+        <section>
+          <h2>{t("prod.waiting")} <span className="badge st-conf">{q.waiting.length}</span></h2>
+          {q.waiting.length === 0 ? <div className="card muted">{t("prod.emptyWaiting")}</div> : (<>
+            <Totals rows={q.waitingTotals} />
+            {q.waiting.map((o) => <Card key={o.id} o={o} canManage={canManage} />)}
+          </>)}
+        </section>
+      </div>
+    </>
+  );
+}

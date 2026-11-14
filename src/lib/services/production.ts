@@ -1,0 +1,50 @@
+import { withContext, type Ctx } from "@/lib/db";
+import { orderCode } from "@/lib/orderNumber";
+
+/**
+ * Production queue (PO 14.11.2026: "Ishlab chiqarish navbati") for the print shop: orders waiting for printing
+ * (CONFIRMED) and orders being printed (PRINTING), oldest first, with their books; plus the total copies per
+ * book across the orders being printed. Read-only — statuses change through the existing status service.
+ */
+export interface QueueOrder {
+  id: string; code: string; orgName: string; status: "CONFIRMED" | "PRINTING";
+  /** when the order entered its current status (waiting since) */
+  since: Date; createdAt: Date; note: string | null; copies: number;
+  items: { title: string; quantity: number }[];
+}
+export interface BookTotal { title: string; copies: number; orders: number }
+
+const clean = (s: string) => s.replace(/\s*\(TEST\)$/, "");
+
+export async function getProductionQueue(ctx: Ctx): Promise<{ waiting: QueueOrder[]; printing: QueueOrder[]; printingTotals: BookTotal[]; waitingTotals: BookTotal[] }> {
+  if (ctx.zone !== "internal") throw new Error("production queue is for PRINTORA staff only");
+  return withContext(ctx, async (db) => {
+    const o = await db.query(
+      `select o.id, o.org_number, g.order_prefix, g.name as org_name, o.status, o.created_at, o.note,
+              coalesce((select max(e.changed_at) from order_status_events e where e.order_id = o.id and e.to_status = o.status), o.updated_at) as since
+         from orders o join organizations g on g.id = o.org_id
+        where o.status in ('CONFIRMED', 'PRINTING')
+        order by since, o.created_at`);
+    const ids = o.rows.map((r) => r.id as string);
+    const items = ids.length ? (await db.query(
+      "select order_id, title_snapshot, quantity from order_items where order_id = any($1::uuid[]) order by title_snapshot", [ids])).rows : [];
+    const orders: QueueOrder[] = o.rows.map((r) => {
+      const mine = items.filter((i) => i.order_id === r.id).map((i) => ({ title: clean(i.title_snapshot as string), quantity: i.quantity as number }));
+      return {
+        id: r.id, code: orderCode(r.order_prefix, r.org_number), orgName: r.org_name, status: r.status, since: r.since, createdAt: r.created_at,
+        note: r.note ?? null, items: mine, copies: mine.reduce((s, i) => s + i.quantity, 0),
+      };
+    });
+    const totals = (list: QueueOrder[]): BookTotal[] => {
+      const m = new Map<string, BookTotal>();
+      for (const ord of list) for (const i of ord.items) {
+        const t = m.get(i.title) ?? { title: i.title, copies: 0, orders: 0 };
+        t.copies += i.quantity; t.orders += 1; m.set(i.title, t);
+      }
+      return [...m.values()].sort((a, b) => b.copies - a.copies || a.title.localeCompare(b.title));
+    };
+    const waiting = orders.filter((x) => x.status === "CONFIRMED");
+    const printing = orders.filter((x) => x.status === "PRINTING");
+    return { waiting, printing, printingTotals: totals(printing), waitingTotals: totals(waiting) };
+  });
+}

@@ -1,0 +1,28 @@
+PRINTORA local verification — 2026-11-14T12:29:47.667Z
+Node: v24.22.1
+PostgreSQL: PostgreSQL 16.15, compiled by Visual C++ build 1944, 64-bit
+
+[OK] db:setup (fresh test DB)
+
+[OK] db:migrate --test
+  applied 009_payments.sql
+  applied 010_payment_rules.sql
+  applied 011_order_delivery.sql
+  applied 012_order_receipt.sql
+  applied 013_telegram.sql
+  applied 014_private_books.sql
+  applied 015_book_request_files.sql
+  applied 016_price_calculator.sql
+
+[OK] test
+  ✓ calculation > per copy = pages × page price + per-copy services; total = per copy × copies  310ms
+  ✓ fix 1: payment date must be a real calendar date > the error message says the date does not exist  315ms
+  Test Files  24 passed (24)
+  Tests  261 passed (261)
+
+[OK] typecheck
+
+[OK] build
+  ✓ Compiled successfully in 7.7s
+
+RESULT: ALL PASSED
