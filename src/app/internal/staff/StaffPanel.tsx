@@ -1,21 +1,59 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Icon from "@/components/Icon";
 import { callApi } from "@/components/api";
 import { formatPhone } from "@/lib/phone";
-import { GRANTABLE_PERMISSIONS } from "@/lib/auth/permissions";
+import { formatDate } from "@/lib/date";
 import { t } from "@/i18n";
 import type { Position, StaffMember } from "@/lib/services/staff";
 
-/** PO 14.11.2026: the Owner adds staff, moves them between positions, and sets what each position may see and do. */
+/**
+ * Staff section (PO 14.11.2026; layout per PO's reference, 15.11.2026): a row of buttons on top
+ * ("Yangi", "Lavozimlar"), below it one clean table — name, position, phone, edit and remove icons.
+ * Positions and their rights are a second view behind the "Lavozimlar" button.
+ */
+const RIGHT_GROUPS: { title: string; perms: string[] }[] = [
+  { title: "orders", perms: ["orders.view", "orders.manage"] },
+  { title: "production", perms: ["production.view", "production.manage"] },
+  { title: "books", perms: ["books.view", "books.manage"] },
+  { title: "customers", perms: ["customers.view", "customers.register"] },
+  { title: "money", perms: ["dashboard.view", "payments.manage", "debts.view", "reports.view"] },
+  { title: "prices", perms: ["prices.view", "prices.manage"] },
+  { title: "messages", perms: ["messages.manage"] },
+];
+const DOTS = ["#18794e", "#0679b3", "#e80675", "#b4532a", "#6b21a8", "#5b6577", "#8a6a00"];
+const dot = (id: string) => { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return DOTS[h % DOTS.length]; };
+
+function Rights({ value, onChange, idp }: { value: string[]; onChange: (v: string[]) => void; idp: string }) {
+  return (
+    <div className="rights-groups">
+      {RIGHT_GROUPS.map((g) => (
+        <fieldset key={g.title} className="rights-group">
+          <legend>{t(`staff.group.${g.title}`)}</legend>
+          {g.perms.map((perm) => (
+            <label className="check" key={perm} htmlFor={`${idp}-${perm}`}>
+              <input id={`${idp}-${perm}`} type="checkbox" checked={value.includes(perm)}
+                onChange={(e) => onChange(e.target.checked ? [...value, perm] : value.filter((x) => x !== perm))} />
+              <span>{t(`staff.perm.${perm.replace(".", "_")}`)}</span>
+            </label>
+          ))}
+        </fieldset>
+      ))}
+    </div>
+  );
+}
+
 export default function StaffPanel({ positions, staff }: { positions: Position[]; staff: StaffMember[] }) {
   const router = useRouter();
+  const [view, setView] = useState<"staff" | "positions">("staff");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [adding, setAdding] = useState(false);
   const [add, setAdd] = useState({ name: "", phone: "", positionId: "" });
-  const [draft, setDraft] = useState<Record<string, { name: string; permissions: string[] }>>({});
-  const [fresh, setFresh] = useState<{ name: string; permissions: string[] } | null>(null);
+  const [editing, setEditing] = useState<{ userId: string; positionId: string } | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
+  const [pos, setPos] = useState<{ id: string | null; name: string; permissions: string[] } | null>(null);
 
   async function send(body: Record<string, unknown>, after?: () => void) {
     setBusy(true); setMsg(null);
@@ -26,101 +64,130 @@ export default function StaffPanel({ positions, staff }: { positions: Position[]
     after?.();
     router.refresh();
   }
-  const d = (p: Position) => draft[p.id] ?? { name: p.name, permissions: p.permissions };
-  const toggle = (list: string[], perm: string, on: boolean) => (on ? [...list, perm] : list.filter((x) => x !== perm));
-  const Rights = ({ value, onChange, idp }: { value: string[]; onChange: (v: string[]) => void; idp: string }) => (
-    <div className="rights">
-      {GRANTABLE_PERMISSIONS.map((perm) => (
-        <label className="check" key={perm} htmlFor={`${idp}-${perm}`}>
-          <input id={`${idp}-${perm}`} type="checkbox" checked={value.includes(perm)} onChange={(e) => onChange(toggle(value, perm, e.target.checked))} />
-          <span>{t(`staff.perm.${perm.replace(".", "_")}`)}</span>
-        </label>
-      ))}
-    </div>
-  );
+  const open = (v: "staff" | "positions") => { setView(v); setMsg(null); setAdding(false); setEditing(null); setRemoving(null); setPos(null); };
 
   return (
     <>
+      <div className="staff-tabs" role="tablist">
+        <button type="button" className={`tab-btn primary${view === "staff" && adding ? " active" : ""}`} onClick={() => { open("staff"); setAdding(true); }}><Icon name="plus" size={18} />{t("staff.tabNew")}</button>
+        <button type="button" role="tab" aria-selected={view === "staff"} className={`tab-btn${view === "staff" && !adding ? " active" : ""}`} onClick={() => open("staff")}><Icon name="users" size={18} />{t("staff.tabList")} <span className="tab-count">{staff.length}</span></button>
+        <button type="button" role="tab" aria-selected={view === "positions"} className={`tab-btn accent${view === "positions" ? " active" : ""}`} onClick={() => open("positions")}>{t("staff.tabPositions")} <span className="tab-count">{positions.length}</span></button>
+      </div>
       {msg && <div className={`alert ${msg.kind}`} role="status">{msg.text}</div>}
 
-      <h2>{t("staff.people")}</h2>
-      <div className="table-wrap" style={{ marginBottom: 16 }}>
-        <table className="stack">
-          <thead><tr><th>{t("staff.name")}</th><th>{t("admin.customers.phone")}</th><th>{t("staff.position")}</th><th></th></tr></thead>
-          <tbody>
-            {staff.map((m) => (
-              <tr key={m.userId}>
-                <td data-label={t("staff.name")}><strong>{m.name}</strong>{m.isSelf && <span className="badge"> {t("staff.you")}</span>}</td>
-                <td data-label={t("admin.customers.phone")} className="nowrap">{formatPhone(m.phone)}</td>
-                <td data-label={t("staff.position")}>
-                  <select aria-label={`${t("staff.position")}: ${m.name}`} value={m.positionId} disabled={busy}
-                    onChange={(e) => send({ action: "moveStaff", userId: m.userId, positionId: e.target.value })}>
-                    {positions.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                  </select>
-                </td>
-                <td data-label="" className="tariff-actions">
-                  {removing === m.userId
-                    ? <><button type="button" className="btn danger" disabled={busy} onClick={() => send({ action: "removeStaff", userId: m.userId }, () => setRemoving(null))}>{t("staff.removeYes")}</button>
-                        <button type="button" className="btn secondary" onClick={() => setRemoving(null)}>{t("orders.cancelBack")}</button></>
-                    : !m.isSelf && <button type="button" className="btn ghost" disabled={busy} onClick={() => setRemoving(m.userId)}>{t("staff.remove")}</button>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <section className="card" style={{ marginBottom: 24 }}>
-        <h3 style={{ marginTop: 0 }}>{t("staff.add")}</h3>
-        <div className="tariff-add-row">
-          <select aria-label={t("staff.position")} value={add.positionId} onChange={(e) => setAdd({ ...add, positionId: e.target.value })}>
-            <option value="">{t("staff.choosePosition")}</option>
-            {positions.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
-          <input type="text" placeholder={t("staff.namePh")} aria-label={t("staff.name")} value={add.name} maxLength={120} onChange={(e) => setAdd({ ...add, name: e.target.value })} />
-          <input type="tel" placeholder="90 123 45 67" aria-label={t("admin.customers.phone")} value={add.phone} maxLength={20} onChange={(e) => setAdd({ ...add, phone: e.target.value })} />
-          <button type="button" className="btn" disabled={busy || !add.positionId || add.name.trim().length < 2 || add.phone.replace(/\D/g, "").length < 9}
-            onClick={() => send({ action: "addStaff", ...add }, () => setAdd({ name: "", phone: "", positionId: "" }))}>{t("calc.add")}</button>
-        </div>
-        <p className="small muted" style={{ marginBottom: 0 }}>{t("staff.addHint")}</p>
-      </section>
-
-      <h2>{t("staff.positions")}</h2>
-      <p className="small muted" style={{ marginTop: -6 }}>{t("staff.positionsHint")}</p>
-      <div className="positions">
-        {positions.map((p) => (
-          <section key={p.id} className="card position">
-            {p.isOwner ? (<>
-              <h3>{p.name} <span className="badge ok">{t("staff.count", { n: p.staff })}</span></h3>
-              <p className="small muted" style={{ marginBottom: 0 }}>{t("staff.ownerHint")}</p>
-            </>) : (<>
-              <div className="field">
-                <label htmlFor={`pos-${p.id}`}>{t("staff.positionName")} <span className="badge">{t("staff.count", { n: p.staff })}</span></label>
-                <input id={`pos-${p.id}`} type="text" value={d(p).name} maxLength={60} onChange={(e) => setDraft({ ...draft, [p.id]: { ...d(p), name: e.target.value } })} />
-              </div>
-              <Rights idp={p.id} value={d(p).permissions} onChange={(v) => setDraft({ ...draft, [p.id]: { ...d(p), permissions: v } })} />
-              <div className="status-buttons">
-                <button type="button" className="btn" disabled={busy || d(p).name.trim().length < 2} onClick={() => send({ action: "savePosition", id: p.id, ...d(p) })}>{t("books.save")}</button>
-                {!p.code && <button type="button" className="btn ghost" disabled={busy || p.staff > 0} title={p.staff > 0 ? t("staff.inUse") : undefined}
-                  onClick={() => send({ action: "deletePosition", id: p.id })}>{t("staff.deletePosition")}</button>}
-              </div>
-            </>)}
-          </section>
-        ))}
-        <section className="card position">
-          {!fresh ? <button type="button" className="btn secondary block" onClick={() => setFresh({ name: "", permissions: [] })}>+ {t("staff.newPosition")}</button> : (<>
-            <div className="field">
-              <label htmlFor="pos-new">{t("staff.positionName")}</label>
-              <input id="pos-new" type="text" value={fresh.name} maxLength={60} placeholder={t("staff.positionPh")} autoFocus onChange={(e) => setFresh({ ...fresh, name: e.target.value })} />
+      {view === "staff" && (<>
+        {adding && (
+          <section className="card staff-form">
+            <h2>{t("staff.add")}</h2>
+            <div className="staff-form-row">
+              <div className="field"><label htmlFor="st-name">{t("staff.name")}</label>
+                <input id="st-name" type="text" value={add.name} maxLength={120} autoFocus onChange={(e) => setAdd({ ...add, name: e.target.value })} /></div>
+              <div className="field"><label htmlFor="st-phone">{t("admin.customers.phone")}</label>
+                <input id="st-phone" type="tel" placeholder="90 123 45 67" value={add.phone} maxLength={20} onChange={(e) => setAdd({ ...add, phone: e.target.value })} /></div>
+              <div className="field"><label htmlFor="st-pos">{t("staff.position")}</label>
+                <select id="st-pos" value={add.positionId} onChange={(e) => setAdd({ ...add, positionId: e.target.value })}>
+                  <option value="">{t("staff.choosePosition")}</option>
+                  {positions.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select></div>
             </div>
-            <Rights idp="new" value={fresh.permissions} onChange={(v) => setFresh({ ...fresh, permissions: v })} />
+            <p className="small muted" style={{ marginTop: 0 }}>{t("staff.addHint")}</p>
             <div className="status-buttons">
-              <button type="button" className="btn" disabled={busy || fresh.name.trim().length < 2} onClick={() => send({ action: "savePosition", ...fresh }, () => setFresh(null))}>{t("staff.createPosition")}</button>
-              <button type="button" className="btn secondary" onClick={() => setFresh(null)}>{t("orders.cancelBack")}</button>
+              <button type="button" className="btn" disabled={busy || !add.positionId || add.name.trim().length < 2 || add.phone.replace(/\D/g, "").length < 9}
+                onClick={() => send({ action: "addStaff", ...add }, () => { setAdd({ name: "", phone: "", positionId: "" }); setAdding(false); })}>{t("books.save")}</button>
+              <button type="button" className="btn secondary" onClick={() => setAdding(false)}>{t("orders.cancelBack")}</button>
             </div>
-          </>)}
-        </section>
-      </div>
+          </section>
+        )}
+        <div className="table-wrap staff-table">
+          <table className="stack">
+            <thead><tr><th className="col-n">#</th><th>{t("staff.colName")}</th><th>{t("staff.position")}</th><th>{t("admin.customers.phone")}</th><th>{t("staff.since")}</th><th className="col-actions"></th></tr></thead>
+            <tbody>
+              {staff.map((m, i) => (
+                <tr key={m.userId}>
+                  <td data-label="#" className="col-n muted">{i + 1}</td>
+                  <td data-label={t("staff.colName")}><span className="staff-dot" style={{ background: dot(m.positionId) }} aria-hidden /><strong>{m.name}</strong>{m.isSelf && <span className="badge"> {t("staff.you")}</span>}</td>
+                  <td data-label={t("staff.position")}>
+                    {editing?.userId === m.userId ? (
+                      <span className="staff-edit">
+                        <select aria-label={`${t("staff.position")}: ${m.name}`} value={editing.positionId} onChange={(e) => setEditing({ ...editing, positionId: e.target.value })}>
+                          {positions.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                        </select>
+                        <button type="button" className="btn" disabled={busy || editing.positionId === m.positionId}
+                          onClick={() => send({ action: "moveStaff", userId: m.userId, positionId: editing.positionId }, () => setEditing(null))}>{t("books.save")}</button>
+                        <button type="button" className="btn secondary" onClick={() => setEditing(null)}>{t("orders.cancelBack")}</button>
+                      </span>
+                    ) : <span className={m.isOwner ? "badge ok" : "muted"}>{m.positionName}</span>}
+                  </td>
+                  <td data-label={t("admin.customers.phone")} className="nowrap">{formatPhone(m.phone)}</td>
+                  <td data-label={t("staff.since")} className="small muted nowrap">{formatDate(m.since)}</td>
+                  <td data-label="" className="col-actions">
+                    {removing === m.userId ? (
+                      <span className="staff-edit">
+                        <button type="button" className="btn danger" disabled={busy} onClick={() => send({ action: "removeStaff", userId: m.userId }, () => setRemoving(null))}>{t("staff.removeYes")}</button>
+                        <button type="button" className="btn secondary" onClick={() => setRemoving(null)}>{t("orders.cancelBack")}</button>
+                      </span>
+                    ) : (<>
+                      <button type="button" className="icon-act edit" title={t("staff.editPosition")} aria-label={`${t("staff.editPosition")}: ${m.name}`}
+                        onClick={() => { setEditing({ userId: m.userId, positionId: m.positionId }); setRemoving(null); }}><Icon name="edit" size={19} /></button>
+                      {!m.isSelf && <button type="button" className="icon-act del" title={t("staff.remove")} aria-label={`${t("staff.remove")}: ${m.name}`}
+                        onClick={() => { setRemoving(m.userId); setEditing(null); }}><Icon name="trash" size={19} /></button>}
+                    </>)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </>)}
+
+      {view === "positions" && (<>
+        {pos ? (
+          <section className="card staff-form">
+            <h2>{pos.id ? t("staff.editRights") : t("staff.newPosition")}</h2>
+            <div className="field" style={{ maxWidth: 420 }}>
+              <label htmlFor="pos-name">{t("staff.positionName")}</label>
+              <input id="pos-name" type="text" value={pos.name} maxLength={60} placeholder={t("staff.positionPh")} autoFocus onChange={(e) => setPos({ ...pos, name: e.target.value })} />
+            </div>
+            <p className="small muted" style={{ marginTop: 0 }}>{t("staff.positionsHint")}</p>
+            <Rights idp="pos" value={pos.permissions} onChange={(v) => setPos({ ...pos, permissions: v })} />
+            <div className="status-buttons">
+              <button type="button" className="btn" disabled={busy || pos.name.trim().length < 2}
+                onClick={() => send({ action: "savePosition", id: pos.id, name: pos.name, permissions: pos.permissions }, () => setPos(null))}>{t("books.save")}</button>
+              <button type="button" className="btn secondary" onClick={() => setPos(null)}>{t("orders.cancelBack")}</button>
+            </div>
+          </section>
+        ) : (
+          <p><button type="button" className="btn" onClick={() => setPos({ id: null, name: "", permissions: [] })}><Icon name="plus" size={18} />{t("staff.newPosition")}</button></p>
+        )}
+        <div className="table-wrap staff-table">
+          <table className="stack">
+            <thead><tr><th className="col-n">#</th><th>{t("staff.position")}</th><th>{t("staff.peopleCount")}</th><th>{t("staff.rights")}</th><th className="col-actions"></th></tr></thead>
+            <tbody>
+              {positions.map((p, i) => (
+                <tr key={p.id}>
+                  <td data-label="#" className="col-n muted">{i + 1}</td>
+                  <td data-label={t("staff.position")}><span className="staff-dot" style={{ background: dot(p.id) }} aria-hidden /><strong>{p.name}</strong></td>
+                  <td data-label={t("staff.peopleCount")}>{t("staff.count", { n: p.staff })}</td>
+                  <td data-label={t("staff.rights")} className="small">
+                    {p.isOwner ? <span className="badge ok">{t("staff.allRights")}</span>
+                      : p.permissions.length === 0 ? <span className="muted">{t("staff.noRights")}</span>
+                      : RIGHT_GROUPS.filter((g) => g.perms.some((x) => p.permissions.includes(x))).map((g) => t(`staff.group.${g.title}`)).join(" · ")}
+                  </td>
+                  <td data-label="" className="col-actions">
+                    {p.isOwner ? <span className="small muted">{t("staff.fixed")}</span> : (<>
+                      <button type="button" className="icon-act edit" title={t("staff.editRights")} aria-label={`${t("staff.editRights")}: ${p.name}`}
+                        onClick={() => setPos({ id: p.id, name: p.name, permissions: p.permissions })}><Icon name="edit" size={19} /></button>
+                      {!p.code && <button type="button" className="icon-act del" disabled={busy || p.staff > 0} title={p.staff > 0 ? t("staff.inUse") : t("staff.deletePosition")}
+                        aria-label={`${t("staff.deletePosition")}: ${p.name}`} onClick={() => send({ action: "deletePosition", id: p.id })}><Icon name="trash" size={19} /></button>}
+                    </>)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="small muted">{t("staff.ownerHint")}</p>
+      </>)}
     </>
   );
 }

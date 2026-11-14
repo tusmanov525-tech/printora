@@ -1,0 +1,27 @@
+PRINTORA local verification — 2026-11-14T19:13:09.935Z
+Node: v24.22.1
+PostgreSQL: PostgreSQL 16.15, compiled by Visual C++ build 1944, 64-bit
+
+[OK] db:setup (fresh test DB)
+
+[OK] db:migrate --test
+  applied 011_order_delivery.sql
+  applied 012_order_receipt.sql
+  applied 013_telegram.sql
+  applied 014_private_books.sql
+  applied 015_book_request_files.sql
+  applied 016_price_calculator.sql
+  applied 017_telegram_messages.sql
+  applied 018_staff_positions.sql
+
+[OK] test
+  ✓ calculation > per copy = pages × page price + per-copy services; total = per copy × copies  339ms
+  Test Files  29 passed (29)
+  Tests  290 passed (290)
+
+[OK] typecheck
+
+[OK] build
+  ✓ Compiled successfully in 6.0s
+
+RESULT: ALL PASSED
