@@ -1,0 +1,31 @@
+PRINTORA local verification — 2026-11-14T12:37:32.980Z
+Node: v24.22.1
+PostgreSQL: PostgreSQL 16.15, compiled by Visual C++ build 1944, 64-bit
+
+[OK] db:setup (fresh test DB)
+
+[OK] db:migrate --test
+  applied 009_payments.sql
+  applied 010_payment_rules.sql
+  applied 011_order_delivery.sql
+  applied 012_order_receipt.sql
+  applied 013_telegram.sql
+  applied 014_private_books.sql
+  applied 015_book_request_files.sql
+  applied 016_price_calculator.sql
+
+[FAILED] test
+  ✓ K-12: money limits keep values exact in JavaScript > the largest possible order (50 lines × 10 000 × max price) stays below Number.MAX_SAFE_INTEGER  413ms
+  × customer places an order > creates order + lines with prices from the database; total = sum of lines 406ms
+  Test Files  1 failed | 24 passed (25)
+  Tests  1 failed | 263 passed (264)
+  ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+  FAIL  tests/orders.test.ts > customer places an order > creates order + lines with prices from the database; total = sum of lines
+  AssertionError: expected [ { …(5) } ] to deeply equal [ { title: 'Book 1', …(3) } ]
+
+[OK] typecheck
+
+[OK] build
+  ✓ Compiled successfully in 5.3s
+
+RESULT: SOMETHING FAILED

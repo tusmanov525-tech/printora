@@ -15,7 +15,7 @@ interface Profile { name: string; phone: string; address: string }
  * Cart → checkout (presentation demo, PO 10.11.2026). The browser sends only book ids, quantities and
  * delivery details; the server takes prices from the database and assigns the order number (D-37, D-66).
  */
-export default function CartView({ orgId, books, profile }: { orgId: string; books: B[]; profile: Profile }) {
+export default function CartView({ orgId, books, profile, reorder }: { orgId: string; books: B[]; profile: Profile; reorder?: { code: string; skipped: number } | null }) {
   const cart = useCart(orgId);
   const [step, setStep] = useState<"cart" | "checkout">("cart");
   const [form, setForm] = useState({ ...profile, note: "" });
@@ -108,6 +108,7 @@ export default function CartView({ orgId, books, profile }: { orgId: string; boo
   return (
     <>
       <div className="page-head"><h1>{t("cart.title")}</h1><button className="btn ghost" onClick={() => clearCart(orgId)}>{t("cart.clear")}</button></div>
+      {reorder && <div className="alert info" role="status">{t("reorder.notice", { code: reorder.code })}{reorder.skipped > 0 ? " " + t("reorder.skipped", { n: reorder.skipped }) : ""}</div>}
       <div className="split">
         <div className="lines">
           {missing.length > 0 && (

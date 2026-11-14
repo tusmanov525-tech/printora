@@ -242,7 +242,7 @@ export async function getOrder(ctx: Ctx, id: string) {
     );
     if (!o.rowCount) return null;
     const items = await db.query(
-      "select title_snapshot, unit_price_tiyin, quantity, line_total_tiyin from order_items where order_id = $1 order by title_snapshot",
+      "select book_id, title_snapshot, unit_price_tiyin, quantity, line_total_tiyin from order_items where order_id = $1 order by title_snapshot",
       [id],
     );
     // Status history. Staff names are shown only inside PRINTORA (like `creator`, which RLS already hides from customers).
@@ -284,7 +284,7 @@ export async function getOrder(ctx: Ctx, id: string) {
       placedVia: x.placed_via as "WORKSPACE" | "PRINTORA",
       orgId: x.org_id as string, orgName: x.org_name as string, creator: (x.creator as string) ?? null,
       orgPhone: (x.org_phone as string) ?? null, orgAddress: (x.org_address as string) ?? null,
-      items: items.rows.map((i) => ({ title: i.title_snapshot as string, unitTiyin: Number(i.unit_price_tiyin), quantity: i.quantity as number, totalTiyin: Number(i.line_total_tiyin) })),
+      items: items.rows.map((i) => ({ bookId: i.book_id as string, title: i.title_snapshot as string, unitTiyin: Number(i.unit_price_tiyin), quantity: i.quantity as number, totalTiyin: Number(i.line_total_tiyin) })),
       history: ev.rows.map((e) => ({
         from: e.from_status as OrderStatus, to: e.to_status as OrderStatus, note: (e.note as string) ?? null,
         at: e.changed_at as Date, by: (e.changed_by_name as string) ?? null,

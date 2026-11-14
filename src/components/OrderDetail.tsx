@@ -9,7 +9,9 @@ import { t } from "@/i18n";
 import type { getOrder } from "@/lib/services/orders";
 
 type O = NonNullable<Awaited<ReturnType<typeof getOrder>>>;
-export default function OrderDetail({ order, back, created, showOrg, actions, payments, deliveryEditor }: {
+export default function OrderDetail({ order, back, created, showOrg, actions, payments, deliveryEditor, headExtra }: {
+  /** extra button next to "Hisob" (e.g. the customer's "Qayta buyurtma") */
+  headExtra?: React.ReactNode;
   order: O; back: string; created?: boolean; showOrg?: boolean; actions?: React.ReactNode;
   /** PO 13.11.2026 (option b): staff-only editor for delivery details */
   deliveryEditor?: React.ReactNode;
@@ -31,7 +33,7 @@ export default function OrderDetail({ order, back, created, showOrg, actions, pa
         </div>
       )}
       <div className="page-head"><div><h1>{t("orders.detail", { n: order.code })}</h1><div className="muted small">{formatDateTime(order.createdAt)}</div></div>
-        <div className="head-actions"><StatusBadge status={order.status} /><a className="btn secondary" href={`/invoice/${order.id}`} target="_blank" rel="noopener">{t("invoice.open")}</a></div></div>
+        <div className="head-actions"><StatusBadge status={order.status} />{headExtra}<a className="btn secondary" href={`/invoice/${order.id}`} target="_blank" rel="noopener">{t("invoice.open")}</a></div></div>
       <div className="split">
         <div className="main-col">
           <div className="table-wrap">

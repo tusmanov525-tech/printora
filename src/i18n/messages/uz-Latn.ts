@@ -212,6 +212,11 @@ const uzLatn = {
       types: { CENTER: "O‘quv markazi", SCHOOL: "Maktab", TUTOR: "Repetitor" }, purchasesHint: "Tasdiqlangan buyurtmalar",
     },
   },
+  reorder: {
+    button: "Qayta buyurtma", none: "Bu kitoblar hozir katalogda yo‘q",
+    notice: "{code} buyurtmasidagi kitoblar savatga qo‘shildi. Sonini tekshirib, buyurtmani rasmiylashtiring — narx bugungi narx bo‘yicha.",
+    skipped: "{n} ta kitob hozir katalogda yo‘q, u qo‘shilmadi.",
+  },
   prod: {
     title: "Ishlab chiqarish navbati", nav: "Ishlab chiqarish", subtitle: "Bosmaxona uchun: nima chop etilmoqda va nima navbatda. Eng eski buyurtma birinchi turadi.",
     printing: "Bosmada", waiting: "Navbatda (tasdiqlangan)", emptyPrinting: "Hozir bosmada buyurtma yo‘q", emptyWaiting: "Navbatda buyurtma yo‘q",

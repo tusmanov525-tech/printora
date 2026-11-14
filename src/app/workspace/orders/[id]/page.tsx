@@ -3,6 +3,8 @@ import { z } from "zod";
 import OrderDetail from "@/components/OrderDetail";
 import PaymentsPanel from "@/components/PaymentsPanel";
 import ReceiptConfirm from "@/components/ReceiptConfirm";
+import ReorderButton from "@/components/ReorderButton";
+import { listCatalog } from "@/lib/services/books";
 import { requireWorkspace } from "@/lib/auth/server";
 import { getOrder } from "@/lib/services/orders";
 import { listPayments, orderBalance } from "@/lib/services/payments";
@@ -17,8 +19,12 @@ export default async function MyOrderPage({ params, searchParams }: { params: Pr
   if (!order) notFound();
   const payments = await listPayments(ctx, id); // customer cabinet (D-41): read-only, no staff names
   const balance = orderBalance(order.status, order.totalTiyin, payments);
+  // PO 14.11.2026: repeat order — only books this customer can order today
+  const availableIds = (await listCatalog(ctx, {})).books.map((b) => b.id);
   return (
     <OrderDetail order={order} back="/workspace/orders" created={(await searchParams).created === "1"}
+      headExtra={<ReorderButton orgId={s.activeOrgId} code={order.code} availableIds={availableIds}
+        items={order.items.map((i) => ({ bookId: i.bookId, quantity: i.quantity }))} />}
       actions={order.status === "READY" ? <ReceiptConfirm orderId={order.id} defaultName={order.delivery?.name ?? s.fullName} /> : undefined}
       payments={<PaymentsPanel orderId={order.id} status={order.status} totalTiyin={order.totalTiyin} {...balance} payments={payments} canManage={false} />} />
   );
