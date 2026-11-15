@@ -16,7 +16,7 @@ export default function OrdersTable({ rows, base, showOrg }: { rows: OrderRow[];
   if (!rows.length) return <div className="card muted">{t("orders.empty")}</div>;
   return (
     <div className="table-wrap">
-      <table className="stack">
+      <table className="stack orders-table">
         <thead><tr>
           <th>{t("orders.number")}</th>{showOrg && <th>{t("orders.customer")}</th>}{showOrg && <th>{t("admin.orders.phone")}</th>}<th>{t("orders.date")}</th>
           <th>{t("admin.orders.copies")}</th><th className="num">{t("orders.total")}</th>
@@ -26,16 +26,16 @@ export default function OrdersTable({ rows, base, showOrg }: { rows: OrderRow[];
         <tbody>
           {rows.map((o) => (
             <tr key={o.id} className="clickable">
-              <td data-label={t("orders.number")}><Link className="code-link" href={`${base}/${o.id}`}><strong>{o.code}</strong></Link>{showOrg && <div className="small muted">{o.placedVia === "PRINTORA" ? t("orders.viaPrintora") : t("orders.viaWorkspace")}</div>}</td>
-              {showOrg && <td data-label={t("orders.customer")}><Link className="row-link" href={`/internal/customers/${o.orgId}`}>{o.orgName}</Link></td>}
-              {showOrg && <td data-label={t("admin.orders.phone")} className="small nowrap">{o.orgPhone ? formatPhone(o.orgPhone) : "—"}</td>}
-              <td data-label={t("orders.date")} className="small nowrap">{formatDate(o.createdAt)}</td>
-              <td data-label={t("admin.orders.copies")} className="small">{t("orders.copies", { lines: o.lines, copies: o.copies })}</td>
-              <td data-label={t("orders.total")} className="num"><strong>{formatUZS(o.totalTiyin)}</strong></td>
+              <td className="o-code" data-label={t("orders.number")}><Link className="code-link" href={`${base}/${o.id}`}><strong>{o.code}</strong></Link>{showOrg && <div className="small muted">{o.placedVia === "PRINTORA" ? t("orders.viaPrintora") : t("orders.viaWorkspace")}</div>}</td>
+              {showOrg && <td className="o-org" data-label={t("orders.customer")}><Link className="row-link" href={`/internal/customers/${o.orgId}`}>{o.orgName}</Link></td>}
+              {showOrg && <td data-label={t("admin.orders.phone")} className="o-phone small nowrap">{o.orgPhone ? formatPhone(o.orgPhone) : "—"}</td>}
+              <td data-label={t("orders.date")} className="o-date small nowrap">{formatDate(o.createdAt)}</td>
+              <td data-label={t("admin.orders.copies")} className="o-copies small">{t("orders.copies", { lines: o.lines, copies: o.copies })}</td>
+              <td data-label={t("orders.total")} className="o-total num"><strong>{formatUZS(o.totalTiyin)}</strong></td>
               {showOrg
-                ? <td data-label={t("admin.orders.payment")}><PaymentBadge o={o} /></td>
-                : <td data-label={t("payments.remaining")} className={`num${o.remainingTiyin > 0 ? " owed" : " muted"}`}>{o.remainingTiyin > 0 ? formatUZS(o.remainingTiyin) : "—"}</td>}
-              <td data-label={t("orders.status")}><StatusBadge status={o.status} /></td>
+                ? <td className="o-pay" data-label={t("admin.orders.payment")}><PaymentBadge o={o} /></td>
+                : <td data-label={t("payments.remaining")} className={`o-pay num${o.remainingTiyin > 0 ? " owed" : " muted"}`}>{o.remainingTiyin > 0 ? formatUZS(o.remainingTiyin) : "—"}</td>}
+              <td className="o-status" data-label={t("orders.status")}><StatusBadge status={o.status} /></td>
             </tr>
           ))}
         </tbody>

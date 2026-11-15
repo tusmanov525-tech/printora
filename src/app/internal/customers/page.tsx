@@ -20,7 +20,7 @@ export default async function CustomersPage() {
       <div className="split">
         <div className="table-wrap">
           {rows.length === 0 ? <p className="muted" style={{ padding: 16 }}>{t("customers.empty")}</p> : (
-            <table className="stack">
+            <table className="stack stack-title">
               <thead><tr><th>{t("customers.fields.orgName")}</th><th>{t("admin.customers.phone")}</th><th className="num">{t("admin.customers.orders")}</th><th className="num">{t("admin.customers.purchases")}</th><th>{t("admin.customers.last")}</th></tr></thead>
               <tbody>
                 {rows.map((r) => (

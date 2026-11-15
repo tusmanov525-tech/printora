@@ -668,3 +668,44 @@ a.btn.tg-btn { background: #229ED9; color: #fff; }
 .rights-group legend { font-weight: 700; font-size: 13px; padding: 0 6px; }
 .rights-group .check { margin-bottom: 8px; align-items: flex-start; }
 .rights-group .check input { flex: none; margin-top: 2px; }
+
+/* PO 15.11.2026: staff "Kitoblar" on a phone — one compact card per book instead of seven label rows */
+@media (max-width: 640px) {
+  .books-table tr { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; column-gap: 12px; row-gap: 2px; align-items: center; padding: 10px 14px; }
+  .books-table td { display: block; padding: 0; }
+  .books-table td::before { content: none; }
+  .books-table td:nth-child(1) { grid-column: 1; grid-row: 1 / span 4; align-self: start; }
+  .books-table td:nth-child(2) { grid-column: 2 / span 2; grid-row: 1; }
+  .books-table td:nth-child(2) .small { display: inline-block; margin-left: 4px; white-space: nowrap; }
+  .chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; align-items: center; }
+  .chips .chip { flex: 0 0 auto; }
+  .books-table td:nth-child(3) { grid-column: 2; grid-row: 2; font-size: 13px; color: var(--muted); }
+  .books-table td:nth-child(4) { grid-column: 3; grid-row: 2; font-size: 13px; color: var(--muted); text-align: right; }
+  .books-table td:nth-child(5) { grid-column: 2; grid-row: 3; text-align: left; }
+  .books-table td:nth-child(7) { grid-column: 3; grid-row: 3; text-align: right; }
+  .books-table td:nth-child(6) { grid-column: 2 / span 2; grid-row: 4; font-size: 12px; }
+}
+
+/* PO 15.11.2026: other staff lists on a phone */
+@media (max-width: 640px) {
+  /* orders: number + status / customer + total / date, copies + payment */
+  .orders-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 3px; align-items: center; padding: 10px 14px;
+    grid-template-areas: "code status" "org total" "date pay" "copies pay"; }
+  .orders-table td { display: block; padding: 0; }
+  .orders-table td::before { content: none; }
+  .orders-table .o-code { grid-area: code; display: flex; align-items: baseline; gap: 8px; }
+  .orders-table .o-status { grid-area: status; text-align: right; }
+  .orders-table .o-org { grid-area: org; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .orders-table .o-total { grid-area: total; text-align: right; }
+  .orders-table .o-date { grid-area: date; color: var(--muted); }
+  .orders-table .o-copies { grid-area: copies; color: var(--muted); }
+  .orders-table .o-pay { grid-area: pay; text-align: right; align-self: center; }
+  .orders-table .o-phone { display: none; }
+  /* lists whose first cell is the name: name on top, the rest in two columns with small labels */
+  .stack-title tr { display: grid; grid-template-columns: 1fr 1fr; column-gap: 14px; row-gap: 4px; padding: 10px 14px; }
+  .stack-title td { display: block; padding: 0; min-width: 0; }
+  .stack-title td::before { display: block; font-size: 11px; }
+  .stack-title td:first-child { grid-column: 1 / -1; }
+  .stack-title td:first-child::before { content: none; }
+  .stack-title td.num { text-align: left; }
+}

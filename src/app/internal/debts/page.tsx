@@ -24,7 +24,7 @@ export default async function DebtsPage({ searchParams }: { searchParams: Promis
       </nav>
       {rows.length === 0 ? <div className="card muted">{t("debts.empty")}</div> : (
         <div className="table-wrap">
-          <table className="stack">
+          <table className="stack stack-title">
             <thead><tr><th>{t("debts.customer")}</th><th className="num">{t("debts.billed")}</th><th className="num">{t("debts.paid")}</th><th className="num">{t("debts.remaining")}</th><th className="num">{t("debts.openOrders")}</th></tr></thead>
             <tbody>
               {rows.map((r) => (
