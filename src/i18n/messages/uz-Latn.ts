@@ -10,10 +10,11 @@ const uzLatn = {
   login: {
     title: "Tizimga kirish",
     subtitle: "Telefon raqamingizga SMS kod yuboramiz",
+    subtitleTelegram: "Kirish kodi Telegram orqali keladi",
     phone: "Telefon raqami",
     phoneHint: "Masalan: 90 123 45 67",
     sendCode: "Kod olish",
-    code: "SMS kod",
+    code: "Kirish kodi",
     codeHint: "6 xonali kod",
     verify: "Kirish",
     changePhone: "Raqamni o‘zgartirish",
@@ -124,7 +125,7 @@ const uzLatn = {
     cancelPlaceholder: "Masalan: mijoz buyurtmadan voz kechdi",
     cancelConfirm: "Buyurtmani bekor qilish",
     cancelBack: "Orqaga",
-    cancelNote: "Bosma boshlangandan keyin bekor qilish v0.1 da yo‘q (D-57 hali tasdiqlanmagan).",
+    cancelNote: "Bosma boshlangandan keyin buyurtmani bekor qilib bo‘lmaydi.",
     statusChanged: "Holat o‘zgartirildi",
     deliveryBlocked: "«Yetkazildi» uchun topshirish dalili (QR va mijoz imzosi, D-55) kerak — hali amalga oshirilmagan.",
     deliveryTestOnly: "Lokal sinov rejimi: «Yetkazildi» dalilsiz belgilanadi (D-55 production'dan oldin majburiy).",
@@ -266,7 +267,7 @@ const uzLatn = {
   prod: {
     title: "Ishlab chiqarish navbati", nav: "Ishlab chiqarish", subtitle: "Bosmaxona uchun: nima chop etilmoqda va nima navbatda. Eng eski buyurtma birinchi turadi.",
     printing: "Bosmada", waiting: "Navbatda (tasdiqlangan)", emptyPrinting: "Hozir bosmada buyurtma yo‘q", emptyWaiting: "Navbatda buyurtma yo‘q",
-    copies: "Nusxa", inOrders: "Buyurtmalar", copiesN: "{n} dona", today: "bugundan", days: "{n} kundan beri", print: "Ro‘yxatni chop etish",
+    copies: "Nusxa", inOrders: "Buyurtmalar", copiesN: "{n} dona", today: "bugun", days: "{n} kundan beri", print: "Ro‘yxatni chop etish",
   },
   calc: {
     title: "Kitob narxi kalkulyatori", nav: "Narx kalkulyatori", subtitle: "Bet soni, muqova va nusxa sonini kiriting — narx bugungi tariflar bo‘yicha hisoblanadi.",

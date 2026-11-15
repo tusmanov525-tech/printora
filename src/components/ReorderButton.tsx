@@ -13,5 +13,5 @@ export default function ReorderButton({ orgId, code, items, availableIds }: {
     window.location.href = `/workspace/cart?from=${encodeURIComponent(code)}${skipped ? `&skipped=${skipped}` : ""}`;
   }
   if (!lines.length) return <span className="small muted">{t("reorder.none")}</span>;
-  return <button type="button" className="btn" onClick={go}>{t("reorder.button")}</button>;
+  return <button type="button" className="btn secondary" onClick={go}>{t("reorder.button")}</button>;
 }

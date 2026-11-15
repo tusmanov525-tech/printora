@@ -21,9 +21,10 @@ export default async function MyOrderPage({ params, searchParams }: { params: Pr
   const balance = orderBalance(order.status, order.totalTiyin, payments);
   // PO 14.11.2026: repeat order — only books this customer can order today
   const availableIds = (await listCatalog(ctx, {})).books.map((b) => b.id);
+  const created = (await searchParams).created === "1";
   return (
-    <OrderDetail order={order} back="/workspace/orders" created={(await searchParams).created === "1"}
-      headExtra={<ReorderButton orgId={s.activeOrgId} code={order.code} availableIds={availableIds}
+    <OrderDetail order={order} back="/workspace/orders" created={created}
+      headExtra={created ? undefined : <ReorderButton orgId={s.activeOrgId} code={order.code} availableIds={availableIds}
         items={order.items.map((i) => ({ bookId: i.bookId, quantity: i.quantity }))} />}
       actions={order.status === "READY" ? <ReceiptConfirm orderId={order.id} defaultName={order.delivery?.name ?? s.fullName} /> : undefined}
       payments={<PaymentsPanel orderId={order.id} status={order.status} totalTiyin={order.totalTiyin} {...balance} payments={payments} canManage={false} />} />

@@ -12,7 +12,7 @@ export default function LoginForm({ noAccess, telegramBot, codeOnScreen }: { noA
   const [error, setError] = useState<string | null>(noAccess ? t("login.noAccess") : null);
   const [busy, setBusy] = useState(false);
   const [viaTelegram, setViaTelegram] = useState(false);
-  const phoneOk = phone.replace(/D/g, "").length >= 9;
+  const phoneOk = phone.replace(/\D/g, "").length >= 9;
 
   function telegramCode() {
     setError(null);
@@ -43,7 +43,7 @@ export default function LoginForm({ noAccess, telegramBot, codeOnScreen }: { noA
   return step === "phone" ? (
     <form onSubmit={sendCode} noValidate>
       <h1>{t("login.title")}</h1>
-      <p className="muted" style={{ marginTop: 0 }}>{t("login.subtitle")}</p>
+      <p className="muted" style={{ marginTop: 0 }}>{telegramBot ? t("login.subtitleTelegram") : t("login.subtitle")}</p>
       {error && <div className="alert error" role="alert">{error}</div>}
       <div className="field">
         <label htmlFor="phone">{t("login.phone")}</label>
