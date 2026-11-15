@@ -33,7 +33,7 @@ export default function OrderDetail({ order, back, created, showOrg, actions, pa
         </div>
       )}
       <div className="page-head"><div><h1>{t("orders.detail", { n: order.code })}</h1><div className="muted small">{formatDateTime(order.createdAt)}</div></div>
-        <div className="head-actions"><StatusBadge status={order.status} />{headExtra}<a className="btn secondary" href={`/invoice/${order.id}`} target="_blank" rel="noopener">{t("invoice.open")}</a></div></div>
+        <div className="head-actions"><StatusBadge status={order.status} />{headExtra}<a className="btn secondary" href={`/invoice/${order.id}`}>{t("invoice.open")}</a></div></div>
       <div className="split">
         <div className="main-col">
           <div className="table-wrap">
