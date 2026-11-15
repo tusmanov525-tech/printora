@@ -134,7 +134,7 @@ describe("login code through Telegram (PO 13.11.2026, instead of SMS)", () => {
 
   it("own contact of a registered user → a code in Telegram that logs in", async () => {
     await contact(900, 42, 42, "998900000011"); // Owner A (fixtures)
-    const code = codeIn(sent.at(-1)!.text)!;
+    const code = sent.map((m) => codeIn(m.text)).find(Boolean)!; // 020: the code comes with the "confirmed" message
     expect(code).toMatch(/^\d{6}$/);
     expect(await verifyOtp("+998900000011", code)).toMatchObject({ ok: true, userId: f.userA });
   });

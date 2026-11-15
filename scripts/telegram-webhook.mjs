@@ -21,5 +21,15 @@ const api = (m, body) => fetch(`https://api.telegram.org/bot${token}/${m}`, { me
 const r = await api("setWebhook", { url: `${base}/api/v1/telegram/webhook`, secret_token: secret, allowed_updates: ["message"], drop_pending_updates: true });
 console.log("setWebhook:", r.ok ? "ok" : r.description);
 await api("setMyDescription", { description: "PRINTORA — kitob buyurtmalari: holat va to‘lovlar haqida xabarlar." });
+// 020 (PO 15.11.2026): the store opens inside Telegram from the menu button; three quick commands
+const menu = await api("setChatMenuButton", { menu_button: { type: "web_app", text: "PRINTORA", web_app: { url: base + "/tg" } } });
+console.log("menu button:", menu.ok ? "ok" : menu.description);
+const cmds = await api("setMyCommands", { commands: [
+  { command: "start", description: "Boshlash" },
+  { command: "buyurtmalar", description: "Buyurtmalarim" },
+  { command: "qarz", description: "Qarzim" },
+  { command: "qayta", description: "Qayta buyurtma" },
+] });
+console.log("commands:", cmds.ok ? "ok" : cmds.description);
 const info = await fetch(`https://api.telegram.org/bot${token}/getWebhookInfo`).then((x) => x.json());
 console.log("webhook url:", info.result?.url, "| pending:", info.result?.pending_update_count, "| last error:", info.result?.last_error_message ?? "none");

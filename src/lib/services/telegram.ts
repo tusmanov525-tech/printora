@@ -39,9 +39,13 @@ export async function isLinked(ctx: Ctx): Promise<boolean> {
 }
 
 export async function unlink(ctx: Ctx): Promise<void> {
-  await withContext(ctx, (db) => db.query(
-    "delete from telegram_links where user_id = $1 and org_id is not distinct from $2",
-    [ctx.userId, ctx.zone === "workspace" ? ctx.orgId : null]));
+  await withContext(ctx, async (db) => {
+    await db.query(
+      "delete from telegram_links where user_id = $1 and org_id is not distinct from $2",
+      [ctx.userId, ctx.zone === "workspace" ? ctx.orgId : null]);
+    // 020: "Uzish" also ends code-less entry from Telegram for this customer
+    if (ctx.zone === "workspace") await db.query("delete from telegram_logins where user_id = $1", [ctx.userId]);
+  });
 }
 
 /** Sends one message; returns false on any problem (never throws). */
@@ -61,6 +65,66 @@ export async function sendMessage(chatId: number | string, text: string, replyMa
 
 const ASK_CONTACT = { keyboard: [[{ text: "📱 Raqamni yuborish", request_contact: true }]], resize_keyboard: true, one_time_keyboard: true };
 const NO_KEYBOARD = { remove_keyboard: true };
+
+// ---- 020 (PO 15.11.2026): the store inside Telegram + three quick buttons ----
+const BTN = { orders: "📦 Buyurtmalarim", debt: "💰 Qarzim", reorder: "🔁 Qayta buyurtma" };
+const MAIN_KEYBOARD = { keyboard: [[{ text: BTN.orders }, { text: BTN.debt }], [{ text: BTN.reorder }]], resize_keyboard: true, is_persistent: true };
+/** Telegram opens Mini Apps only over https; on a local http address the buttons are plain links in the text. */
+const webAppUrl = (next?: string): string | null => {
+  const b = baseUrl();
+  return b.startsWith("https://") ? b + "/tg" + (next ? "?next=" + encodeURIComponent(next) : "") : null;
+};
+const openButton = (text: string, next?: string) => {
+  const url = webAppUrl(next);
+  return url ? { inline_keyboard: [[{ text, web_app: { url } }]] } : undefined;
+};
+/** The Mini App asks the bot to request the phone number in the chat (one-time confirmation). */
+export async function askContact(chatId: number): Promise<void> {
+  await sendMessage(chatId, t("tgapp.botAsk"), ASK_CONTACT);
+}
+
+const LF = String.fromCharCode(10);
+async function quickButton(chatId: number, text: string): Promise<boolean> {
+  const cmd = text.toLowerCase();
+  const which = text === BTN.orders || cmd === "/buyurtmalar" ? "orders" : text === BTN.debt || cmd === "/qarz" ? "debt"
+    : text === BTN.reorder || cmd === "/qayta" ? "reorder" : null;
+  if (!which) return false;
+  if (which === "debt") {
+    const rows = await withContext({ zone: "auth" }, async (db) => (await db.query("select * from telegram_my_debt($1)", [chatId])).rows);
+    if (!rows.length) { await sendMessage(chatId, t("tgapp.botAsk"), ASK_CONTACT); return true; }
+    const lines = rows.map((r) => Number(r.debt_tiyin) > 0
+      ? t("tgapp.debtLine", { org: r.org_name, debt: formatUZS(Number(r.debt_tiyin)), n: r.unpaid_orders })
+      : t("tgapp.debtNone", { org: r.org_name }));
+    await sendMessage(chatId, lines.join(LF), openButton(t("tgapp.openBalance"), "/workspace/balance") ?? MAIN_KEYBOARD);
+    return true;
+  }
+  const rows = await withContext({ zone: "auth" }, async (db) => (await db.query("select * from telegram_my_orders($1, $2)", [chatId, 5])).rows);
+  const usable = which === "reorder" ? rows.filter((r) => r.status !== "CANCELLED") : rows;
+  if (!usable.length) {
+    const known = await withContext({ zone: "auth" }, async (db) => (await db.query("select 1 from telegram_my_debt($1)", [chatId])).rowCount! > 0);
+    if (known) await sendMessage(chatId, t("tgapp.noOrders"), openButton(t("tgapp.open")) ?? MAIN_KEYBOARD);
+    else await sendMessage(chatId, t("tgapp.botAsk"), ASK_CONTACT);
+    return true;
+  }
+  if (which === "orders") {
+    const lines = rows.map((r) => {
+      const remaining = (DEBT_STATUSES as readonly string[]).includes(r.status) ? Number(r.total_tiyin) - Number(r.paid_tiyin) : 0;
+      return t("tgapp.orderLine", { code: orderCode(r.order_prefix, r.org_number), status: t("orders.statusLabels." + r.status), total: formatUZS(Number(r.total_tiyin)) })
+        + (remaining > 0 ? t("tgapp.orderDebt", { debt: formatUZS(remaining) }) : "");
+    });
+    await sendMessage(chatId, [t("tgapp.ordersTitle"), ...lines].join(LF), openButton(t("tgapp.openOrders"), "/workspace/orders") ?? MAIN_KEYBOARD);
+    return true;
+  }
+  // repeat: one button per recent order; it opens that order in the store, where "Qayta buyurtma" fills the cart
+  const buttons: unknown[] = [];
+  for (const r of usable) {
+    const url = webAppUrl("/workspace/orders/" + r.order_id);
+    if (url) buttons.push([{ text: "🔁 " + orderCode(r.order_prefix, r.org_number) + " · " + formatUZS(Number(r.total_tiyin)), web_app: { url } }]);
+  }
+  if (buttons.length) await sendMessage(chatId, t("tgapp.reorderPick"), { inline_keyboard: buttons });
+  else await sendMessage(chatId, [t("tgapp.reorderPick"), ...usable.map((r) => orderCode(r.order_prefix, r.org_number) + ": " + baseUrl() + "/workspace/orders/" + r.order_id)].join(LF));
+  return true;
+}
 
 type TgMessage = {
   chat?: { id?: number; type?: string }; from?: { id?: number }; text?: string;
@@ -146,6 +210,16 @@ export async function handleUpdate(update: unknown): Promise<void> {
     const phone = normalizePhone(msg.contact.phone_number ?? "");
     if (!phone) { await sendMessage(chatId, t("telegram.login.uzOnly"), NO_KEYBOARD); return; }
     const r = await requestOtpViaTelegram(phone, chatId);
+    // 020: a customer's own confirmed number also lets this Telegram account open the store without a code
+    const enabled = r.ok && r.code
+      ? await withContext({ zone: "auth" }, async (db) => (await db.query("select telegram_webapp_enable($1, $2) as r", [chatId, phone])).rows[0]?.r === "ok")
+      : false;
+    if (enabled && r.ok && r.code) {
+      await sendMessage(chatId, t("tgapp.enabled", { code: r.code }), MAIN_KEYBOARD);
+      const open = openButton(t("tgapp.open"));
+      if (open) await sendMessage(chatId, t("tgapp.openHint"), open);
+      return;
+    }
     await sendMessage(chatId,
       !r.ok ? t("telegram.login.rateLimited") : r.code ? t("telegram.login.code", { code: r.code }) : t("telegram.login.unknown"),
       NO_KEYBOARD);
@@ -153,10 +227,18 @@ export async function handleUpdate(update: unknown): Promise<void> {
   }
   if (typeof msg.text !== "string") return;
   const text = msg.text.trim();
+  if (await quickButton(chatId, text)) return;
   if (/^\/(start\s+login|login)$/i.test(text) || /^kirish$/i.test(text)) { await sendMessage(chatId, t("telegram.login.ask"), ASK_CONTACT); return; }
   const m = /^\/start(?:\s+([A-Za-z0-9_-]{16,64}))?\s*$/.exec(text);
   if (!m) { await sendMessage(chatId, t("telegram.bot.help")); return; }
-  if (!m[1]) { await sendMessage(chatId, t("telegram.bot.welcome")); return; }
+  if (!m[1]) {
+    const known = await withContext({ zone: "auth" }, async (db) => (await db.query("select telegram_webapp_user($1) as id", [chatId])).rows[0]?.id != null);
+    if (!known) { await sendMessage(chatId, t("tgapp.welcomeNew"), ASK_CONTACT); return; }
+    await sendMessage(chatId, t("tgapp.welcomeBack"), MAIN_KEYBOARD);
+    const open = openButton(t("tgapp.open"));
+    if (open) await sendMessage(chatId, t("tgapp.openHint"), open);
+    return;
+  }
   const r = await withContext({ zone: "auth" }, async (db) =>
     (await db.query("select linked, org_name from telegram_claim_link($1, $2)", [m[1], chatId])).rows[0]);
   await sendMessage(chatId, !r?.linked ? t("telegram.bot.expired")
