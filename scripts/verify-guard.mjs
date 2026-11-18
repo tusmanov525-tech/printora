@@ -44,6 +44,7 @@ export const TABLE_CHECKS = {
   wh_items: null, // 023: warehouse item list (materials and links to catalogue books)
   wh_supplier_payments: "select count(*) from wh_supplier_payments where not is_test",
   book_recipe: null, // 025: which materials go into a book (configuration)
+  paper_types: null, // 026: paper types and their surcharge (configuration)
   wh_suppliers: null, // 024: supplier names (configuration; debts are computed from test/real-marked records)
   finance_accounts: null, finance_categories: null, // 022: cash boxes and income/expense types (configuration)
   telegram_settings: null, // bot settings (files chat id), no business data

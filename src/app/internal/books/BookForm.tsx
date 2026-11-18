@@ -4,11 +4,11 @@ import { useRouter } from "next/navigation";
 import { callApi } from "@/components/api";
 import { t } from "@/i18n";
 
-export interface BookFormValues { title: string; subject: string; level: string; pages: string; price: string; description: string; isActive: boolean; orgId: string }
-const EMPTY: BookFormValues = { title: "", subject: "", level: "", pages: "", price: "", description: "", isActive: true, orgId: "" };
+export interface BookFormValues { title: string; subject: string; level: string; pages: string; price: string; description: string; isActive: boolean; orgId: string; paperTypeId?: string }
+const EMPTY: BookFormValues = { title: "", subject: "", level: "", pages: "", price: "", description: "", isActive: true, orgId: "", paperTypeId: "" };
 
 /** PO 13.11.2026: orgs = customers for a private book ("Kimga tegishli"); empty = PRINTORA catalogue for everyone. */
-export default function BookForm({ id, initial, subjects, orgs = [] }: { id?: string; initial?: BookFormValues; subjects: string[]; orgs?: { id: string; name: string }[] }) {
+export default function BookForm({ id, initial, subjects, orgs = [], papers = [] }: { id?: string; initial?: BookFormValues; subjects: string[]; orgs?: { id: string; name: string }[]; papers?: { id: string; name: string; isDefault: boolean }[] }) {
   const router = useRouter();
   const [v, setV] = useState<BookFormValues>(initial ?? EMPTY);
   const [errors, setErrors] = useState<Record<string, string[]>>({});
@@ -66,6 +66,16 @@ export default function BookForm({ id, initial, subjects, orgs = [] }: { id?: st
         <span className="hint">{t("books2.ownerHint")}</span>
         {errors.orgId && <span className="err">{errors.orgId[0]}</span>}
       </div>
+      {papers.length > 0 && (
+        <div className="field">
+          <label htmlFor="b-paper">{t("paper.recommended")}</label>
+          <select id="b-paper" value={v.paperTypeId ?? ""} onChange={set("paperTypeId")}>
+            <option value="">{t("paper.useDefault", { name: papers.find((p) => p.isDefault)?.name ?? "—" })}</option>
+            {papers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+          <span className="hint">{t("paper.recommendedHint")}</span>
+        </div>
+      )}
       <label className="check"><input type="checkbox" checked={v.isActive} onChange={set("isActive")} /> {t("books.fields.isActive")}</label>
       {id && <p className="small muted">{t("books.priceNote")}</p>}
       <button className="btn block" disabled={busy}>{id ? t("books.save") : t("books.add")}</button>

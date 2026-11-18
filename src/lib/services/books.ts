@@ -12,6 +12,8 @@ export interface Book {
   level: string | null;
   description: string | null;
   pages: number | null;
+  /** 026: recommended paper (null = the default) */
+  paperTypeId: string | null;
   priceTiyin: number;
   isActive: boolean;
   isTest: boolean;
@@ -28,6 +30,7 @@ const map = (r: Record<string, unknown>): Book => ({
   level: (r.level as string) ?? null,
   description: (r.description as string) ?? null,
   pages: (r.pages as number) ?? null,
+  paperTypeId: (r.paper_type_id as string) ?? null,
   priceTiyin: Number(r.price_tiyin),
   isActive: r.is_active as boolean,
   isTest: r.is_test as boolean,
@@ -113,6 +116,8 @@ export const bookInput = z.object({
   isActive: z.boolean().default(true),
   /** PO 13.11.2026: owner organisation for a private book; empty = PRINTORA catalogue (everyone). */
   orgId: z.union([z.literal(""), z.string().uuid()]).optional().nullable().transform((v) => (v ? v : null)),
+  /** 026 (PO 19.11.2026): recommended paper; "" = the default paper; not sent = unchanged */
+  paperTypeId: z.union([z.literal(""), z.string().uuid()]).optional().transform((v) => (v === undefined ? undefined : v || null)),
 });
 export type BookInput = z.infer<typeof bookInput>;
 
@@ -132,9 +137,9 @@ export async function insertBook(db: PoolClient, ctx: Ctx, input: BookInput): Pr
     isTest = o.rows[0].is_test;
   }
   const r = await db.query(
-    `insert into books(title, subject, level, description, pages, price_tiyin, is_active, created_by, is_test, org_id)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning id`,
-    [input.title, input.subject, input.level, input.description, input.pages, input.price, input.isActive, ctx.userId, isTest, input.orgId],
+    `insert into books(title, subject, level, description, pages, price_tiyin, is_active, created_by, is_test, org_id, paper_type_id)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning id`,
+    [input.title, input.subject, input.level, input.description, input.pages, input.price, input.isActive, ctx.userId, isTest, input.orgId, input.paperTypeId ?? null],
   );
   const id = r.rows[0].id as string;
   await db.query("insert into book_prices(book_id, price_tiyin, set_by) values ($1,$2,$3)", [id, input.price, ctx.userId]);
@@ -158,6 +163,7 @@ export async function updateBook(ctx: Ctx, id: string, input: BookInput) {
         `update books set title=$2, subject=$3, level=$4, description=$5, pages=$6, price_tiyin=$7, is_active=$8, org_id=$9, updated_at=now() where id=$1`,
         [id, input.title, input.subject, input.level, input.description, input.pages, input.price, input.isActive, input.orgId],
       );
+      if (input.paperTypeId !== undefined) await db.query("update books set paper_type_id = $2 where id = $1", [id, input.paperTypeId]);
     } catch (e) {
       if ((e as { constraint?: string }).constraint === "books_owner_test_data") throw new BookOwnerError("Sinov va haqiqiy ma’lumotlarni aralashtirib bo‘lmaydi: kitob va mijoz turi har xil");
       throw e;

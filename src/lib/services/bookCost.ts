@@ -15,9 +15,12 @@ export interface RecipeLine {
   perBook: number | null;            // units of the material for one book (null: the book has no page count)
   unitPriceTiyin: number | null;     // latest purchase price per unit (null: never bought with a price)
   costTiyin: number | null;
+  /** 026: the paper line — not part of the recipe, it follows the chosen / recommended paper */
+  paper?: boolean;
 }
 export interface BookCost { lines: RecipeLine[]; costTiyin: number; complete: boolean; missing: ("pages" | "price")[] }
-export interface Material { id: string; name: string; unit: string; basis: Basis; yieldQty: number | null; unitPriceTiyin: number | null; isActive: boolean }
+export interface Material { id: string; name: string; unit: string; basis: Basis; yieldQty: number | null; unitPriceTiyin: number | null; isActive: boolean; isPaper: boolean }
+type Paper = { id: string; name: string; item_id: string | null; is_default: boolean };
 
 export class BookCostError extends Error {
   constructor(public code: "forbidden" | "not_found" | "invalid" | "exists", message: string) { super(message); }
@@ -35,17 +38,24 @@ export function perBookQty(basis: Basis, yieldQty: number | null, factor: number
 async function materials(db: PoolClient, isTest: boolean): Promise<Material[]> {
   const r = await db.query(
     `select i.id, i.name, i.unit, i.usage_basis, i.usage_yield, i.is_active,
+            exists (select 1 from paper_types p where p.item_id = i.id) as is_paper,
             (select m.cost_tiyin::numeric / m.qty from wh_moves m
               where m.item_id = i.id and m.kind = 'IN' and m.cost_tiyin is not null and m.voided_at is null and m.is_test = $1
               order by m.move_date desc, m.id desc limit 1) as unit_price
        from wh_items i where i.kind = 'MATERIAL' order by i.is_active desc, i.name`, [isTest]);
   return r.rows.map((x) => ({ id: x.id, name: x.name, unit: x.unit, basis: x.usage_basis ?? null, yieldQty: x.usage_yield != null ? n(x.usage_yield) : null,
-    unitPriceTiyin: x.unit_price != null ? n(x.unit_price) : null, isActive: x.is_active }));
+    unitPriceTiyin: x.unit_price != null ? n(x.unit_price) : null, isActive: x.is_active, isPaper: x.is_paper === true }));
 }
+const loadPapers = async (db: PoolClient): Promise<Paper[]> =>
+  (await db.query("select id, name, item_id, is_default from paper_types where is_active")).rows as Paper[];
+/** the paper a book is costed with: its recommended one, else the default */
+const paperFor = (papers: Paper[], bookPaper: string | null) => papers.find((p) => p.id === bookPaper) ?? papers.find((p) => p.is_default) ?? null;
 
-function costOf(rows: { id: string; item_id: string; factor: unknown }[], pages: number | null, mats: Map<string, Material>): BookCost {
+function costOf(rows: { id: string; item_id: string; factor: unknown }[], pages: number | null, mats: Map<string, Material>, paper: Paper | null = null): BookCost {
   const missing = new Set<"pages" | "price">();
-  const lines: RecipeLine[] = rows.map((r) => {
+  // 026: paper materials in an old recipe are skipped — the paper follows the chosen paper type
+  const recipeRows = rows.filter((r) => !mats.get(r.item_id)?.isPaper);
+  const lines: RecipeLine[] = recipeRows.map((r) => {
     const m = mats.get(r.item_id)!;
     const factor = n(r.factor);
     const perBook = perBookQty(m.basis, m.yieldQty, factor, pages);
@@ -54,6 +64,14 @@ function costOf(rows: { id: string; item_id: string; factor: unknown }[], pages:
     const cost = perBook != null && m.unitPriceTiyin != null ? perBook * m.unitPriceTiyin : null;
     return { id: r.id, itemId: m.id, name: m.name, unit: m.unit, basis: m.basis, yieldQty: m.yieldQty, factor, perBook, unitPriceTiyin: m.unitPriceTiyin, costTiyin: cost };
   });
+  if (paper) {
+    const m = paper.item_id ? mats.get(paper.item_id) : undefined;
+    const perBook = m ? perBookQty(m.basis, m.yieldQty, 1, pages) : null;
+    if (m && perBook == null) missing.add("pages");
+    if (!m || m.unitPriceTiyin == null) missing.add("price");
+    lines.unshift({ id: "paper", itemId: m?.id ?? "", name: paper.name, unit: m?.unit ?? "", basis: m?.basis ?? null, yieldQty: m?.yieldQty ?? null, factor: 1,
+      perBook, unitPriceTiyin: m?.unitPriceTiyin ?? null, costTiyin: perBook != null && m?.unitPriceTiyin != null ? perBook * m.unitPriceTiyin : null, paper: true });
+  }
   return { lines, costTiyin: Math.round(lines.reduce((s, l) => s + (l.costTiyin ?? 0), 0)), complete: lines.length > 0 && missing.size === 0, missing: [...missing] };
 }
 
@@ -61,14 +79,15 @@ export async function getBookCost(ctx: Ctx, bookId: string): Promise<BookCost & 
   staffOnly(ctx);
   const isTest = localTestMode();
   return withContext(ctx, async (db) => {
-    const b = await db.query("select pages from books where id = $1 and is_test = $2", [bookId, isTest]);
+    const b = await db.query("select pages, paper_type_id from books where id = $1 and is_test = $2", [bookId, isTest]);
     if (!b.rowCount) throw new BookCostError("not_found", "Kitob topilmadi");
     const mats = await materials(db, isTest);
     const rows = (await db.query("select id, item_id, factor from book_recipe where book_id = $1 order by created_at", [bookId])).rows;
     const others = (await db.query(
       `select b.id, regexp_replace(b.title, '\\s*\\(TEST\\)$', '') as title, count(r.id)::int as lines
          from books b join book_recipe r on r.book_id = b.id where b.is_test = $1 and b.id <> $2 group by b.id, b.title order by 2`, [isTest, bookId])).rows;
-    return { ...costOf(rows, b.rows[0].pages ?? null, new Map(mats.map((m) => [m.id, m]))), materials: mats,
+    const papers = await loadPapers(db);
+    return { ...costOf(rows, b.rows[0].pages ?? null, new Map(mats.map((m) => [m.id, m])), paperFor(papers, b.rows[0].paper_type_id ?? null)), materials: mats,
       otherBooks: others.map((o) => ({ id: o.id, title: o.title, lines: o.lines })) };
   });
 }
@@ -80,11 +99,12 @@ export async function bookCosts(ctx: Ctx): Promise<Map<string, { costTiyin: numb
   return withContext(ctx, async (db) => {
     const mats = new Map((await materials(db, isTest)).map((m) => [m.id, m]));
     const rows = (await db.query(
-      "select r.id, r.book_id, r.item_id, r.factor, b.pages from book_recipe r join books b on b.id = r.book_id where b.is_test = $1 order by r.created_at", [isTest])).rows;
+      "select r.id, r.book_id, r.item_id, r.factor, b.pages, b.paper_type_id from book_recipe r join books b on b.id = r.book_id where b.is_test = $1 order by r.created_at", [isTest])).rows;
+    const papers = await loadPapers(db);
     const by = new Map<string, typeof rows>();
     for (const r of rows) by.set(r.book_id, [...(by.get(r.book_id) ?? []), r]);
     return new Map([...by.entries()].map(([id, rs]) => {
-      const c = costOf(rs, rs[0].pages ?? null, mats);
+      const c = costOf(rs, rs[0].pages ?? null, mats, paperFor(papers, rs[0].paper_type_id ?? null));
       return [id, { costTiyin: c.costTiyin, complete: c.complete }];
     }));
   });
@@ -182,18 +202,24 @@ export async function usageCheck(ctx: Ctx, range: { from: string; to: string }):
   return withContext(ctx, async (db) => {
     const mats = new Map((await materials(db, isTest)).map((m) => [m.id, m]));
     const printed = (await db.query(
-      `select i.book_id, sum(i.quantity)::int as copies, b.pages
+      `select i.book_id, sum(i.quantity)::int as copies, b.pages, i.paper_type_id
          from orders o join organizations g on g.id = o.org_id join order_items i on i.order_id = o.id left join books b on b.id = i.book_id
         where g.is_test = $1 and i.book_id is not null
           and ((select max(e.changed_at) from order_status_events e where e.order_id = o.id and e.to_status = 'READY') at time zone 'Asia/Tashkent')::date between $2::date and $3::date
-        group by i.book_id, b.pages`, [isTest, range.from, range.to])).rows;
+        group by i.book_id, b.pages, i.paper_type_id`, [isTest, range.from, range.to])).rows;
+    const paperItem = new Map((await db.query("select id, item_id from paper_types")).rows.map((p) => [p.id as string, (p.item_id as string) ?? null]));
     const recipe = (await db.query("select book_id, item_id, factor from book_recipe where book_id = any($1::uuid[])", [printed.map((p) => p.book_id)])).rows;
     const expected = new Map<string, number>();
     let copies = 0, pages = 0, booksNoRecipe = 0, booksNoPages = 0;
     for (const p of printed) {
       copies += p.copies; pages += (p.pages ?? 0) * p.copies;
-      const lines = recipe.filter((r) => r.book_id === p.book_id);
+      const lines = recipe.filter((r) => r.book_id === p.book_id && !mats.get(r.item_id)?.isPaper);
       if (!lines.length) booksNoRecipe += p.copies;
+      const pm = p.paper_type_id ? mats.get(paperItem.get(p.paper_type_id) ?? "") : undefined;
+      if (pm) {
+        const q = perBookQty(pm.basis, pm.yieldQty, 1, p.pages ?? null);
+        if (q != null) expected.set(pm.id, (expected.get(pm.id) ?? 0) + q * p.copies);
+      }
       if (!p.pages) booksNoPages += p.copies;
       for (const l of lines) {
         const m = mats.get(l.item_id);

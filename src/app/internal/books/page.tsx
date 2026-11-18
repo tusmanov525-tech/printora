@@ -9,6 +9,7 @@ import { formatUZS } from "@/lib/money";
 import { t } from "@/i18n";
 import BookForm from "./BookForm";
 import { bookCosts } from "@/lib/services/bookCost";
+import { listPaperTypes } from "@/lib/services/paper";
 
 export const dynamic = "force-dynamic";
 export default async function BooksPage({ searchParams }: { searchParams: Promise<{ denied?: string; q?: string; subject?: string }> }) {
@@ -68,7 +69,7 @@ export default async function BooksPage({ searchParams }: { searchParams: Promis
         {canManage && (
           <div className="card">
             <h2>{t("books.add")}</h2>
-            <BookForm subjects={subjects} orgs={orgs} />
+            <BookForm subjects={subjects} orgs={orgs} papers={(await listPaperTypes({ zone: "internal", userId: s.userId })).filter((p) => p.isActive).map((p) => ({ id: p.id, name: p.name, isDefault: p.isDefault }))} />
           </div>
         )}
       </div>

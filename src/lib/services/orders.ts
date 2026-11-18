@@ -12,6 +12,8 @@ export const MAX_QTY = 10000;
 
 const line = z.object({
   bookId: z.string().uuid(),
+  /** 026 (PO 19.11.2026): the chosen paper; empty = the book's recommended / the default paper */
+  paperTypeId: z.string().uuid().optional(),
   quantity: z.coerce.number().int("Butun son bo‘lishi kerak").min(1, "Kamida 1 dona").max(MAX_QTY, `Ko‘pi bilan ${MAX_QTY} dona`),
 });
 
@@ -155,14 +157,22 @@ export async function placeOrder(ctx: Ctx, orgId: string, input: OrderInput): Pr
     // PO 2026-11-09: test organisations order only test books, real organisations only real books
     // (also enforced by the database, 008_test_data_separation.sql)
     // PO 13.11.2026: a private book can be ordered only by its owner organisation (also enforced by the database, 014)
-    const books = await db.query("select id, title, price_tiyin from books where id = any($1::uuid[]) and is_active and is_test = $2 and (org_id is null or org_id = $3)", [ids, org.rows[0].is_test, orgId]);
+    const books = await db.query("select id, title, price_tiyin, pages, paper_type_id from books where id = any($1::uuid[]) and is_active and is_test = $2 and (org_id is null or org_id = $3)", [ids, org.rows[0].is_test, orgId]);
     if (books.rowCount !== ids.length) throw new OrderError("book_unavailable", "Tanlangan kitoblardan biri katalogda yo‘q yoki yashirilgan");
     const byId = new Map(books.rows.map((b) => [b.id as string, b]));
 
+    // 026: paper — chosen, else the book's recommended, else the default; a dearer paper adds pages × per-page surcharge
+    const papers = (await db.query("select id, name, surcharge_per_page_tiyin, is_default, is_active from paper_types")).rows;
+    const def = papers.find((p) => p.is_default) ?? null;
     const lines = input.items.map((i) => {
       const b = byId.get(i.bookId)!;
-      const unit = BigInt(b.price_tiyin);
-      return { bookId: i.bookId, title: b.title as string, unit, qty: i.quantity, total: unit * BigInt(i.quantity) };
+      let paper = i.paperTypeId ? papers.find((p) => p.id === i.paperTypeId && p.is_active) : papers.find((p) => p.id === b.paper_type_id && p.is_active) ?? def;
+      if (i.paperTypeId && !paper) throw new OrderError("book_unavailable", "Tanlangan qog‘oz turi mavjud emas");
+      paper = paper ?? null;
+      const surcharge = paper && b.pages ? BigInt(paper.surcharge_per_page_tiyin) * BigInt(b.pages) : 0n;
+      const unit = BigInt(b.price_tiyin) + surcharge;
+      return { bookId: i.bookId, title: b.title as string, unit, qty: i.quantity, total: unit * BigInt(i.quantity),
+        paperId: paper?.id ?? null, paperName: (paper?.name as string) ?? null, surcharge };
     });
     const total = lines.reduce((s, l) => s + l.total, 0n);
 
@@ -176,9 +186,9 @@ export async function placeOrder(ctx: Ctx, orgId: string, input: OrderInput): Pr
     const code = orderCode(org.rows[0].order_prefix, orgNumber);
     for (const l of lines) {
       await db.query(
-        `insert into order_items(order_id, org_id, book_id, title_snapshot, unit_price_tiyin, quantity, line_total_tiyin)
-         values ($1,$2,$3,$4,$5,$6,$7)`,
-        [id, orgId, l.bookId, l.title, l.unit.toString(), l.qty, l.total.toString()],
+        `insert into order_items(order_id, org_id, book_id, title_snapshot, unit_price_tiyin, quantity, line_total_tiyin, paper_type_id, paper_name, paper_surcharge_tiyin)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+        [id, orgId, l.bookId, l.title, l.unit.toString(), l.qty, l.total.toString(), l.paperId, l.paperName, l.surcharge.toString()],
       );
     }
     await audit(db, {
@@ -242,7 +252,7 @@ export async function getOrder(ctx: Ctx, id: string) {
     );
     if (!o.rowCount) return null;
     const items = await db.query(
-      "select book_id, title_snapshot, unit_price_tiyin, quantity, line_total_tiyin from order_items where order_id = $1 order by title_snapshot",
+      "select book_id, title_snapshot, unit_price_tiyin, quantity, line_total_tiyin, paper_name, paper_surcharge_tiyin from order_items where order_id = $1 order by title_snapshot",
       [id],
     );
     // Status history. Staff names are shown only inside PRINTORA (like `creator`, which RLS already hides from customers).
@@ -284,7 +294,8 @@ export async function getOrder(ctx: Ctx, id: string) {
       placedVia: x.placed_via as "WORKSPACE" | "PRINTORA",
       orgId: x.org_id as string, orgName: x.org_name as string, creator: (x.creator as string) ?? null,
       orgPhone: (x.org_phone as string) ?? null, orgAddress: (x.org_address as string) ?? null,
-      items: items.rows.map((i) => ({ bookId: i.book_id as string, title: i.title_snapshot as string, unitTiyin: Number(i.unit_price_tiyin), quantity: i.quantity as number, totalTiyin: Number(i.line_total_tiyin) })),
+      items: items.rows.map((i) => ({ bookId: i.book_id as string, title: i.title_snapshot as string, unitTiyin: Number(i.unit_price_tiyin), quantity: i.quantity as number, totalTiyin: Number(i.line_total_tiyin),
+        paperName: (i.paper_name as string) ?? null, paperSurchargeTiyin: Number(i.paper_surcharge_tiyin ?? 0) })),
       history: ev.rows.map((e) => ({
         from: e.from_status as OrderStatus, to: e.to_status as OrderStatus, note: (e.note as string) ?? null,
         at: e.changed_at as Date, by: (e.changed_by_name as string) ?? null,

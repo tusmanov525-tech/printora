@@ -44,3 +44,31 @@ export function useCart(orgId: string): Cart {
     () => EMPTY,
   );
 }
+
+// ---- 026 (PO 19.11.2026): the paper chosen for each book (bookId -> paper type id), also kept in the browser only ----
+export type Papers = Record<string, string>;
+const pkey = (orgId: string) => `printora.paper.${orgId}`;
+const pcache = new Map<string, { raw: string | null; value: Papers }>();
+function readPapers(orgId: string): Papers {
+  let raw: string | null = null;
+  try { raw = window.localStorage.getItem(pkey(orgId)); } catch { /* storage unavailable */ }
+  const c = pcache.get(orgId);
+  if (c && c.raw === raw) return c.value;
+  let value: Papers = {};
+  try { const p = raw ? JSON.parse(raw) : {}; value = Object.fromEntries(Object.entries(p).filter(([, v]) => typeof v === "string")) as Papers; } catch { value = {}; }
+  pcache.set(orgId, { raw, value });
+  return value;
+}
+export function setPaper(orgId: string, bookId: string, paperId: string) {
+  const next = { ...readPapers(orgId), [bookId]: paperId };
+  try { window.localStorage.setItem(pkey(orgId), JSON.stringify(next)); } catch { /* ignore */ }
+  window.dispatchEvent(new Event(EVT));
+}
+const NO_PAPERS: Papers = {};
+export function usePapers(orgId: string): Papers {
+  return useSyncExternalStore(
+    (cb) => { window.addEventListener(EVT, cb); window.addEventListener("storage", cb); return () => { window.removeEventListener(EVT, cb); window.removeEventListener("storage", cb); }; },
+    () => readPapers(orgId),
+    () => NO_PAPERS,
+  );
+}

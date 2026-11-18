@@ -11,6 +11,7 @@ import BookForm from "../BookForm";
 import RecipePanel from "./RecipePanel";
 import { hasPermission } from "@/lib/auth/permissions";
 import { getBookCost } from "@/lib/services/bookCost";
+import { listPaperTypes } from "@/lib/services/paper";
 
 export const dynamic = "force-dynamic";
 export default async function BookEditPage({ params }: { params: Promise<{ id: string }> }) {
@@ -25,6 +26,7 @@ export default async function BookEditPage({ params }: { params: Promise<{ id: s
   // 025: cost price — seen with the warehouse or finance right, edited with warehouse.manage
   const seeCost = hasPermission(s, "warehouse.view") || hasPermission(s, "finance.view");
   const cost = seeCost ? await getBookCost(ctx, b.id) : null;
+  const papers = (await listPaperTypes(ctx)).filter((p) => p.isActive).map((p) => ({ id: p.id, name: p.name, isDefault: p.isDefault }));
   const orgs = (await listCustomers(ctx)).filter((o) => o.status === "ACTIVE" || o.id === b.orgId).map((o) => ({ id: o.id, name: o.name }));
   return (
     <>
@@ -32,9 +34,9 @@ export default async function BookEditPage({ params }: { params: Promise<{ id: s
       <div className="page-head"><h1>{b.title}</h1></div>
       <div className="split">
         <div className="card">
-          <BookForm id={b.id} subjects={subjects} orgs={orgs} initial={{
+          <BookForm id={b.id} subjects={subjects} orgs={orgs} papers={papers} initial={{
             title: b.title, subject: b.subject, level: b.level ?? "", pages: b.pages ? String(b.pages) : "",
-            price: String(b.priceTiyin / 100), description: b.description ?? "", isActive: b.isActive, orgId: b.orgId ?? "",
+            price: String(b.priceTiyin / 100), description: b.description ?? "", isActive: b.isActive, orgId: b.orgId ?? "", paperTypeId: b.paperTypeId ?? "",
           }} />
         </div>
         <div className="card">

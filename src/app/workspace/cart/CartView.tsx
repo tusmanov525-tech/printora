@@ -2,21 +2,28 @@
 import { useState } from "react";
 import Link from "next/link";
 import Cover from "@/components/Cover";
-import { clearCart, setQty, useCart } from "@/components/cart";
+import { clearCart, setPaper, setQty, useCart, usePapers } from "@/components/cart";
 import { Stepper } from "@/components/AddToCart";
 import { callApi } from "@/components/api";
 import { formatUZS } from "@/lib/money";
 import { t } from "@/i18n";
 
-interface B { id: string; title: string; subject: string; level: string | null; priceTiyin: number }
+interface B { id: string; title: string; subject: string; level: string | null; priceTiyin: number; pages: number | null; paperTypeId: string | null }
+/** 026: a paper type the customer may choose; perPageTiyin is added to the price for every page */
+interface P { id: string; name: string; perPageTiyin: number; isDefault: boolean }
 interface Profile { name: string; phone: string; address: string }
 
 /**
  * Cart → checkout (presentation demo, PO 10.11.2026). The browser sends only book ids, quantities and
  * delivery details; the server takes prices from the database and assigns the order number (D-37, D-66).
  */
-export default function CartView({ orgId, books, profile, reorder }: { orgId: string; books: B[]; profile: Profile; reorder?: { code: string; skipped: number } | null }) {
+export default function CartView({ orgId, books, papers = [], profile, reorder }: { orgId: string; books: B[]; papers?: P[]; profile: Profile; reorder?: { code: string; skipped: number } | null }) {
   const cart = useCart(orgId);
+  const chosen = usePapers(orgId);
+  const def = papers.find((p) => p.isDefault) ?? null;
+  // the paper of a line: chosen in the cart, else the book's recommended, else the default (same rule as the server)
+  const paperOf = (b: B) => papers.find((p) => p.id === chosen[b.id]) ?? papers.find((p) => p.id === b.paperTypeId) ?? def;
+  const unit = (b: B) => b.priceTiyin + (paperOf(b) && b.pages ? paperOf(b)!.perPageTiyin * b.pages : 0);
   const [step, setStep] = useState<"cart" | "checkout">("cart");
   const [form, setForm] = useState({ ...profile, note: "" });
   const [busy, setBusy] = useState(false);
@@ -26,7 +33,7 @@ export default function CartView({ orgId, books, profile, reorder }: { orgId: st
   const lines = Object.entries(cart).map(([id, q]) => ({ book: byId.get(id), id, q }));
   const available = lines.filter((l) => l.book);
   const missing = lines.filter((l) => !l.book);
-  const estimate = available.reduce((s, l) => s + l.book!.priceTiyin * l.q, 0);
+  const estimate = available.reduce((s, l) => s + unit(l.book!) * l.q, 0);
   const copies = available.reduce((s, l) => s + l.q, 0);
 
   async function submit(e: React.FormEvent) {
@@ -41,7 +48,7 @@ export default function CartView({ orgId, books, profile, reorder }: { orgId: st
     if (Object.keys(fe).length) return;
     setBusy(true);
     const r = await callApi<{ id: string }>("/api/v1/workspace/orders", {
-      items: available.map((l) => ({ bookId: l.id, quantity: l.q })),
+      items: available.map((l) => ({ bookId: l.id, quantity: l.q, ...(paperOf(l.book!) ? { paperTypeId: paperOf(l.book!)!.id } : {}) })),
       note: form.note,
       delivery: { name: form.name, phone: form.phone, address: form.address },
     });
@@ -67,7 +74,7 @@ export default function CartView({ orgId, books, profile, reorder }: { orgId: st
       <div className="sum-row"><span className="muted">{t("store.checkout.items", { lines: available.length, copies })}</span></div>
       {step === "checkout" && (
         <ul className="sum-lines">
-          {available.map(({ book, id, q }) => <li key={id}><span>{book!.title.replace(/\s*\(TEST\)$/, "")} × {q}</span><span className="num">{formatUZS(book!.priceTiyin * q)}</span></li>)}
+          {available.map(({ book, id, q }) => <li key={id}><span>{book!.title.replace(/\s*\(TEST\)$/, "")}{paperOf(book!) && papers.length > 1 ? ` (${paperOf(book!)!.name})` : ""} × {q}</span><span className="num">{formatUZS(unit(book!) * q)}</span></li>)}
         </ul>
       )}
       <div className="sum-row total-row"><span>{t("store.checkout.total")}</span><span className="total">{formatUZS(estimate)}</span></div>
@@ -120,10 +127,16 @@ export default function CartView({ orgId, books, profile, reorder }: { orgId: st
               <Link href={`/workspace/catalog/${id}`} className="cart-thumb"><Cover title={book!.title} subject={book!.subject} level={book!.level} small /></Link>
               <div className="cart-info">
                 <div className="l-title">{book!.title.replace(/\s*\(TEST\)$/, "")}</div>
-                <div className="small muted">{[book!.subject, book!.level].filter(Boolean).join(" · ")} · {formatUZS(book!.priceTiyin)}</div>
+                <div className="small muted">{[book!.subject, book!.level].filter(Boolean).join(" · ")} · {formatUZS(unit(book!))}</div>
+                {papers.length > 1 && (
+                  <label className="cart-paper">{t("paper.choose")}:
+                    <select value={paperOf(book!)?.id ?? ""} onChange={(e) => setPaper(orgId, id, e.target.value)}>
+                      {papers.map((p) => <option key={p.id} value={p.id}>{p.name}{p.perPageTiyin > 0 && book!.pages ? ` (${t("paper.plus", { sum: formatUZS(p.perPageTiyin * book!.pages) })})` : ""}</option>)}
+                    </select></label>
+                )}
                 <div className="cart-row">
                   <Stepper value={q} onChange={(n) => setQty(orgId, id, n)} label={book!.title} />
-                  <strong className="num">{formatUZS(book!.priceTiyin * q)}</strong>
+                  <strong className="num">{formatUZS(unit(book!) * q)}</strong>
                 </div>
               </div>
               <button className="icon-btn" onClick={() => setQty(orgId, id, 0)} aria-label={t("cart.remove")} title={t("cart.remove")}>×</button>

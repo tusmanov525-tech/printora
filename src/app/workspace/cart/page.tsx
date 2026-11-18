@@ -3,6 +3,7 @@ import { listCatalog } from "@/lib/services/books";
 import { getOrgName } from "@/lib/services/customers";
 import { formatPhone } from "@/lib/phone";
 import CartView from "./CartView";
+import { listPaperTypes } from "@/lib/services/paper";
 
 export const dynamic = "force-dynamic";
 export default async function CartPage({ searchParams }: { searchParams: Promise<{ from?: string; skipped?: string }> }) {
@@ -13,9 +14,10 @@ export default async function CartPage({ searchParams }: { searchParams: Promise
   const ctx = { zone: "workspace" as const, userId: s.userId, orgId: s.activeOrgId };
   const { books } = await listCatalog(ctx, {});
   const org = await getOrgName(ctx, s.activeOrgId);
+  const papers = (await listPaperTypes(ctx)).filter((p) => p.isActive).map((p) => ({ id: p.id, name: p.name, perPageTiyin: p.surchargePerPageTiyin, isDefault: p.isDefault }));
   return (
     <CartView orgId={s.activeOrgId} reorder={from ? { code: from, skipped } : null}
-      books={books.map((b) => ({ id: b.id, title: b.title, subject: b.subject, level: b.level, priceTiyin: b.priceTiyin }))}
+      books={books.map((b) => ({ id: b.id, title: b.title, subject: b.subject, level: b.level, priceTiyin: b.priceTiyin, pages: b.pages, paperTypeId: b.paperTypeId }))} papers={papers}
       profile={{ name: s.fullName, phone: formatPhone(s.phone), address: (org?.address as string) ?? "" }} />
   );
 }

@@ -821,3 +821,13 @@ a.btn.tg-btn { background: #229ED9; color: #fff; }
 .wh-rule { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .wh-rule input { width: 110px; min-height: 34px; }
 @media (max-width: 640px) { .cost-kpis { grid-template-columns: 1fr; } }
+
+/* 026 (PO 19.11.2026): paper types */
+.paper-card { margin-bottom: 20px; }
+.paper-rows { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+.paper-row { display: grid; grid-template-columns: 1fr; gap: 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.paper-row.muted { opacity: .7; }
+@media (min-width: 1000px) { .paper-row { grid-template-columns: 1.3fr 1fr 1.3fr auto; align-items: end; } }
+.paper-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-bottom: 12px; }
+.cart-paper { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px; }
+.cart-paper select { min-height: 32px; padding: 2px 8px; font-size: 13px; max-width: 100%; }

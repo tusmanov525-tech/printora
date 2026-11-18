@@ -32,7 +32,7 @@ export default function RecipePanel({ bookId, pages, priceTiyin, cost, materials
     router.refresh();
   }
   const used = new Set(cost.lines.map((l) => l.itemId));
-  const free = materials.filter((m) => m.isActive && !used.has(m.id));
+  const free = materials.filter((m) => m.isActive && !m.isPaper && !used.has(m.id));
   const profit = priceTiyin - cost.costTiyin;
   const rule = (basis: string | null, y: number | null, unit: string) =>
     basis && y != null ? `1 ${unit} ≈ ${fq(y)} ${t(basis === "PAGE" ? "wh.pages" : "wh.books")}` : t("cost.perBookPlain");
@@ -56,8 +56,8 @@ export default function RecipePanel({ bookId, pages, priceTiyin, cost, materials
           <thead><tr><th>{t("wh.name")}</th><th>{t("cost.rule")}</th><th className="num">{t("cost.perBook")}</th><th className="num">{t("cost.unitPrice")}</th><th className="num">{t("cost.sum")}</th><th /></tr></thead>
           <tbody>{cost.lines.map((l) => (
             <tr key={l.id}>
-              <td data-label={t("wh.name")}><strong>{l.name}</strong>
-                {canEdit ? <span className="cost-factor"> × <input type="text" inputMode="decimal" aria-label={t("cost.factor")} value={factors[l.id] ?? String(l.factor)}
+              <td data-label={t("wh.name")}>{l.paper && <span className="badge ok">{t("paper.label")}</span>} <strong>{l.name}</strong>
+                {l.paper ? <div className="small muted">{t("paper.costNote")}</div> : canEdit ? <span className="cost-factor"> × <input type="text" inputMode="decimal" aria-label={t("cost.factor")} value={factors[l.id] ?? String(l.factor)}
                   onChange={(e) => setFactors({ ...factors, [l.id]: e.target.value })} />
                   {factors[l.id] !== undefined && factors[l.id] !== String(l.factor) &&
                     <button type="button" className="btn small" disabled={busy} onClick={() => send({ action: "setFactor", id: l.id, factor: factors[l.id] }, undefined, () => setFactors({}))}>{t("books.save")}</button>}</span>
@@ -66,7 +66,7 @@ export default function RecipePanel({ bookId, pages, priceTiyin, cost, materials
               <td data-label={t("cost.perBook")} className="num">{l.perBook != null ? `${fq(l.perBook)} ${l.unit}` : "—"}</td>
               <td data-label={t("cost.unitPrice")} className="num small">{l.unitPriceTiyin != null ? `${money(l.unitPriceTiyin)} / ${l.unit}` : <span className="owed">{t("cost.noPriceShort")}</span>}</td>
               <td data-label={t("cost.sum")} className="num"><strong>{l.costTiyin != null ? money(l.costTiyin) : "—"}</strong></td>
-              <td className="col-actions">{canEdit && <button type="button" className="icon-btn" title={t("cost.remove")} aria-label={t("cost.remove")} disabled={busy}
+              <td className="col-actions">{canEdit && !l.paper && <button type="button" className="icon-btn" title={t("cost.remove")} aria-label={t("cost.remove")} disabled={busy}
                 onClick={() => send({ action: "removeLine", id: l.id })}><Icon name="trash" size={16} /></button>}</td>
             </tr>))}</tbody>
           <tfoot><tr><td colSpan={4}>{t("cost.total")}</td><td className="num">{money(cost.costTiyin)}</td><td /></tr></tfoot>

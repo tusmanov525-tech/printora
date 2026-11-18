@@ -42,7 +42,8 @@ export default function OrderDetail({ order, back, created, showOrg, actions, pa
               <tbody>
                 {order.items.map((i, k) => (
                   <tr key={k}>
-                    <td data-label={t("orders.book")}>{i.title.replace(/\s*\(TEST\)$/, "")}</td>
+                    <td data-label={t("orders.book")}>{i.title.replace(/\s*\(TEST\)$/, "")}
+                      {i.paperName && <div className="small muted">{t("paper.label")}: {i.paperName}{i.paperSurchargeTiyin > 0 ? ` (+${formatUZS(i.paperSurchargeTiyin)})` : ""}</div>}</td>
                     <td data-label={t("orders.unit")} className="num">{formatUZS(i.unitTiyin)}</td>
                     <td data-label={t("orders.qty")} className="num">{i.quantity}</td>
                     <td data-label={t("orders.sum")} className="num">{formatUZS(i.totalTiyin)}</td>

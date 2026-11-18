@@ -241,6 +241,15 @@ const uzLatn = {
       finance_view: "Moliyani ko‘rish (kassa, kirim, chiqim)", finance_manage: "Kirim, chiqim va o‘tkazma kiritish, bekor qilish",
     },
   },
+  paper: {
+    label: "Qog‘oz", title: "Qog‘oz turlari", add: "Qog‘oz turi qo‘shish", empty: "Hali qog‘oz turi yo‘q — qo‘shing. Birinchisi asosiy bo‘ladi.",
+    hint: "Mijoz buyurtma berganda har kitobga qog‘oz turini tanlaydi. Qimmatroq qog‘ozga «1 bet uchun +X so‘m» qo‘shiladi — kitob narxiga bet soniga qarab qo‘shiladi. Odatdagi (asosiy) qog‘ozda qo‘shimcha 0 bo‘lsin. Narx o‘zgarsa, avvalgi buyurtmalar o‘zgarmaydi.",
+    name: "Nomi", namePh: "Masalan: A4 ofset 80 g", surcharge: "1 bet uchun qo‘shimcha (so‘m)", item: "Ombordagi mahsulot (tannarx uchun)", noItem: "— tanlanmagan —",
+    example: "100 betlik kitobga +{sum}", noExtra: "Qo‘shimcha narx yo‘q", default: "Asosiy", makeDefault: "Asosiy qilish", active: "Mijozga ko‘rinadi",
+    recommended: "Tavsiya qilingan qog‘oz", useDefault: "Asosiy qog‘oz ({name})", recommendedHint: "Mijoz savatda shu qog‘oz tanlangan holda ko‘radi, xohlasa boshqasini tanlaydi.",
+    costNote: "Qog‘oz retseptga yozilmaydi — tannarx tavsiya qilingan qog‘oz bo‘yicha; buyurtmada mijoz tanlagani bo‘yicha.",
+    choose: "Qog‘oz", plus: "+{sum}",
+  },
   check: {
     tab: "Sarf tekshiruvi", copies: "Shu davrda chop etilgan kitoblar", pages: "jami {n} bet",
     hint: "Retsept bo‘yicha qancha ketishi kerak edi va omborda haqiqatda qancha ketdi. Haqiqiy sarf = «Chiqim» + «Sanash»da chiqqan kamomad. To‘g‘ri chiqishi uchun oy oxirida omborni sanang. Kitob buyurtmasi «Tayyor» bo‘lgan kuni chop etilgan deb hisoblanadi.",
