@@ -39,6 +39,8 @@ export const TABLE_CHECKS = {
   telegram_auto_messages: null, telegram_broadcasts: null, // bot message settings and send log (texts written by PRINTORA)
   staff_archive: "select count(*) from staff_archive a join users u on u.id = a.user_id where not u.is_test",
   staff_positions: null, // positions and their rights (configuration)
+  finance_entries: "select count(*) from finance_entries where not is_test",
+  finance_accounts: null, finance_categories: null, // 022: cash boxes and income/expense types (configuration)
   telegram_settings: null, // bot settings (files chat id), no business data
   book_requests: "select count(*) from book_requests r join organizations g on g.id = r.org_id where not g.is_test",
   audit_log: "select count(*) from audit_log a left join organizations g on g.id = a.org_id left join users u on u.id = a.actor_user_id where (a.org_id is not null and not coalesce(g.is_test, false)) or (a.actor_user_id is not null and not coalesce(u.is_test, false))",

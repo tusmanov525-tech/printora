@@ -22,6 +22,7 @@ export default function AdminShell({ who, permissions, children }: { who: { name
       link("/internal/pricing", t("calc.nav"), "calc", "prices.view"),
     ] },
     { title: t("admin.sections.manage"), links: [
+      link("/internal/finance", t("fin.nav"), "wallet", "finance.view"),
       link("/internal/debts", t("nav.debts"), "wallet", "debts.view"),
       link("/internal/reports", t("nav.reports"), "chart", "reports.view"),
       link("/internal/messages", t("msg.nav"), "send", "messages.manage"),

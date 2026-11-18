@@ -709,3 +709,29 @@ a.btn.tg-btn { background: #229ED9; color: #fff; }
   .stack-title td:first-child::before { content: none; }
   .stack-title td.num { text-align: left; }
 }
+
+/* 022 (PO 18.11.2026): «Moliya» */
+.btn.small { min-height: 32px; padding: 4px 12px; font-size: 13px; }
+.fin-actions { display: flex; gap: 8px; margin: 10px 0 18px; }
+.fin-accounts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 8px; }
+.fin-acc { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; margin: 0; }
+.fin-total { background: linear-gradient(135deg, var(--brand-ink) 0%, #1d2b42 100%); color: #fff; border: 0; }
+.fin-balance { font-size: 24px; font-weight: 800; letter-spacing: -.01em; }
+.fin-sum { font-size: 18px; font-weight: 700; }
+.fin-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 8px; }
+.fin-totals .card { margin: 0; }
+.fin-bycat-row { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; border-bottom: 1px dashed var(--line); font-size: 14px; }
+.fin-form-row { display: grid; grid-template-columns: 1fr; gap: 0 14px; }
+@media (min-width: 900px) { .fin-form-row { grid-template-columns: repeat(4, 1fr); } }
+.fin-period { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin: 6px 0 14px; }
+.fin-period .field { margin: 0; }
+.fin-table tr.voided td { color: var(--muted); text-decoration: line-through; }
+.fin-table tr.voided td.col-actions, .fin-table tr.voided td.col-actions * { text-decoration: none; }
+.fin-void { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.fin-void input { min-height: 32px; width: 200px; }
+.fin-cats { margin-top: 18px; }
+.fin-cats summary { cursor: pointer; font-weight: 600; }
+.fin-cat-list { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 6px; }
+.fin-cat-list li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.fin-cat-add { display: flex; gap: 8px; }
+.fin-cat-add input { flex: 1; min-height: 32px; }

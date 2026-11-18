@@ -16,6 +16,7 @@ export const GRANTABLE_PERMISSIONS = [
   "payments.manage", "debts.view", "reports.view",
   "prices.view", "prices.manage",
   "messages.manage",
+  "finance.view", "finance.manage", // 022 (PO 18.11.2026): «Moliya»
 ] as const;
 export type GrantablePermission = (typeof GRANTABLE_PERMISSIONS)[number];
 export type Permission = GrantablePermission | "staff.manage";
@@ -44,6 +45,7 @@ export const STAFF_PAGES: { href: string; perm: Permission }[] = [
   { href: "/internal/pricing", perm: "prices.view" },
   { href: "/internal/debts", perm: "debts.view" },
   { href: "/internal/reports", perm: "reports.view" },
+  { href: "/internal/finance", perm: "finance.view" },
   { href: "/internal/messages", perm: "messages.manage" },
   { href: "/internal/staff", perm: "staff.manage" },
 ];
