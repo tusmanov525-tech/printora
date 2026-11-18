@@ -163,7 +163,9 @@ export async function placeOrder(ctx: Ctx, orgId: string, input: OrderInput): Pr
 
     // 026: paper — chosen, else the book's recommended, else the default; a dearer paper adds pages × per-page surcharge
     // 027: a paper belongs to a format (A4 / A5); its format must be switched on; A5 = a percentage of the A4 price
-    const formats = new Map((await db.query("select id, code, price_pct, is_default, is_active from book_formats")).rows.map((f) => [f.id as string, f]));
+    const formats = new Map((await db.query(
+      `select f.id, f.code, f.price_pct, f.is_default, f.is_active, i.name as cover_name, (select p.price_tiyin from price_item_prices p where p.item_id = f.cover_item_id and p.valid_from <= (now() at time zone 'Asia/Tashkent')::date order by p.valid_from desc limit 1) as cover_price
+         from book_formats f left join price_items i on i.id = f.cover_item_id`)).rows.map((f) => [f.id as string, f]));
     const papers = (await db.query("select id, name, surcharge_per_page_tiyin, is_default, is_active, format_id from paper_types")).rows
       .filter((p) => p.is_active && formats.get(p.format_id)?.is_active);
     const def = papers.find((p) => p.is_default && formats.get(p.format_id)?.is_default) ?? null;
@@ -175,9 +177,12 @@ export async function placeOrder(ctx: Ctx, orgId: string, input: OrderInput): Pr
       const surcharge = paper && b.pages ? BigInt(paper.surcharge_per_page_tiyin) * BigInt(b.pages) : 0n;
       const fmt = paper ? formats.get(paper.format_id) : undefined;
       const pct = fmt ? Number(fmt.price_pct) : 100;
-      const unit = BigInt(Math.round((Number(b.price_tiyin) * pct) / 100 / 100) * 100) + surcharge;
+      // 028: the format's cover (A4 → A3 muqova, A5 → A4 muqova) at today's calculator price
+      const cover = fmt?.cover_price != null ? BigInt(fmt.cover_price) : 0n;
+      const unit = BigInt(Math.round((Number(b.price_tiyin) * pct) / 100 / 100) * 100) + surcharge + cover;
       return { bookId: i.bookId, title: b.title as string, unit, qty: i.quantity, total: unit * BigInt(i.quantity),
-        paperId: paper?.id ?? null, paperName: (paper?.name as string) ?? null, surcharge, formatCode: (fmt?.code as string) ?? null, formatPct: fmt ? pct : null };
+        paperId: paper?.id ?? null, paperName: (paper?.name as string) ?? null, surcharge, formatCode: (fmt?.code as string) ?? null, formatPct: fmt ? pct : null,
+        coverName: cover > 0n ? ((fmt?.cover_name as string) ?? null) : null, cover };
     });
     const total = lines.reduce((s, l) => s + l.total, 0n);
 
@@ -191,9 +196,9 @@ export async function placeOrder(ctx: Ctx, orgId: string, input: OrderInput): Pr
     const code = orderCode(org.rows[0].order_prefix, orgNumber);
     for (const l of lines) {
       await db.query(
-        `insert into order_items(order_id, org_id, book_id, title_snapshot, unit_price_tiyin, quantity, line_total_tiyin, paper_type_id, paper_name, paper_surcharge_tiyin, format_code, format_pct)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-        [id, orgId, l.bookId, l.title, l.unit.toString(), l.qty, l.total.toString(), l.paperId, l.paperName, l.surcharge.toString(), l.formatCode, l.formatPct],
+        `insert into order_items(order_id, org_id, book_id, title_snapshot, unit_price_tiyin, quantity, line_total_tiyin, paper_type_id, paper_name, paper_surcharge_tiyin, format_code, format_pct, cover_name, cover_tiyin)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+        [id, orgId, l.bookId, l.title, l.unit.toString(), l.qty, l.total.toString(), l.paperId, l.paperName, l.surcharge.toString(), l.formatCode, l.formatPct, l.coverName, l.cover.toString()],
       );
     }
     await audit(db, {
@@ -257,7 +262,7 @@ export async function getOrder(ctx: Ctx, id: string) {
     );
     if (!o.rowCount) return null;
     const items = await db.query(
-      "select book_id, title_snapshot, unit_price_tiyin, quantity, line_total_tiyin, paper_name, paper_surcharge_tiyin, format_code, format_pct from order_items where order_id = $1 order by title_snapshot",
+      "select book_id, title_snapshot, unit_price_tiyin, quantity, line_total_tiyin, paper_name, paper_surcharge_tiyin, format_code, format_pct, cover_name, cover_tiyin from order_items where order_id = $1 order by title_snapshot",
       [id],
     );
     // Status history. Staff names are shown only inside PRINTORA (like `creator`, which RLS already hides from customers).
@@ -301,7 +306,8 @@ export async function getOrder(ctx: Ctx, id: string) {
       orgPhone: (x.org_phone as string) ?? null, orgAddress: (x.org_address as string) ?? null,
       items: items.rows.map((i) => ({ bookId: i.book_id as string, title: i.title_snapshot as string, unitTiyin: Number(i.unit_price_tiyin), quantity: i.quantity as number, totalTiyin: Number(i.line_total_tiyin),
         paperName: (i.paper_name as string) ?? null, paperSurchargeTiyin: Number(i.paper_surcharge_tiyin ?? 0),
-        formatCode: (i.format_code as string) ?? null, formatPct: i.format_pct != null ? Number(i.format_pct) : null })),
+        formatCode: (i.format_code as string) ?? null, formatPct: i.format_pct != null ? Number(i.format_pct) : null,
+        coverName: (i.cover_name as string) ?? null, coverTiyin: Number(i.cover_tiyin ?? 0) })),
       history: ev.rows.map((e) => ({
         from: e.from_status as OrderStatus, to: e.to_status as OrderStatus, note: (e.note as string) ?? null,
         at: e.changed_at as Date, by: (e.changed_by_name as string) ?? null,

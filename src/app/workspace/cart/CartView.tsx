@@ -12,7 +12,7 @@ interface B { id: string; title: string; subject: string; level: string | null; 
 /** 026: a paper type the customer may choose; perPageTiyin is added to the price for every page */
 interface P { id: string; name: string; perPageTiyin: number; isDefault: boolean; formatId: string }
 /** 027: A4 / A5 — A5 costs a percentage of the A4 price */
-interface F { id: string; code: string; pricePct: number; isDefault: boolean }
+interface F { id: string; code: string; pricePct: number; isDefault: boolean; coverTiyin: number }
 interface Profile { name: string; phone: string; address: string }
 
 /**
@@ -31,7 +31,7 @@ export default function CartView({ orgId, books, papers: allPapers = [], formats
   const paperOf = (b: B) => papers.find((p) => p.id === chosen[b.id]) ?? papers.find((p) => p.id === b.paperTypeId) ?? def;
   const unit = (b: B) => {
     const p = paperOf(b), f = fmtOf(p);
-    return Math.round((b.priceTiyin * (f?.pricePct ?? 100)) / 100 / 100) * 100 + (p && b.pages ? p.perPageTiyin * b.pages : 0);
+    return Math.round((b.priceTiyin * (f?.pricePct ?? 100)) / 100 / 100) * 100 + (p && b.pages ? p.perPageTiyin * b.pages : 0) + (f?.coverTiyin ?? 0);
   };
   // switching the format picks that format's default paper
   const pickFormat = (bookId: string, formatId: string) => {
@@ -145,7 +145,7 @@ export default function CartView({ orgId, books, papers: allPapers = [], formats
                 {fmts.length > 1 && (
                   <label className="cart-paper">{t("fmt.label")}:
                     <select value={fmtOf(paperOf(book!))?.id ?? ""} onChange={(e) => pickFormat(id, e.target.value)}>
-                      {fmts.map((f) => <option key={f.id} value={f.id}>{f.code}{f.pricePct !== 100 ? ` (${formatUZS(Math.round((book!.priceTiyin * f.pricePct) / 100 / 100) * 100)})` : ""}</option>)}
+                      {fmts.map((f) => <option key={f.id} value={f.id}>{f.code} ({formatUZS(Math.round((book!.priceTiyin * f.pricePct) / 100 / 100) * 100 + f.coverTiyin)})</option>)}
                     </select></label>
                 )}
                 {papers.filter((p) => p.formatId === fmtOf(paperOf(book!))?.id).length > 1 && (

@@ -1,0 +1,30 @@
+PRINTORA local verification — 2026-11-18T21:43:18.898Z
+Node: v24.22.1
+PostgreSQL: PostgreSQL 16.15, compiled by Visual C++ build 1944, 64-bit
+
+[OK] db:setup (fresh test DB)
+
+[OK] db:migrate --test
+  applied 021_message_time.sql
+  applied 022_finance.sql
+  applied 023_warehouse.sql
+  applied 024_supplier_debts.sql
+  applied 025_book_cost.sql
+  applied 026_paper_types.sql
+  applied 027_book_formats.sql
+  applied 028_format_cover.sql
+
+[OK] test
+  ✓ K-12: money limits keep values exact in JavaScript > the largest possible order (50 lines × 10 000 × max price) stays below Number.MAX_SAFE_INTEGER  393ms
+  ✓ calculation > per copy = pages × page price + per-copy services; total = per copy × copies  375ms
+  ✓ 2nd step: monthly check (PO 19.11.2026) > expected by recipes × printed copies vs actual (used + shortage from counting); suggests a corrected rule  566ms
+  ✓ fix 1: payment date must be a real calendar date > the error message says the date does not exist  424ms
+  Test Files  34 passed (34)
+  Tests  335 passed (335)
+
+[OK] typecheck
+
+[OK] build
+  ✓ Compiled successfully in 4.8s
+
+RESULT: ALL PASSED

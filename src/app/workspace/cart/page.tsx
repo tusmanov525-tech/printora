@@ -15,7 +15,7 @@ export default async function CartPage({ searchParams }: { searchParams: Promise
   const { books } = await listCatalog(ctx, {});
   const org = await getOrgName(ctx, s.activeOrgId);
   const papers = (await listPaperTypes(ctx)).filter((p) => p.isActive).map((p) => ({ id: p.id, name: p.name, perPageTiyin: p.surchargePerPageTiyin, isDefault: p.isDefault, formatId: p.formatId }));
-  const formats = (await listFormats(ctx)).filter((f) => f.isActive).map((f) => ({ id: f.id, code: f.code, pricePct: f.pricePct, isDefault: f.isDefault }));
+  const formats = (await listFormats(ctx)).filter((f) => f.isActive).map((f) => ({ id: f.id, code: f.code, pricePct: f.pricePct, isDefault: f.isDefault, coverTiyin: f.coverTiyin ?? 0 }));
   return (
     <CartView orgId={s.activeOrgId} reorder={from ? { code: from, skipped } : null}
       books={books.map((b) => ({ id: b.id, title: b.title, subject: b.subject, level: b.level, priceTiyin: b.priceTiyin, pages: b.pages, paperTypeId: b.paperTypeId }))} papers={papers} formats={formats}

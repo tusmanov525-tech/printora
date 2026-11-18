@@ -11,7 +11,11 @@ import { parseSomToTiyin } from "@/lib/money";
  */
 export interface PaperType { id: string; name: string; itemId: string | null; itemName: string | null; surchargePerPageTiyin: number; isDefault: boolean; isActive: boolean; formatId: string; formatCode: "A4" | "A5" }
 /** 027 (PO 19.11.2026): A4 = the book's price; A5 = a percentage of it that PRINTORA sets */
-export interface BookFormat { id: string; code: "A4" | "A5"; pricePct: number; sheetShare: number; isDefault: boolean; isActive: boolean }
+export interface BookFormat {
+  id: string; code: "A4" | "A5"; pricePct: number; sheetShare: number; isDefault: boolean; isActive: boolean;
+  /** 028 (PO 19.11.2026): the cover added to every copy — a cover service of the price calculator, at today's price */
+  coverItemId: string | null; coverName: string | null; coverTiyin: number | null;
+}
 
 export class PaperError extends Error {
   constructor(public code: "forbidden" | "not_found" | "invalid" | "name_taken", message: string) { super(message); }
@@ -23,8 +27,12 @@ export const paperSurcharge = (perPageTiyin: number, pages: number | null) => (p
 export const formatPrice = (priceTiyin: number, pct: number) => Math.round((priceTiyin * pct) / 100 / 100) * 100;
 
 export async function loadFormats(db: PoolClient): Promise<BookFormat[]> {
-  const r = await db.query("select id, code, price_pct, sheet_share, is_default, is_active from book_formats order by sort");
-  return r.rows.map((x) => ({ id: x.id, code: x.code, pricePct: x.price_pct, sheetShare: Number(x.sheet_share), isDefault: x.is_default, isActive: x.is_active }));
+  const r = await db.query(
+    `select f.id, f.code, f.price_pct, f.sheet_share, f.is_default, f.is_active, f.cover_item_id, i.name as cover_name,
+            (select p.price_tiyin from price_item_prices p where p.item_id = f.cover_item_id and p.valid_from <= (now() at time zone 'Asia/Tashkent')::date order by p.valid_from desc limit 1) as cover_price
+       from book_formats f left join price_items i on i.id = f.cover_item_id order by f.sort`);
+  return r.rows.map((x) => ({ id: x.id, code: x.code, pricePct: x.price_pct, sheetShare: Number(x.sheet_share), isDefault: x.is_default, isActive: x.is_active,
+    coverItemId: x.cover_item_id ?? null, coverName: x.cover_name ?? null, coverTiyin: x.cover_price != null ? Number(x.cover_price) : null }));
 }
 export async function listFormats(ctx: Ctx): Promise<BookFormat[]> {
   return withContext(ctx, (db) => loadFormats(db));
@@ -55,7 +63,8 @@ export const paperAction = z.discriminatedUnion("action", [
     itemId: z.union([z.literal(""), z.string().uuid()]).optional().transform((v) => (v ? v : null)), surchargePerPage: som, isActive: z.boolean() }),
   z.object({ action: z.literal("setDefault"), id: z.string().uuid() }),
   // 027: the A5 percentage and whether customers may choose it (A4 is fixed at 100%)
-  z.object({ action: z.literal("setFormat"), id: z.string().uuid(), pricePct: z.coerce.number().int("Butun son kiriting").min(10, "Kamida 10%").max(300, "Ko‘pi bilan 300%"), isActive: z.boolean() }),
+  z.object({ action: z.literal("setFormat"), id: z.string().uuid(), pricePct: z.coerce.number().int("Butun son kiriting").min(10, "Kamida 10%").max(300, "Ko‘pi bilan 300%"), isActive: z.boolean(),
+    coverItemId: z.union([z.literal(""), z.string().uuid()]).optional().transform((v) => (v === undefined ? undefined : v || null)) }),
 ]);
 export type PaperAction = z.infer<typeof paperAction>;
 
@@ -66,9 +75,12 @@ export async function applyPaperAction(ctx: Ctx, a: PaperAction): Promise<void> 
       if (a.action === "setFormat") {
         const f = await db.query("select is_default from book_formats where id = $1", [a.id]);
         if (!f.rowCount) throw new PaperError("not_found", "Topilmadi");
-        if (f.rows[0].is_default) throw new PaperError("invalid", "A4 — asosiy format, uning narxi kitob narxining o‘zi (100%)");
-        await db.query("update book_formats set price_pct = $2, is_active = $3, updated_at = now() where id = $1", [a.id, a.pricePct, a.isActive]);
-        await audit(db, { zone: ctx.zone, actorUserId: ctx.userId, action: "format.save", entity: "book_formats", entityId: a.id, details: { price_pct: a.pricePct, is_active: a.isActive } });
+        if (a.coverItemId && !(await db.query("select 1 from price_items where id = $1 and kind = 'COVER'", [a.coverItemId])).rowCount) throw new PaperError("not_found", "Muqova topilmadi");
+        if (a.coverItemId !== undefined) await db.query("update book_formats set cover_item_id = $2, updated_at = now() where id = $1", [a.id, a.coverItemId]);
+        // A4 is the base: its percentage is always 100% and it is always on — only its cover changes
+        if (!f.rows[0].is_default) await db.query("update book_formats set price_pct = $2, is_active = $3, updated_at = now() where id = $1", [a.id, a.pricePct, a.isActive]);
+        else if (a.pricePct !== 100 || !a.isActive) throw new PaperError("invalid", "A4 — asosiy format, uning narxi kitob narxining o‘zi (100%)");
+        await audit(db, { zone: ctx.zone, actorUserId: ctx.userId, action: "format.save", entity: "book_formats", entityId: a.id, details: { price_pct: a.pricePct, is_active: a.isActive, cover_item_id: a.coverItemId ?? null } });
         return;
       }
       if (a.action === "save") {

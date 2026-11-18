@@ -22,7 +22,15 @@ beforeEach(async () => {
   await c.query("update books set paper_type_id = null");
   await c.query("delete from paper_types"); await c.query("delete from book_recipe"); await c.query("delete from wh_items");
   await c.query("update books set pages = 120 where id = $1", [f.book1]);
-  await c.query("update book_formats set price_pct = 100, is_active = (code = 'A4')");
+  // resetDb truncates users with CASCADE, which in the test database also empties the calculator items and, through
+  // the cover link (028), the formats — put them back as the migrations create them
+  await c.query("insert into price_items(kind, name, sort) values ('COVER', 'A3 muqova', 10), ('COVER', 'A4 muqova', 20) on conflict do nothing");
+  await c.query(`insert into book_formats(code, price_pct, sheet_share, is_default, is_active, sort, cover_item_id) values
+      ('A4', 100, 1, true, true, 1, (select id from price_items where kind = 'COVER' and name = 'A3 muqova' limit 1)),
+      ('A5', 100, 0.5, false, false, 2, (select id from price_items where kind = 'COVER' and name = 'A4 muqova' limit 1))
+    on conflict (code) do nothing`);
+  await c.query("delete from price_item_prices");
+  await c.query("update book_formats set price_pct = 100, is_active = (code = 'A4'), cover_item_id = (select id from price_items where kind = 'COVER' and name = (case code when 'A4' then 'A3 muqova' else 'A4 muqova' end) limit 1)");
   A4 = (await c.query("select id from book_formats where code = 'A4'")).rows[0].id;
   A5 = (await c.query("select id from book_formats where code = 'A5'")).rows[0].id;
   await c.end();
@@ -135,5 +143,30 @@ describe("027: A4 / A5 (PO 19.11.2026)", () => {
     // the press sees the format
     await changeOrderStatus(I(), o.id, statusInput.parse({ from: "NEW", to: "CONFIRMED" }));
     expect((await getProductionQueue(I())).waiting.find((x) => x.id === o.id)!.items[0].title).toBe("Book 1 · A5 · Bo‘r 115 g (A5)");
+  });
+});
+
+describe("028: the cover by format (PO 19.11.2026)", () => {
+  it("A4 adds the A3 cover, A5 the A4 cover — at today's calculator price; fixed in the order", async () => {
+    await pa({ action: "save", name: "Ofset 80 g", surchargePerPage: "0", isActive: true });
+    await pa({ action: "save", formatId: A5, name: "Ofset 80 g (A5)", surchargePerPage: "0", isActive: true });
+    await applyPaperAction(I(), paperAction.parse({ action: "setFormat", id: A5, pricePct: "70", isActive: true }));
+    const m = new pg.Client({ connectionString: migratorUrl() }); await m.connect();
+    const cover = async (name: string, som: number) => {
+      const id = (await m.query("select id from price_items where kind = 'COVER' and name = $1", [name])).rows[0].id;
+      await m.query("insert into price_item_prices(item_id, price_tiyin, valid_from, set_by) values ($1, $2, current_date - 1, $3)", [id, som * 100, f.admin]);
+    };
+    await cover("A3 muqova", 4000); await cover("A4 muqova", 2500); await m.end();
+    // A4 (default): 35 000 + A3 cover 4 000
+    const o1 = await order([{ bookId: f.book1, quantity: 1 }]);
+    expect(o1.totalTiyin).toBe(3_900_000);
+    expect((await getOrder(A(), o1.id))!.items[0]).toMatchObject({ coverName: "A3 muqova", coverTiyin: 400_000 });
+    // A5: 35 000 × 70% = 24 500 + A4 cover 2 500
+    const a5 = (await listPaperTypes(I())).find((p) => p.formatCode === "A5")!;
+    expect((await order([{ bookId: f.book1, quantity: 2, paperTypeId: a5.id }])).totalTiyin).toBe(5_400_000);
+    // the owner can switch a format's cover off (A4 keeps 100%)
+    await applyPaperAction(I(), paperAction.parse({ action: "setFormat", id: A4, pricePct: "100", isActive: true, coverItemId: "" }));
+    expect((await order([{ bookId: f.book1, quantity: 1 }])).totalTiyin).toBe(3_500_000);
+    expect((await getOrder(A(), o1.id))!.totalTiyin).toBe(3_900_000); // placed orders keep their price
   });
 });

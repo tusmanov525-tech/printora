@@ -24,7 +24,7 @@ export default async function PricingPage() {
       <section className="card" style={{ marginBottom: 20 }}>
         <PriceCalculator items={tariff.items} rules={tariff.rules} />
       </section>
-      <PaperTypesEditor papers={papers} formats={formats} materials={materials} canManage={hasPermission(s, "prices.manage")} />
+      <PaperTypesEditor papers={papers} formats={formats} covers={tariff.items.filter((i) => i.kind === "COVER").map((i) => ({ id: i.id, name: i.name, priceTiyin: i.priceTiyin }))} materials={materials} canManage={hasPermission(s, "prices.manage")} />
       <h2>{t("calc.tariffs")}</h2>
       <p className="small muted" style={{ marginTop: -6 }}>{t("calc.tariffsHint")}</p>
       {hasPermission(s, "prices.manage")

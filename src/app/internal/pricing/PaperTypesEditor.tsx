@@ -10,8 +10,17 @@ type Row = { id?: string; name: string; itemId: string; surcharge: string; isAct
 const toRow = (p: PaperType): Row => ({ id: p.id, name: p.name, itemId: p.itemId ?? "", surcharge: String(p.surchargePerPageTiyin / 100), isActive: p.isActive, formatId: p.formatId });
 
 /** PO 19.11.2026 (026): paper types — the customer chooses one; a dearer one adds «+X so‘m per page». */
-export default function PaperTypesEditor({ papers, formats, materials, canManage }: { papers: PaperType[]; formats: BookFormat[]; materials: { id: string; name: string; unit: string }[]; canManage: boolean }) {
-  const [fmt, setFmt] = useState(Object.fromEntries(formats.map((f) => [f.id, { pct: String(f.pricePct), active: f.isActive }])));
+export default function PaperTypesEditor({ papers, formats, covers, materials, canManage }: { papers: PaperType[]; formats: BookFormat[]; covers: { id: string; name: string; priceTiyin: number | null }[]; materials: { id: string; name: string; unit: string }[]; canManage: boolean }) {
+  const [fmt, setFmt] = useState(Object.fromEntries(formats.map((f) => [f.id, { pct: String(f.pricePct), active: f.isActive, cover: f.coverItemId ?? "" }])));
+  const coverField = (f: BookFormat) => (
+    <div className="field"><label htmlFor={`fc-${f.id}`}>{t("fmt.cover")}</label>
+      <select id={`fc-${f.id}`} value={fmt[f.id].cover} disabled={!canManage} onChange={(e) => setFmt({ ...fmt, [f.id]: { ...fmt[f.id], cover: e.target.value } })}>
+        <option value="">{t("fmt.noCover")}</option>
+        {covers.map((c) => <option key={c.id} value={c.id}>{c.name} — {c.priceTiyin != null ? formatUZS(c.priceTiyin) : t("fmt.noPrice")}</option>)}
+      </select>
+      {fmt[f.id].cover && covers.find((c) => c.id === fmt[f.id].cover)?.priceTiyin == null && <span className="hint owed">{t("fmt.coverNoPrice")}</span>}
+    </div>
+  );
   const router = useRouter();
   const [rows, setRows] = useState<Row[]>(papers.map(toRow));
   const [busy, setBusy] = useState(false);
@@ -37,14 +46,19 @@ export default function PaperTypesEditor({ papers, formats, materials, canManage
         {formats.map((f) => (
           <div key={f.id} className={`paper-row fmt-row${fmt[f.id].active ? "" : " muted"}`}>
             <div><strong className="fmt-code">{f.code}</strong> {f.isDefault && <span className="badge ok">{t("paper.default")}</span>}</div>
-            {f.isDefault ? <div className="small muted">{t("fmt.a4Fixed")}</div> : <>
+            {f.isDefault ? <>
+              <div className="small muted">{t("fmt.a4Fixed")}</div>
+              {coverField(f)}
+              <div className="paper-actions">{canManage && <button type="button" className="btn small" disabled={busy} onClick={() => send({ action: "setFormat", id: f.id, pricePct: 100, isActive: true, coverItemId: fmt[f.id].cover })}>{t("books.save")}</button>}</div>
+            </> : <>
               <div className="field"><label htmlFor={`fm-${f.id}`}>{t("fmt.pct")}</label>
                 <input id={`fm-${f.id}`} type="text" inputMode="numeric" value={fmt[f.id].pct} disabled={!canManage}
                   onChange={(e) => setFmt({ ...fmt, [f.id]: { ...fmt[f.id], pct: e.target.value } })} />
                 <span className="hint">{t("fmt.example", { pct: fmt[f.id].pct || "0", sum: formatUZS(Math.round((3_500_000 * (Number(fmt[f.id].pct) || 0)) / 100 / 100) * 100) })}</span></div>
+              {coverField(f)}
               <div className="paper-actions">
                 {canManage && <label className="switch"><input type="checkbox" checked={fmt[f.id].active} onChange={(e) => setFmt({ ...fmt, [f.id]: { ...fmt[f.id], active: e.target.checked } })} /><span>{t("paper.active")}</span></label>}
-                {canManage && <button type="button" className="btn small" disabled={busy} onClick={() => send({ action: "setFormat", id: f.id, pricePct: fmt[f.id].pct, isActive: fmt[f.id].active })}>{t("books.save")}</button>}
+                {canManage && <button type="button" className="btn small" disabled={busy} onClick={() => send({ action: "setFormat", id: f.id, pricePct: fmt[f.id].pct, isActive: fmt[f.id].active, coverItemId: fmt[f.id].cover })}>{t("books.save")}</button>}
               </div>
               {fmt[f.id].active && !papers.some((p) => p.formatId === f.id && p.isActive) && <div className="small owed" style={{ gridColumn: "1 / -1" }}>{t("fmt.needPaper", { code: f.code })}</div>}
             </>}

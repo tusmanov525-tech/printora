@@ -243,9 +243,11 @@ const uzLatn = {
   },
   fmt: {
     label: "Format", title: "Formatlar",
-    hint: "A4 — kitobning o‘z narxi. A5 narxini A4 narxining necha foizi bo‘lishini o‘zingiz belgilaysiz. A5 mijozga ko‘rinishi uchun: foizni yozing, «Mijozga ko‘rinadi» ni belgilang va pastda A5 uchun kamida bitta qog‘oz turi qo‘shing.",
+    hint: "A4 — kitobning o‘z narxi. Har formatga muqova narxi qo‘shiladi (A4 → A3 muqova, A5 → A4 muqova; narxi pastdagi «Narxlar»dan olinadi). A5 narxini A4 narxining necha foizi bo‘lishini o‘zingiz belgilaysiz. A5 mijozga ko‘rinishi uchun: foizni yozing, «Mijozga ko‘rinadi» ni belgilang va pastda A5 uchun kamida bitta qog‘oz turi qo‘shing.",
     a4Fixed: "Kitob narxining o‘zi (100%)", pct: "A4 narxining necha foizi (%)", example: "35 000 so‘mlik kitob A5 da {sum} ({pct}%)",
     needPaper: "{code} uchun hali qog‘oz turi yo‘q — pastda qo‘shing, aks holda mijozga ko‘rinmaydi.",
+    cover: "Har nusxaga qo‘shiladigan muqova", noCover: "— muqova qo‘shilmaydi —", noPrice: "narx kiritilmagan",
+    coverNoPrice: "Bu muqovaning narxi hali kiritilmagan — pastdagi «Narxlar»da kiriting, aks holda 0 so‘m qo‘shiladi.",
   },
   paper: {
     label: "Qog‘oz", title: "Qog‘oz turlari", add: "Qog‘oz turi qo‘shish", empty: "Hali qog‘oz turi yo‘q — qo‘shing. Birinchisi asosiy bo‘ladi.",
