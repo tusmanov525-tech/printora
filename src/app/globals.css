@@ -831,3 +831,5 @@ a.btn.tg-btn { background: #229ED9; color: #fff; }
 .paper-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-bottom: 12px; }
 .cart-paper { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px; }
 .cart-paper select { min-height: 32px; padding: 2px 8px; font-size: 13px; max-width: 100%; }
+.fmt-code { font-size: 18px; }
+@media (min-width: 1000px) { .paper-row { grid-template-columns: 90px 1.2fr 1fr 1.2fr auto; } .fmt-row { grid-template-columns: 120px 1fr auto; } }

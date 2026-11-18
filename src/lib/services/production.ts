@@ -27,9 +27,9 @@ export async function getProductionQueue(ctx: Ctx): Promise<{ waiting: QueueOrde
         order by since, o.created_at`);
     const ids = o.rows.map((r) => r.id as string);
     const items = ids.length ? (await db.query(
-      "select order_id, title_snapshot, quantity, paper_name from order_items where order_id = any($1::uuid[]) order by title_snapshot", [ids])).rows : [];
+      "select order_id, title_snapshot, quantity, paper_name, format_code from order_items where order_id = any($1::uuid[]) order by title_snapshot", [ids])).rows : [];
     const orders: QueueOrder[] = o.rows.map((r) => {
-      const mine = items.filter((i) => i.order_id === r.id).map((i) => ({ title: clean(i.title_snapshot as string) + (i.paper_name ? ` · ${i.paper_name}` : ""), quantity: i.quantity as number })); // 026: the paper matters at the press
+      const mine = items.filter((i) => i.order_id === r.id).map((i) => ({ title: clean(i.title_snapshot as string) + (i.format_code ? ` · ${i.format_code}` : "") + (i.paper_name ? ` · ${i.paper_name}` : ""), quantity: i.quantity as number })); // 026: the paper matters at the press
       return {
         id: r.id, code: orderCode(r.order_prefix, r.org_number), orgName: r.org_name, status: r.status, since: r.since, createdAt: r.created_at,
         note: r.note ?? null, items: mine, copies: mine.reduce((s, i) => s + i.quantity, 0),

@@ -9,7 +9,9 @@ import { parseSomToTiyin } from "@/lib/money";
  * «+X so'm per page» to the book's price. The usual paper has no surcharge. The surcharge of an order line is fixed
  * when the order is placed (pages × per-page surcharge, added to the unit price).
  */
-export interface PaperType { id: string; name: string; itemId: string | null; itemName: string | null; surchargePerPageTiyin: number; isDefault: boolean; isActive: boolean }
+export interface PaperType { id: string; name: string; itemId: string | null; itemName: string | null; surchargePerPageTiyin: number; isDefault: boolean; isActive: boolean; formatId: string; formatCode: "A4" | "A5" }
+/** 027 (PO 19.11.2026): A4 = the book's price; A5 = a percentage of it that PRINTORA sets */
+export interface BookFormat { id: string; code: "A4" | "A5"; pricePct: number; sheetShare: number; isDefault: boolean; isActive: boolean }
 
 export class PaperError extends Error {
   constructor(public code: "forbidden" | "not_found" | "invalid" | "name_taken", message: string) { super(message); }
@@ -17,14 +19,24 @@ export class PaperError extends Error {
 
 /** surcharge for one copy of a book */
 export const paperSurcharge = (perPageTiyin: number, pages: number | null) => (pages ? perPageTiyin * pages : 0);
+/** 027: the book's price in a format — a percentage of the A4 price, rounded to whole so'm */
+export const formatPrice = (priceTiyin: number, pct: number) => Math.round((priceTiyin * pct) / 100 / 100) * 100;
+
+export async function loadFormats(db: PoolClient): Promise<BookFormat[]> {
+  const r = await db.query("select id, code, price_pct, sheet_share, is_default, is_active from book_formats order by sort");
+  return r.rows.map((x) => ({ id: x.id, code: x.code, pricePct: x.price_pct, sheetShare: Number(x.sheet_share), isDefault: x.is_default, isActive: x.is_active }));
+}
+export async function listFormats(ctx: Ctx): Promise<BookFormat[]> {
+  return withContext(ctx, (db) => loadFormats(db));
+}
 
 export async function loadPaperTypes(db: PoolClient): Promise<PaperType[]> {
   const r = await db.query(
-    `select p.id, p.name, p.item_id, i.name as item_name, p.surcharge_per_page_tiyin, p.is_default, p.is_active
-       from paper_types p left join wh_items i on i.id = p.item_id
-      order by p.is_active desc, p.is_default desc, p.surcharge_per_page_tiyin, p.name`);
+    `select p.id, p.name, p.item_id, i.name as item_name, p.surcharge_per_page_tiyin, p.is_default, p.is_active, p.format_id, f.code as format_code
+       from paper_types p left join wh_items i on i.id = p.item_id join book_formats f on f.id = p.format_id
+      order by f.sort, p.is_active desc, p.is_default desc, p.surcharge_per_page_tiyin, p.name`);
   return r.rows.map((x) => ({ id: x.id, name: x.name, itemId: x.item_id ?? null, itemName: x.item_name ?? null,
-    surchargePerPageTiyin: Number(x.surcharge_per_page_tiyin), isDefault: x.is_default, isActive: x.is_active }));
+    surchargePerPageTiyin: Number(x.surcharge_per_page_tiyin), isDefault: x.is_default, isActive: x.is_active, formatId: x.format_id, formatCode: x.format_code }));
 }
 
 /** customers: the active list; staff: everything */
@@ -39,9 +51,11 @@ const som = z.union([z.string(), z.number()]).transform((v, c) => {
   return t;
 });
 export const paperAction = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("save"), id: z.string().uuid().optional(), name: z.string().trim().min(2, "Kamida 2 belgi").max(80),
+  z.object({ action: z.literal("save"), id: z.string().uuid().optional(), name: z.string().trim().min(2, "Kamida 2 belgi").max(80), formatId: z.string().uuid("Formatni tanlang"),
     itemId: z.union([z.literal(""), z.string().uuid()]).optional().transform((v) => (v ? v : null)), surchargePerPage: som, isActive: z.boolean() }),
   z.object({ action: z.literal("setDefault"), id: z.string().uuid() }),
+  // 027: the A5 percentage and whether customers may choose it (A4 is fixed at 100%)
+  z.object({ action: z.literal("setFormat"), id: z.string().uuid(), pricePct: z.coerce.number().int("Butun son kiriting").min(10, "Kamida 10%").max(300, "Ko‘pi bilan 300%"), isActive: z.boolean() }),
 ]);
 export type PaperAction = z.infer<typeof paperAction>;
 
@@ -49,26 +63,37 @@ export async function applyPaperAction(ctx: Ctx, a: PaperAction): Promise<void> 
   if (ctx.zone !== "internal" || !ctx.userId) throw new PaperError("forbidden", "Faqat PRINTORA xodimi");
   try {
     await withContext(ctx, async (db) => {
+      if (a.action === "setFormat") {
+        const f = await db.query("select is_default from book_formats where id = $1", [a.id]);
+        if (!f.rowCount) throw new PaperError("not_found", "Topilmadi");
+        if (f.rows[0].is_default) throw new PaperError("invalid", "A4 — asosiy format, uning narxi kitob narxining o‘zi (100%)");
+        await db.query("update book_formats set price_pct = $2, is_active = $3, updated_at = now() where id = $1", [a.id, a.pricePct, a.isActive]);
+        await audit(db, { zone: ctx.zone, actorUserId: ctx.userId, action: "format.save", entity: "book_formats", entityId: a.id, details: { price_pct: a.pricePct, is_active: a.isActive } });
+        return;
+      }
       if (a.action === "save") {
+        if (!(await db.query("select 1 from book_formats where id = $1", [a.formatId])).rowCount) throw new PaperError("not_found", "Format topilmadi");
         if (a.itemId && !(await db.query("select 1 from wh_items where id = $1 and kind = 'MATERIAL'", [a.itemId])).rowCount) throw new PaperError("not_found", "Ombordagi mahsulot topilmadi");
         let id = a.id;
         if (id) {
           const cur = await db.query("select is_default from paper_types where id = $1", [id]);
           if (!cur.rowCount) throw new PaperError("not_found", "Topilmadi");
           if (cur.rows[0].is_default && !a.isActive) throw new PaperError("invalid", "Asosiy qog‘ozni yashirib bo‘lmaydi — avval boshqasini asosiy qiling");
-          await db.query("update paper_types set name = $2, item_id = $3, surcharge_per_page_tiyin = $4, is_active = $5, updated_at = now() where id = $1",
-            [id, a.name, a.itemId, a.surchargePerPage, a.isActive]);
+          const fmt = await db.query("select format_id from paper_types where id = $1", [id]);
+          if (fmt.rows[0].format_id !== a.formatId && cur.rows[0].is_default) throw new PaperError("invalid", "Asosiy qog‘ozning formatini o‘zgartirib bo‘lmaydi — avval boshqasini asosiy qiling");
+          await db.query("update paper_types set name = $2, item_id = $3, surcharge_per_page_tiyin = $4, is_active = $5, format_id = $6, updated_at = now() where id = $1",
+            [id, a.name, a.itemId, a.surchargePerPage, a.isActive, a.formatId]);
         } else {
-          const first = !(await db.query("select 1 from paper_types")).rowCount; // the first paper type becomes the default
-          id = (await db.query("insert into paper_types(name, item_id, surcharge_per_page_tiyin, is_active, is_default) values ($1, $2, $3, $4, $5) returning id",
-            [a.name, a.itemId, a.surchargePerPage, a.isActive || first, first])).rows[0].id as string;
+          const first = !(await db.query("select 1 from paper_types where format_id = $1", [a.formatId])).rowCount; // the first paper of a format becomes its default
+          id = (await db.query("insert into paper_types(name, item_id, surcharge_per_page_tiyin, is_active, is_default, format_id) values ($1, $2, $3, $4, $5, $6) returning id",
+            [a.name, a.itemId, a.surchargePerPage, a.isActive || first, first, a.formatId])).rows[0].id as string;
         }
         await audit(db, { zone: ctx.zone, actorUserId: ctx.userId, action: "paper.save", entity: "paper_types", entityId: id, details: { name: a.name, surcharge_per_page_tiyin: a.surchargePerPage, is_active: a.isActive } });
       } else {
-        const r = await db.query("select is_active from paper_types where id = $1", [a.id]);
+        const r = await db.query("select is_active, format_id from paper_types where id = $1", [a.id]);
         if (!r.rowCount) throw new PaperError("not_found", "Topilmadi");
         if (!r.rows[0].is_active) throw new PaperError("invalid", "Yashirilgan qog‘ozni asosiy qilib bo‘lmaydi");
-        await db.query("update paper_types set is_default = false, updated_at = now() where is_default and id <> $1", [a.id]);
+        await db.query("update paper_types set is_default = false, updated_at = now() where is_default and id <> $1 and format_id = $2", [a.id, r.rows[0].format_id]);
         await db.query("update paper_types set is_default = true, updated_at = now() where id = $1", [a.id]);
         await audit(db, { zone: ctx.zone, actorUserId: ctx.userId, action: "paper.default", entity: "paper_types", entityId: a.id, details: {} });
       }

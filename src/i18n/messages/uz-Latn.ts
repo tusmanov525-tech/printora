@@ -241,10 +241,16 @@ const uzLatn = {
       finance_view: "Moliyani ko‘rish (kassa, kirim, chiqim)", finance_manage: "Kirim, chiqim va o‘tkazma kiritish, bekor qilish",
     },
   },
+  fmt: {
+    label: "Format", title: "Formatlar",
+    hint: "A4 — kitobning o‘z narxi. A5 narxini A4 narxining necha foizi bo‘lishini o‘zingiz belgilaysiz. A5 mijozga ko‘rinishi uchun: foizni yozing, «Mijozga ko‘rinadi» ni belgilang va pastda A5 uchun kamida bitta qog‘oz turi qo‘shing.",
+    a4Fixed: "Kitob narxining o‘zi (100%)", pct: "A4 narxining necha foizi (%)", example: "35 000 so‘mlik kitob A5 da {sum} ({pct}%)",
+    needPaper: "{code} uchun hali qog‘oz turi yo‘q — pastda qo‘shing, aks holda mijozga ko‘rinmaydi.",
+  },
   paper: {
     label: "Qog‘oz", title: "Qog‘oz turlari", add: "Qog‘oz turi qo‘shish", empty: "Hali qog‘oz turi yo‘q — qo‘shing. Birinchisi asosiy bo‘ladi.",
     hint: "Mijoz buyurtma berganda har kitobga qog‘oz turini tanlaydi. Qimmatroq qog‘ozga «1 bet uchun +X so‘m» qo‘shiladi — kitob narxiga bet soniga qarab qo‘shiladi. Odatdagi (asosiy) qog‘ozda qo‘shimcha 0 bo‘lsin. Narx o‘zgarsa, avvalgi buyurtmalar o‘zgarmaydi.",
-    name: "Nomi", namePh: "Masalan: A4 ofset 80 g", surcharge: "1 bet uchun qo‘shimcha (so‘m)", item: "Ombordagi mahsulot (tannarx uchun)", noItem: "— tanlanmagan —",
+    name: "Nomi", namePh: "Masalan: ofset 80 g", surcharge: "1 bet uchun qo‘shimcha (so‘m)", item: "Ombordagi mahsulot (tannarx uchun)", noItem: "— tanlanmagan —",
     example: "100 betlik kitobga +{sum}", noExtra: "Qo‘shimcha narx yo‘q", default: "Asosiy", makeDefault: "Asosiy qilish", active: "Mijozga ko‘rinadi",
     recommended: "Tavsiya qilingan qog‘oz", useDefault: "Asosiy qog‘oz ({name})", recommendedHint: "Mijoz savatda shu qog‘oz tanlangan holda ko‘radi, xohlasa boshqasini tanlaydi.",
     costNote: "Qog‘oz retseptga yozilmaydi — tannarx tavsiya qilingan qog‘oz bo‘yicha; buyurtmada mijoz tanlagani bo‘yicha.",

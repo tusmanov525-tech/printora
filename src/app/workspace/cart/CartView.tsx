@@ -10,20 +10,34 @@ import { t } from "@/i18n";
 
 interface B { id: string; title: string; subject: string; level: string | null; priceTiyin: number; pages: number | null; paperTypeId: string | null }
 /** 026: a paper type the customer may choose; perPageTiyin is added to the price for every page */
-interface P { id: string; name: string; perPageTiyin: number; isDefault: boolean }
+interface P { id: string; name: string; perPageTiyin: number; isDefault: boolean; formatId: string }
+/** 027: A4 / A5 — A5 costs a percentage of the A4 price */
+interface F { id: string; code: string; pricePct: number; isDefault: boolean }
 interface Profile { name: string; phone: string; address: string }
 
 /**
  * Cart → checkout (presentation demo, PO 10.11.2026). The browser sends only book ids, quantities and
  * delivery details; the server takes prices from the database and assigns the order number (D-37, D-66).
  */
-export default function CartView({ orgId, books, papers = [], profile, reorder }: { orgId: string; books: B[]; papers?: P[]; profile: Profile; reorder?: { code: string; skipped: number } | null }) {
+export default function CartView({ orgId, books, papers: allPapers = [], formats = [], profile, reorder }: { orgId: string; books: B[]; papers?: P[]; formats?: F[]; profile: Profile; reorder?: { code: string; skipped: number } | null }) {
+  const fmts = formats.filter((f) => allPapers.some((p) => p.formatId === f.id)); // a format is offered only with its papers
+  const papers = allPapers.filter((p) => fmts.some((f) => f.id === p.formatId));
   const cart = useCart(orgId);
   const chosen = usePapers(orgId);
-  const def = papers.find((p) => p.isDefault) ?? null;
+  const defFmt = fmts.find((f) => f.isDefault) ?? fmts[0];
+  const def = papers.find((p) => p.isDefault && p.formatId === defFmt?.id) ?? papers.find((p) => p.formatId === defFmt?.id) ?? null;
+  const fmtOf = (p: P | null) => (p ? fmts.find((f) => f.id === p.formatId) ?? null : null);
   // the paper of a line: chosen in the cart, else the book's recommended, else the default (same rule as the server)
   const paperOf = (b: B) => papers.find((p) => p.id === chosen[b.id]) ?? papers.find((p) => p.id === b.paperTypeId) ?? def;
-  const unit = (b: B) => b.priceTiyin + (paperOf(b) && b.pages ? paperOf(b)!.perPageTiyin * b.pages : 0);
+  const unit = (b: B) => {
+    const p = paperOf(b), f = fmtOf(p);
+    return Math.round((b.priceTiyin * (f?.pricePct ?? 100)) / 100 / 100) * 100 + (p && b.pages ? p.perPageTiyin * b.pages : 0);
+  };
+  // switching the format picks that format's default paper
+  const pickFormat = (bookId: string, formatId: string) => {
+    const p = papers.find((x) => x.formatId === formatId && x.isDefault) ?? papers.find((x) => x.formatId === formatId);
+    if (p) setPaper(orgId, bookId, p.id);
+  };
   const [step, setStep] = useState<"cart" | "checkout">("cart");
   const [form, setForm] = useState({ ...profile, note: "" });
   const [busy, setBusy] = useState(false);
@@ -74,7 +88,7 @@ export default function CartView({ orgId, books, papers = [], profile, reorder }
       <div className="sum-row"><span className="muted">{t("store.checkout.items", { lines: available.length, copies })}</span></div>
       {step === "checkout" && (
         <ul className="sum-lines">
-          {available.map(({ book, id, q }) => <li key={id}><span>{book!.title.replace(/\s*\(TEST\)$/, "")}{paperOf(book!) && papers.length > 1 ? ` (${paperOf(book!)!.name})` : ""} × {q}</span><span className="num">{formatUZS(unit(book!) * q)}</span></li>)}
+          {available.map(({ book, id, q }) => <li key={id}><span>{book!.title.replace(/\s*\(TEST\)$/, "")}{paperOf(book!) && papers.length > 1 ? ` (${fmts.length > 1 ? fmtOf(paperOf(book!))?.code + ", " : ""}${paperOf(book!)!.name})` : ""} × {q}</span><span className="num">{formatUZS(unit(book!) * q)}</span></li>)}
         </ul>
       )}
       <div className="sum-row total-row"><span>{t("store.checkout.total")}</span><span className="total">{formatUZS(estimate)}</span></div>
@@ -128,10 +142,16 @@ export default function CartView({ orgId, books, papers = [], profile, reorder }
               <div className="cart-info">
                 <div className="l-title">{book!.title.replace(/\s*\(TEST\)$/, "")}</div>
                 <div className="small muted">{[book!.subject, book!.level].filter(Boolean).join(" · ")} · {formatUZS(unit(book!))}</div>
-                {papers.length > 1 && (
+                {fmts.length > 1 && (
+                  <label className="cart-paper">{t("fmt.label")}:
+                    <select value={fmtOf(paperOf(book!))?.id ?? ""} onChange={(e) => pickFormat(id, e.target.value)}>
+                      {fmts.map((f) => <option key={f.id} value={f.id}>{f.code}{f.pricePct !== 100 ? ` (${formatUZS(Math.round((book!.priceTiyin * f.pricePct) / 100 / 100) * 100)})` : ""}</option>)}
+                    </select></label>
+                )}
+                {papers.filter((p) => p.formatId === fmtOf(paperOf(book!))?.id).length > 1 && (
                   <label className="cart-paper">{t("paper.choose")}:
                     <select value={paperOf(book!)?.id ?? ""} onChange={(e) => setPaper(orgId, id, e.target.value)}>
-                      {papers.map((p) => <option key={p.id} value={p.id}>{p.name}{p.perPageTiyin > 0 && book!.pages ? ` (${t("paper.plus", { sum: formatUZS(p.perPageTiyin * book!.pages) })})` : ""}</option>)}
+                      {papers.filter((p) => p.formatId === fmtOf(paperOf(book!))?.id).map((p) => <option key={p.id} value={p.id}>{p.name}{p.perPageTiyin > 0 && book!.pages ? ` (${t("paper.plus", { sum: formatUZS(p.perPageTiyin * book!.pages) })})` : ""}</option>)}
                     </select></label>
                 )}
                 <div className="cart-row">

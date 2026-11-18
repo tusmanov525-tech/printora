@@ -1,7 +1,7 @@
 import PriceCalculator from "@/components/PriceCalculator";
 import TariffEditor from "./TariffEditor";
 import PaperTypesEditor from "./PaperTypesEditor";
-import { listPaperTypes } from "@/lib/services/paper";
+import { listFormats, listPaperTypes } from "@/lib/services/paper";
 import { getWarehouse } from "@/lib/services/warehouse";
 import { requireInternal } from "@/lib/auth/server";
 import { hasPermission } from "@/lib/auth/permissions";
@@ -16,6 +16,7 @@ export default async function PricingPage() {
   const tariff = await getTariff(ctx);
   const admin = await getAdminTariff(ctx);
   const papers = await listPaperTypes(ctx);
+  const formats = await listFormats(ctx);
   const materials = hasPermission(s, "prices.manage") ? (await getWarehouse(ctx, "MATERIAL")).items.filter((i) => i.isActive).map((i) => ({ id: i.id, name: i.name, unit: i.unit })) : [];
   return (
     <>
@@ -23,7 +24,7 @@ export default async function PricingPage() {
       <section className="card" style={{ marginBottom: 20 }}>
         <PriceCalculator items={tariff.items} rules={tariff.rules} />
       </section>
-      <PaperTypesEditor papers={papers} materials={materials} canManage={hasPermission(s, "prices.manage")} />
+      <PaperTypesEditor papers={papers} formats={formats} materials={materials} canManage={hasPermission(s, "prices.manage")} />
       <h2>{t("calc.tariffs")}</h2>
       <p className="small muted" style={{ marginTop: -6 }}>{t("calc.tariffsHint")}</p>
       {hasPermission(s, "prices.manage")

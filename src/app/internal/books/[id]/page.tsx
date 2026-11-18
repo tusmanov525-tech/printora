@@ -26,7 +26,7 @@ export default async function BookEditPage({ params }: { params: Promise<{ id: s
   // 025: cost price — seen with the warehouse or finance right, edited with warehouse.manage
   const seeCost = hasPermission(s, "warehouse.view") || hasPermission(s, "finance.view");
   const cost = seeCost ? await getBookCost(ctx, b.id) : null;
-  const papers = (await listPaperTypes(ctx)).filter((p) => p.isActive).map((p) => ({ id: p.id, name: p.name, isDefault: p.isDefault }));
+  const papers = (await listPaperTypes(ctx)).filter((p) => p.isActive).map((p) => ({ id: p.id, name: `${p.formatCode} · ${p.name}`, isDefault: p.isDefault && p.formatCode === "A4" }));
   const orgs = (await listCustomers(ctx)).filter((o) => o.status === "ACTIVE" || o.id === b.orgId).map((o) => ({ id: o.id, name: o.name }));
   return (
     <>

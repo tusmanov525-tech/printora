@@ -13,6 +13,7 @@ import { todayYmd } from "@/lib/services/finance";
 import { expectPgError, fixtures, migratorUrl, PG, resetDb } from "./helpers";
 
 let f: Awaited<ReturnType<typeof fixtures>>;
+let A4: string, A5: string;
 beforeEach(async () => {
   vi.stubEnv("PRINTORA_LOCAL_TEST_MODE", "1");
   await resetDb(); f = await fixtures();
@@ -21,6 +22,9 @@ beforeEach(async () => {
   await c.query("update books set paper_type_id = null");
   await c.query("delete from paper_types"); await c.query("delete from book_recipe"); await c.query("delete from wh_items");
   await c.query("update books set pages = 120 where id = $1", [f.book1]);
+  await c.query("update book_formats set price_pct = 100, is_active = (code = 'A4')");
+  A4 = (await c.query("select id from book_formats where code = 'A4'")).rows[0].id;
+  A5 = (await c.query("select id from book_formats where code = 'A5'")).rows[0].id;
   await c.end();
 });
 afterEach(() => { vi.unstubAllEnvs(); });
@@ -29,7 +33,7 @@ afterAll(async () => { await resetDb(); await closePool(); });
 const I = () => ({ zone: "internal" as const, userId: f.admin });
 const A = () => ({ zone: "workspace" as const, orgId: f.orgA, userId: f.userA });
 const today = todayYmd();
-const pa = (a: Record<string, unknown>) => applyPaperAction(I(), paperAction.parse(a));
+const pa = (a: Record<string, unknown>) => applyPaperAction(I(), paperAction.parse(a.action === "save" ? { formatId: A4, ...a } : a));
 const err = async (p: Promise<unknown>) => { try { await p; return "ok"; } catch (e) { return e instanceof PaperError ? e.code : (e as Error).message; } };
 const byName = async (name: string) => (await listPaperTypes(I())).find((p) => p.name === name)!;
 const order = (items: Record<string, unknown>[]) => placeOrder(A(), f.orgA, orderInput.parse({ items }));
@@ -45,7 +49,7 @@ describe("paper types", () => {
     expect(await err(pa({ action: "save", id: ofset.id, name: ofset.name, surchargePerPage: "0", isActive: false }))).toBe("invalid");
     await pa({ action: "setDefault", id: bor.id });
     expect((await listPaperTypes(I())).filter((p) => p.isDefault).map((p) => p.name)).toEqual(["A4 bo‘r 115 g"]);
-    expect(paperAction.safeParse({ action: "save", name: "X qog‘oz", surchargePerPage: "20000", isActive: true }).success).toBe(false); // > 10 000 so‘m a page
+    expect(paperAction.safeParse({ action: "save", formatId: A4, name: "X qog‘oz", surchargePerPage: "20000", isActive: true }).success).toBe(false); // > 10 000 so‘m a page
   });
 
   it("price: chosen paper, else the book's recommended, else the default; fixed in the order; shown on the order and at the press", async () => {
@@ -74,7 +78,7 @@ describe("paper types", () => {
     // the press sees the paper
     await changeOrderStatus(I(), o1.id, statusInput.parse({ from: "NEW", to: "CONFIRMED" }));
     const q = await getProductionQueue(I());
-    expect(q.waiting.find((x) => x.id === o1.id)!.items[0].title).toBe("Book 1 · A4 bo‘r 115 g");
+    expect(q.waiting.find((x) => x.id === o1.id)!.items[0].title).toBe("Book 1 · A4 · A4 bo‘r 115 g");
   });
 
   it("customers see only active paper types and cannot change them", async () => {
@@ -82,7 +86,7 @@ describe("paper types", () => {
     await pa({ action: "save", name: "A4 bo‘r 115 g", surchargePerPage: "50", isActive: false });
     expect((await listPaperTypes(A())).map((p) => p.name)).toEqual(["A4 ofset 80 g"]);
     await expectPgError(withContext(A(), (db) => db.query("insert into paper_types(name) values ('Hack')")), PG.rls);
-    await expect(applyPaperAction(A(), paperAction.parse({ action: "save", name: "Hack qog‘oz", surchargePerPage: "0", isActive: true }))).rejects.toThrow(PaperError);
+    await expect(applyPaperAction(A(), paperAction.parse({ action: "save", formatId: A4, name: "Hack qog‘oz", surchargePerPage: "0", isActive: true }))).rejects.toThrow(PaperError);
   });
 });
 
@@ -107,5 +111,29 @@ describe("cost price follows the paper", () => {
       await changeOrderStatus(I(), id, statusInput.parse({ from, to }));
     const u = await usageCheck(I(), { from: today.slice(0, 8) + "01", to: today });
     expect(u.rows.find((r) => r.itemId === item)?.expected).toBeCloseTo(1.2);
+  });
+});
+
+describe("027: A4 / A5 (PO 19.11.2026)", () => {
+  it("A5 = the percentage PRINTORA sets of the A4 price, plus its own paper; offered only when switched on", async () => {
+    await pa({ action: "save", name: "Ofset 80 g", surchargePerPage: "0", isActive: true });                  // A4 default
+    await pa({ action: "save", formatId: A5, name: "Ofset 80 g (A5)", surchargePerPage: "0", isActive: true }); // A5 default
+    await pa({ action: "save", formatId: A5, name: "Bo‘r 115 g (A5)", surchargePerPage: "50", isActive: true });
+    const a5bor = await byName("Bo‘r 115 g (A5)");
+    expect((await listPaperTypes(I())).filter((p) => p.isDefault).map((p) => p.name).sort()).toEqual(["Ofset 80 g", "Ofset 80 g (A5)"]); // one default per format
+    // A5 is still switched off: its paper cannot be ordered
+    await expect(order([{ bookId: f.book1, quantity: 1, paperTypeId: a5bor.id }])).rejects.toThrow(/qog‘oz/);
+    expect(await err(applyPaperAction(I(), paperAction.parse({ action: "setFormat", id: A4, pricePct: "80", isActive: true })))).toBe("invalid"); // A4 is always 100%
+    await applyPaperAction(I(), paperAction.parse({ action: "setFormat", id: A5, pricePct: "70", isActive: true }));
+    // 35 000 × 70% = 24 500 + 120 × 50 = 6 000 → 30 500 so‘m
+    const o = await order([{ bookId: f.book1, quantity: 2, paperTypeId: a5bor.id }]);
+    expect(o.totalTiyin).toBe(6_100_000);
+    expect((await getOrder(A(), o.id))!.items[0]).toMatchObject({ unitTiyin: 3_050_000, formatCode: "A5", formatPct: 70, paperName: "Bo‘r 115 g (A5)" });
+    // without a choice: A4 default, full price
+    expect((await order([{ bookId: f.book1, quantity: 1 }])).totalTiyin).toBe(3_500_000);
+    expect(paperAction.safeParse({ action: "setFormat", id: A5, pricePct: "5", isActive: true }).success).toBe(false);
+    // the press sees the format
+    await changeOrderStatus(I(), o.id, statusInput.parse({ from: "NEW", to: "CONFIRMED" }));
+    expect((await getProductionQueue(I())).waiting.find((x) => x.id === o.id)!.items[0].title).toBe("Book 1 · A5 · Bo‘r 115 g (A5)");
   });
 });

@@ -20,7 +20,7 @@ export interface RecipeLine {
 }
 export interface BookCost { lines: RecipeLine[]; costTiyin: number; complete: boolean; missing: ("pages" | "price")[] }
 export interface Material { id: string; name: string; unit: string; basis: Basis; yieldQty: number | null; unitPriceTiyin: number | null; isActive: boolean; isPaper: boolean }
-type Paper = { id: string; name: string; item_id: string | null; is_default: boolean };
+type Paper = { id: string; name: string; item_id: string | null; is_default: boolean; sheet_share: string | number; fmt_default: boolean };
 
 export class BookCostError extends Error {
   constructor(public code: "forbidden" | "not_found" | "invalid" | "exists", message: string) { super(message); }
@@ -47,9 +47,9 @@ async function materials(db: PoolClient, isTest: boolean): Promise<Material[]> {
     unitPriceTiyin: x.unit_price != null ? n(x.unit_price) : null, isActive: x.is_active, isPaper: x.is_paper === true }));
 }
 const loadPapers = async (db: PoolClient): Promise<Paper[]> =>
-  (await db.query("select id, name, item_id, is_default from paper_types where is_active")).rows as Paper[];
+  (await db.query("select p.id, p.name, p.item_id, p.is_default, f.sheet_share, f.is_default as fmt_default from paper_types p join book_formats f on f.id = p.format_id where p.is_active")).rows as Paper[];
 /** the paper a book is costed with: its recommended one, else the default */
-const paperFor = (papers: Paper[], bookPaper: string | null) => papers.find((p) => p.id === bookPaper) ?? papers.find((p) => p.is_default) ?? null;
+const paperFor = (papers: Paper[], bookPaper: string | null) => papers.find((p) => p.id === bookPaper) ?? papers.find((p) => p.is_default && p.fmt_default) ?? null;
 
 function costOf(rows: { id: string; item_id: string; factor: unknown }[], pages: number | null, mats: Map<string, Material>, paper: Paper | null = null): BookCost {
   const missing = new Set<"pages" | "price">();
@@ -66,7 +66,7 @@ function costOf(rows: { id: string; item_id: string; factor: unknown }[], pages:
   });
   if (paper) {
     const m = paper.item_id ? mats.get(paper.item_id) : undefined;
-    const perBook = m ? perBookQty(m.basis, m.yieldQty, 1, pages) : null;
+    const perBook = m ? perBookQty(m.basis, m.yieldQty, Number(paper.sheet_share ?? 1), pages) : null; // 027: an A5 page takes half a sheet
     if (m && perBook == null) missing.add("pages");
     if (!m || m.unitPriceTiyin == null) missing.add("price");
     lines.unshift({ id: "paper", itemId: m?.id ?? "", name: paper.name, unit: m?.unit ?? "", basis: m?.basis ?? null, yieldQty: m?.yieldQty ?? null, factor: 1,
@@ -207,7 +207,8 @@ export async function usageCheck(ctx: Ctx, range: { from: string; to: string }):
         where g.is_test = $1 and i.book_id is not null
           and ((select max(e.changed_at) from order_status_events e where e.order_id = o.id and e.to_status = 'READY') at time zone 'Asia/Tashkent')::date between $2::date and $3::date
         group by i.book_id, b.pages, i.paper_type_id`, [isTest, range.from, range.to])).rows;
-    const paperItem = new Map((await db.query("select id, item_id from paper_types")).rows.map((p) => [p.id as string, (p.item_id as string) ?? null]));
+    const paperItem = new Map((await db.query("select p.id, p.item_id, f.sheet_share from paper_types p join book_formats f on f.id = p.format_id")).rows
+      .map((p) => [p.id as string, { item: (p.item_id as string) ?? null, share: Number(p.sheet_share) }]));
     const recipe = (await db.query("select book_id, item_id, factor from book_recipe where book_id = any($1::uuid[])", [printed.map((p) => p.book_id)])).rows;
     const expected = new Map<string, number>();
     let copies = 0, pages = 0, booksNoRecipe = 0, booksNoPages = 0;
@@ -215,9 +216,10 @@ export async function usageCheck(ctx: Ctx, range: { from: string; to: string }):
       copies += p.copies; pages += (p.pages ?? 0) * p.copies;
       const lines = recipe.filter((r) => r.book_id === p.book_id && !mats.get(r.item_id)?.isPaper);
       if (!lines.length) booksNoRecipe += p.copies;
-      const pm = p.paper_type_id ? mats.get(paperItem.get(p.paper_type_id) ?? "") : undefined;
+      const pi = p.paper_type_id ? paperItem.get(p.paper_type_id) : undefined;
+      const pm = pi?.item ? mats.get(pi.item) : undefined;
       if (pm) {
-        const q = perBookQty(pm.basis, pm.yieldQty, 1, p.pages ?? null);
+        const q = perBookQty(pm.basis, pm.yieldQty, pi!.share, p.pages ?? null);
         if (q != null) expected.set(pm.id, (expected.get(pm.id) ?? 0) + q * p.copies);
       }
       if (!p.pages) booksNoPages += p.copies;

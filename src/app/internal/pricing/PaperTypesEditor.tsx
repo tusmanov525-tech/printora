@@ -4,13 +4,14 @@ import { useRouter } from "next/navigation";
 import { callApi } from "@/components/api";
 import { formatUZS } from "@/lib/money";
 import { t } from "@/i18n";
-import type { PaperType } from "@/lib/services/paper";
+import type { BookFormat, PaperType } from "@/lib/services/paper";
 
-type Row = { id?: string; name: string; itemId: string; surcharge: string; isActive: boolean };
-const toRow = (p: PaperType): Row => ({ id: p.id, name: p.name, itemId: p.itemId ?? "", surcharge: String(p.surchargePerPageTiyin / 100), isActive: p.isActive });
+type Row = { id?: string; name: string; itemId: string; surcharge: string; isActive: boolean; formatId: string };
+const toRow = (p: PaperType): Row => ({ id: p.id, name: p.name, itemId: p.itemId ?? "", surcharge: String(p.surchargePerPageTiyin / 100), isActive: p.isActive, formatId: p.formatId });
 
 /** PO 19.11.2026 (026): paper types — the customer chooses one; a dearer one adds «+X so‘m per page». */
-export default function PaperTypesEditor({ papers, materials, canManage }: { papers: PaperType[]; materials: { id: string; name: string; unit: string }[]; canManage: boolean }) {
+export default function PaperTypesEditor({ papers, formats, materials, canManage }: { papers: PaperType[]; formats: BookFormat[]; materials: { id: string; name: string; unit: string }[]; canManage: boolean }) {
+  const [fmt, setFmt] = useState(Object.fromEntries(formats.map((f) => [f.id, { pct: String(f.pricePct), active: f.isActive }])));
   const router = useRouter();
   const [rows, setRows] = useState<Row[]>(papers.map(toRow));
   const [busy, setBusy] = useState(false);
@@ -30,12 +31,37 @@ export default function PaperTypesEditor({ papers, materials, canManage }: { pap
       <h2>{t("paper.title")}</h2>
       <p className="small muted" style={{ marginTop: 0 }}>{t("paper.hint")}</p>
       {msg && <div className={`alert ${msg.kind}`} role="status">{msg.text}</div>}
+      <h3 style={{ marginBottom: 6 }}>{t("fmt.title")}</h3>
+      <p className="small muted" style={{ marginTop: 0 }}>{t("fmt.hint")}</p>
+      <div className="paper-rows">
+        {formats.map((f) => (
+          <div key={f.id} className={`paper-row fmt-row${fmt[f.id].active ? "" : " muted"}`}>
+            <div><strong className="fmt-code">{f.code}</strong> {f.isDefault && <span className="badge ok">{t("paper.default")}</span>}</div>
+            {f.isDefault ? <div className="small muted">{t("fmt.a4Fixed")}</div> : <>
+              <div className="field"><label htmlFor={`fm-${f.id}`}>{t("fmt.pct")}</label>
+                <input id={`fm-${f.id}`} type="text" inputMode="numeric" value={fmt[f.id].pct} disabled={!canManage}
+                  onChange={(e) => setFmt({ ...fmt, [f.id]: { ...fmt[f.id], pct: e.target.value } })} />
+                <span className="hint">{t("fmt.example", { pct: fmt[f.id].pct || "0", sum: formatUZS(Math.round((3_500_000 * (Number(fmt[f.id].pct) || 0)) / 100 / 100) * 100) })}</span></div>
+              <div className="paper-actions">
+                {canManage && <label className="switch"><input type="checkbox" checked={fmt[f.id].active} onChange={(e) => setFmt({ ...fmt, [f.id]: { ...fmt[f.id], active: e.target.checked } })} /><span>{t("paper.active")}</span></label>}
+                {canManage && <button type="button" className="btn small" disabled={busy} onClick={() => send({ action: "setFormat", id: f.id, pricePct: fmt[f.id].pct, isActive: fmt[f.id].active })}>{t("books.save")}</button>}
+              </div>
+              {fmt[f.id].active && !papers.some((p) => p.formatId === f.id && p.isActive) && <div className="small owed" style={{ gridColumn: "1 / -1" }}>{t("fmt.needPaper", { code: f.code })}</div>}
+            </>}
+          </div>
+        ))}
+      </div>
+      <h3 style={{ marginBottom: 6 }}>{t("paper.title")}</h3>
       {rows.length === 0 && <p className="muted">{t("paper.empty")}</p>}
       <div className="paper-rows">
         {rows.map((r, k) => {
           const p = papers.find((x) => x.id === r.id);
           return (
             <div key={r.id ?? "new" + k} className={`paper-row${r.isActive ? "" : " muted"}`}>
+              <div className="field"><label htmlFor={`pt-f${k}`}>{t("fmt.label")}</label>
+                <select id={`pt-f${k}`} value={r.formatId} disabled={!canManage} onChange={(e) => set(k, { formatId: e.target.value })}>
+                  {formats.map((f) => <option key={f.id} value={f.id}>{f.code}</option>)}
+                </select></div>
               <div className="field"><label htmlFor={`pt-n${k}`}>{t("paper.name")}</label>
                 <input id={`pt-n${k}`} type="text" maxLength={80} placeholder={t("paper.namePh")} value={r.name} disabled={!canManage} onChange={(e) => set(k, { name: e.target.value })} /></div>
               <div className="field"><label htmlFor={`pt-s${k}`}>{t("paper.surcharge")}</label>
@@ -51,13 +77,13 @@ export default function PaperTypesEditor({ papers, materials, canManage }: { pap
                   : r.id && canManage && r.isActive && <button type="button" className="btn small secondary" disabled={busy} onClick={() => send({ action: "setDefault", id: r.id })}>{t("paper.makeDefault")}</button>}
                 {canManage && <label className="switch"><input type="checkbox" checked={r.isActive} disabled={p?.isDefault} onChange={(e) => set(k, { isActive: e.target.checked })} /><span>{t("paper.active")}</span></label>}
                 {canManage && <button type="button" className="btn small" disabled={busy || r.name.trim().length < 2}
-                  onClick={() => send({ action: "save", id: r.id, name: r.name, itemId: r.itemId, surchargePerPage: r.surcharge || "0", isActive: r.isActive })}>{t("books.save")}</button>}
+                  onClick={() => send({ action: "save", id: r.id, name: r.name, formatId: r.formatId, itemId: r.itemId, surchargePerPage: r.surcharge || "0", isActive: r.isActive })}>{t("books.save")}</button>}
               </div>
             </div>
           );
         })}
       </div>
-      {canManage && !rows.some((r) => !r.id) && <button type="button" className="btn secondary" onClick={() => setRows([...rows, { name: "", itemId: "", surcharge: "0", isActive: true }])}>+ {t("paper.add")}</button>}
+      {canManage && !rows.some((r) => !r.id) && <button type="button" className="btn secondary" onClick={() => setRows([...rows, { name: "", itemId: "", surcharge: "0", isActive: true, formatId: formats.find((f) => f.isDefault)?.id ?? formats[0]?.id ?? "" }])}>+ {t("paper.add")}</button>}
     </section>
   );
 }

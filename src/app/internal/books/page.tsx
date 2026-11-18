@@ -69,7 +69,7 @@ export default async function BooksPage({ searchParams }: { searchParams: Promis
         {canManage && (
           <div className="card">
             <h2>{t("books.add")}</h2>
-            <BookForm subjects={subjects} orgs={orgs} papers={(await listPaperTypes({ zone: "internal", userId: s.userId })).filter((p) => p.isActive).map((p) => ({ id: p.id, name: p.name, isDefault: p.isDefault }))} />
+            <BookForm subjects={subjects} orgs={orgs} papers={(await listPaperTypes({ zone: "internal", userId: s.userId })).filter((p) => p.isActive).map((p) => ({ id: p.id, name: `${p.formatCode} · ${p.name}`, isDefault: p.isDefault && p.formatCode === "A4" }))} />
           </div>
         )}
       </div>

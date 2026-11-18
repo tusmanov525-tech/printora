@@ -105,7 +105,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
             <thead><tr><th>№</th><th>{t("orders.book")}</th><th className="num">{t("orders.qty")}</th><th className="num">{t("orders.unit")}</th><th className="num">{t("orders.sum")}</th></tr></thead>
             <tbody>
               {order.items.map((i, k) => (
-                <tr key={k}><td>{k + 1}</td><td>{i.title.replace(/\s*\(TEST\)$/, "")}{i.paperName && <span className="small"> · {t("paper.label")}: {i.paperName}</span>}</td><td className="num">{i.quantity}</td><td className="num">{formatUZS(i.unitTiyin)}</td><td className="num">{formatUZS(i.totalTiyin)}</td></tr>
+                <tr key={k}><td>{k + 1}</td><td>{i.title.replace(/\s*\(TEST\)$/, "")}{i.paperName && <span className="small"> · {i.formatCode ? `${i.formatCode}, ` : ""}{t("paper.label").toLowerCase()}: {i.paperName}</span>}</td><td className="num">{i.quantity}</td><td className="num">{formatUZS(i.unitTiyin)}</td><td className="num">{formatUZS(i.totalTiyin)}</td></tr>
               ))}
             </tbody>
             <tfoot>
