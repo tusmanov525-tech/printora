@@ -17,12 +17,15 @@ export default async function PricingPage() {
   const admin = await getAdminTariff(ctx);
   const papers = await listPaperTypes(ctx);
   const formats = await listFormats(ctx);
+  // the calculator offers what customers can choose: active formats and paper types
+  const calcPapers = papers.filter((p) => p.isActive).map((p) => ({ id: p.id, name: p.name, perPageTiyin: p.surchargePerPageTiyin, isDefault: p.isDefault, formatId: p.formatId }));
+  const calcFormats = formats.filter((f) => f.isActive).map((f) => ({ id: f.id, code: f.code, coverItemId: f.coverItemId, isDefault: f.isDefault }));
   const materials = hasPermission(s, "prices.manage") ? (await getWarehouse(ctx, "MATERIAL")).items.filter((i) => i.isActive).map((i) => ({ id: i.id, name: i.name, unit: i.unit })) : [];
   return (
     <>
       <div className="page-head"><div><h1>{t("calc.title")}</h1><div className="muted small">{t("calc.subtitle")}</div></div></div>
       <section className="card" style={{ marginBottom: 20 }}>
-        <PriceCalculator items={tariff.items} rules={tariff.rules} />
+        <PriceCalculator items={tariff.items} rules={tariff.rules} papers={calcPapers} formats={calcFormats} />
       </section>
       <PaperTypesEditor papers={papers} formats={formats} covers={tariff.items.filter((i) => i.kind === "COVER").map((i) => ({ id: i.id, name: i.name, priceTiyin: i.priceTiyin }))} materials={materials} canManage={hasPermission(s, "prices.manage")} />
       <h2>{t("calc.tariffs")}</h2>

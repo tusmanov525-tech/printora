@@ -4,13 +4,34 @@ import { calculatePrice, type TariffItem, type TariffRule } from "@/lib/pricing"
 import { formatUZS } from "@/lib/money";
 import { t } from "@/i18n";
 
-/** PO 14.11.2026: book price calculator — pages per page type, per-copy services, copies → price. */
-export default function PriceCalculator({ items, rules }: { items: TariffItem[]; rules: TariffRule[] }) {
+export interface CalcPaper { id: string; name: string; perPageTiyin: number; isDefault: boolean; formatId: string }
+export interface CalcFormat { id: string; code: string; coverItemId: string | null; isDefault: boolean }
+
+/**
+ * PO 14.11.2026: book price calculator — pages per page type, per-copy services, copies → price.
+ * PO 19.11.2026: also the format (it ticks its cover) and the paper type (its per-page surcharge) — for customers
+ * who do not order on the site themselves.
+ */
+export default function PriceCalculator({ items, rules, papers = [], formats = [] }: { items: TariffItem[]; rules: TariffRule[]; papers?: CalcPaper[]; formats?: CalcFormat[] }) {
+  const fmts = formats.filter((f) => papers.some((p) => p.formatId === f.id));
+  const firstFmt = fmts.find((f) => f.isDefault) ?? fmts[0] ?? null;
+  const defPaper = (fid: string | undefined) => papers.find((p) => p.formatId === fid && p.isDefault) ?? papers.find((p) => p.formatId === fid) ?? null;
   const [pages, setPages] = useState<Record<string, string>>({});
-  const [chosen, setChosen] = useState<string[]>([]);
+  const [chosen, setChosen] = useState<string[]>(firstFmt?.coverItemId && items.some((i) => i.id === firstFmt.coverItemId && i.priceTiyin != null) ? [firstFmt.coverItemId] : []);
   const [copies, setCopies] = useState("100");
+  const [fmtId, setFmtId] = useState(firstFmt?.id ?? "");
+  const [paperId, setPaperId] = useState(defPaper(firstFmt?.id)?.id ?? "");
   const num = (s: string | undefined) => parseInt((s ?? "").replace(/\D/g, "") || "0", 10);
-  const r = calculatePrice(items, rules, { pages: Object.fromEntries(Object.entries(pages).map(([k, v]) => [k, num(v)])), chosen, copies: num(copies) });
+  const paper = papers.find((p) => p.id === paperId) ?? null;
+  const r = calculatePrice(items, rules, { pages: Object.fromEntries(Object.entries(pages).map(([k, v]) => [k, num(v)])), chosen, copies: num(copies),
+    paper: paper ? { name: `${t("paper.label")}: ${paper.name}`, perPageTiyin: paper.perPageTiyin } : null });
+  // switching the format ticks its cover (and unticks the other format's cover) and picks its default paper
+  const pickFormat = (id: string) => {
+    const old = fmts.find((f) => f.id === fmtId)?.coverItemId, next = fmts.find((f) => f.id === id)?.coverItemId;
+    let c = chosen.filter((x) => x !== old);
+    if (next && items.some((i) => i.id === next && i.priceTiyin != null) && !c.includes(next)) c = [...c, next];
+    setChosen(c); setFmtId(id); setPaperId(defPaper(id)?.id ?? "");
+  };
   const pageItems = items.filter((i) => i.kind === "PAGE");
   const copyItems = items.filter((i) => i.kind !== "PAGE");
   const noPrice = <span className="small muted"> — {t("calc.noPrice")}</span>;
@@ -18,6 +39,19 @@ export default function PriceCalculator({ items, rules }: { items: TariffItem[];
   return (
     <div className="calc">
       <div className="calc-inputs">
+        {fmts.length > 0 && (<>
+          <h3>{t("calc.paperTitle")}</h3>
+          {fmts.length > 1 && (
+            <div className="calc-row"><label htmlFor="cp-fmt">{t("fmt.label")}</label>
+              <select id="cp-fmt" value={fmtId} onChange={(e) => pickFormat(e.target.value)}>
+                {fmts.map((f) => <option key={f.id} value={f.id}>{f.code}</option>)}
+              </select></div>
+          )}
+          <div className="calc-row"><label htmlFor="cp-paper">{t("paper.choose")}</label>
+            <select id="cp-paper" value={paperId} onChange={(e) => setPaperId(e.target.value)}>
+              {papers.filter((p) => p.formatId === fmtId).map((p) => <option key={p.id} value={p.id}>{p.name}{p.perPageTiyin > 0 ? ` (+${formatUZS(p.perPageTiyin)} / ${t("calc.page")})` : ""}</option>)}
+            </select></div>
+        </>)}
         <h3>{t("calc.pages")}</h3>
         {pageItems.length === 0 && <p className="small muted">{t("calc.empty")}</p>}
         {pageItems.map((i) => (

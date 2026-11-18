@@ -6,7 +6,8 @@
 export type PriceKind = "PAGE" | "COVER" | "EXTRA";
 export interface TariffItem { id: string; kind: PriceKind; name: string; priceTiyin: number | null }
 export interface TariffRule { id: string; minCopies: number; discountPercent: number; note: string | null }
-export interface CalcInput { pages: Record<string, number>; chosen: string[]; copies: number }
+/** 026/027 (PO 19.11.2026): the chosen paper adds its per-page surcharge for every page of the copy */
+export interface CalcInput { pages: Record<string, number>; chosen: string[]; copies: number; paper?: { name: string; perPageTiyin: number } | null }
 export interface CalcLine { name: string; qty: number; unitTiyin: number; totalTiyin: number }
 export interface CalcResult {
   lines: CalcLine[]; perCopyTiyin: number; copies: number; subtotalTiyin: number;
@@ -20,14 +21,18 @@ const int = (n: unknown, max: number) => Math.min(Math.max(Math.floor(Number(n) 
 export function calculatePrice(items: TariffItem[], rules: TariffRule[], input: CalcInput): CalcResult {
   const copies = int(input.copies, MAX_COPIES);
   const lines: CalcLine[] = [];
+  let totalPages = 0;
   for (const it of items) {
     if (it.priceTiyin == null) continue; // no price entered yet — cannot be used
     if (it.kind === "PAGE") {
       const pages = int(input.pages[it.id], MAX_PAGES);
-      if (pages > 0) lines.push({ name: it.name, qty: pages, unitTiyin: it.priceTiyin, totalTiyin: pages * it.priceTiyin });
+      if (pages > 0) { lines.push({ name: it.name, qty: pages, unitTiyin: it.priceTiyin, totalTiyin: pages * it.priceTiyin }); totalPages += pages; }
     } else if (input.chosen.includes(it.id)) {
       lines.push({ name: it.name, qty: 1, unitTiyin: it.priceTiyin, totalTiyin: it.priceTiyin });
     }
+  }
+  if (input.paper && input.paper.perPageTiyin > 0 && totalPages > 0) {
+    lines.push({ name: input.paper.name, qty: totalPages, unitTiyin: input.paper.perPageTiyin, totalTiyin: totalPages * input.paper.perPageTiyin });
   }
   const perCopyTiyin = lines.reduce((s, l) => s + l.totalTiyin, 0);
   const subtotalTiyin = perCopyTiyin * copies;
