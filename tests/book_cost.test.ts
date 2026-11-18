@@ -116,3 +116,40 @@ describe("rules", () => {
     expect(recipeAction.safeParse({ action: "addLine", bookId: f.book1, itemId: glue, factor: "0" }).success).toBe(false);
   });
 });
+
+describe("2nd step: monthly check (PO 19.11.2026)", () => {
+  it("expected by recipes × printed copies vs actual (used + shortage from counting); suggests a corrected rule", async () => {
+    const { changeOrderStatus, orderInput, placeOrder, statusInput } = await import("@/lib/services/orders");
+    const { usageCheck } = await import("@/lib/services/bookCost");
+    const ink = await material("Kartrij", "dona", "PAGE", "10000", "5", "1500000");   // 1 kartrij ≈ 10 000 bet
+    const glue = await material("Kley", "kg", "BOOK", "250", "4", "200000");          // 1 kg ≈ 250 kitob
+    await rc({ action: "addLine", bookId: f.book1, itemId: ink, factor: "1" });
+    await rc({ action: "addLine", bookId: f.book1, itemId: glue, factor: "1" });
+    // 500 copies × 120 pages = 60 000 pages → expected 6 kartrij, 2 kg kley
+    const { id } = await placeOrder(A(), f.orgA, orderInput.parse({ items: [{ bookId: f.book1, quantity: 500 }] }));
+    for (const [from, to] of [["NEW", "CONFIRMED"], ["CONFIRMED", "PRINTING"], ["PRINTING", "READY"]] as const)
+      await changeOrderStatus(I(), id, statusInput.parse({ from, to }));
+    // the warehouse: 5 kartrij used (OUT), then a count found 2 fewer than written → 7 used in all; glue counted exactly as expected
+    await wh({ action: "out", itemId: ink, qty: "3", date: today });
+    await wh({ action: "count", itemId: ink, counted: "0", expected: "2", date: today, note: "oy oxiri sanash" });
+    await wh({ action: "out", itemId: glue, qty: "2", date: today });
+
+    const c = await usageCheck(I(), { from: today.slice(0, 8) + "01", to: today });
+    expect(c).toMatchObject({ copies: 500, pages: 60000, booksNoRecipe: 0, booksNoPages: 0 });
+    const inkRow = c.rows.find((r) => r.itemId === ink)!, glueRow = c.rows.find((r) => r.itemId === glue)!;
+    expect(inkRow.expected).toBeCloseTo(6);
+    expect(inkRow.actual).toBeCloseTo(5);
+    expect(inkRow.diffPct).toBeCloseTo(-1 / 6);
+    expect(inkRow.suggestedYield).toBe(12000); // 10 000 × 6 / 5
+    expect(glueRow).toMatchObject({ expected: 2, actual: 2, diffPct: 0 });
+
+    // apply the suggestion → the rule and the cost price change
+    const before = (await getBookCost(I(), f.book1)).costTiyin;
+    await wh({ action: "setRule", id: ink, usageBasis: "PAGE", usageYield: "12000" });
+    expect((await getWarehouse(I(), "MATERIAL")).items.find((i) => i.id === ink)?.yieldQty).toBe(12000);
+    expect((await getBookCost(I(), f.book1)).costTiyin).toBeLessThan(before);
+    // another period: nothing printed, nothing used
+    expect((await usageCheck(I(), { from: "2026-01-01", to: "2026-01-31" })).rows).toEqual([]);
+    await expect(usageCheck(A(), { from: today, to: today })).rejects.toThrow();
+  });
+});

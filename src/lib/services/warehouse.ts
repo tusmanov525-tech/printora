@@ -169,6 +169,7 @@ export const warehouseAction = z.discriminatedUnion("action", [
     newSupplier: z.object({ name: z.string().trim().min(2, "Yetkazib beruvchi nomi — kamida 2 belgi").max(120), phone: text(30) }).optional(),
     supplier: text(200), note: text(500), cost: som,
     toFinance: z.object({ account: z.enum(["CASH", "BANK", "CARD"]), categoryId: z.string().uuid("Chiqim turini tanlang") }).optional() }),
+  z.object({ action: z.literal("setRule"), id: z.string().uuid(), usageBasis: z.enum(["PAGE", "BOOK"]), usageYield: z.union([z.string(), z.number()]) }),
   z.object({ action: z.literal("addSupplier"), name: z.string().trim().min(2, "Kamida 2 belgi").max(120), phone: text(30), note: text(300) }),
   z.object({ action: z.literal("editSupplier"), id: z.string().uuid(), name: z.string().trim().min(2, "Kamida 2 belgi").max(120), phone: text(30), note: text(300), isActive: z.boolean() }),
   z.object({ action: z.literal("paySupplier"), supplierId: z.string().uuid(), amount: som, date, note: text(500),
@@ -271,6 +272,16 @@ export async function applyWarehouseAction(ctx: Ctx, a: WarehouseAction, opts: {
              values ($1, 'IN', $2, $3, $4, $5, $6, $7, $8::date, $9, $10, $11) returning id`,
             [a.itemId, a.qty, a.cost, supplierName, supplierId, onCredit, fin, a.date, a.note, isTest, ctx.userId])).rows[0].id;
           await log("in", "wh_moves", String(id), { item_id: a.itemId, qty: a.qty, finance_entry_id: fin, supplier_id: supplierId, on_credit: onCredit });
+          break;
+        }
+        case "setRule": {
+          // PO 19.11.2026: «Sarf tekshiruvi» suggests a corrected rule; only the rule changes
+          const it = await item(a.id);
+          if (it.kind !== "MATERIAL") throw new WarehouseError("invalid", "Faqat mahsulot uchun");
+          const y = Number(String(a.usageYield).replace(/\s/g, "").replace(",", "."));
+          if (!Number.isFinite(y) || y <= 0 || y > 1e10) throw new WarehouseError("invalid", "Sonni to‘g‘ri kiriting");
+          await db.query("update wh_items set usage_basis = $2, usage_yield = $3 where id = $1", [a.id, a.usageBasis, Math.round(y * 1000) / 1000]);
+          await log("rule", "wh_items", a.id, { usage_basis: a.usageBasis, usage_yield: y });
           break;
         }
         case "addSupplier": {

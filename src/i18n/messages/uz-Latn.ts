@@ -241,6 +241,16 @@ const uzLatn = {
       finance_view: "Moliyani ko‘rish (kassa, kirim, chiqim)", finance_manage: "Kirim, chiqim va o‘tkazma kiritish, bekor qilish",
     },
   },
+  check: {
+    tab: "Sarf tekshiruvi", copies: "Shu davrda chop etilgan kitoblar", pages: "jami {n} bet",
+    hint: "Retsept bo‘yicha qancha ketishi kerak edi va omborda haqiqatda qancha ketdi. Haqiqiy sarf = «Chiqim» + «Sanash»da chiqqan kamomad. To‘g‘ri chiqishi uchun oy oxirida omborni sanang. Kitob buyurtmasi «Tayyor» bo‘lgan kuni chop etilgan deb hisoblanadi.",
+    noRecipe: "{n} ta kitobning retsepti yo‘q — ular kutilgan sarfga kirmadi.", noPages: "{n} ta kitobning bet soni yo‘q — kraska va qog‘oz ular uchun hisoblanmadi.",
+    empty: "Bu davrda chop etilgan kitob ham, ombor chiqimi ham yo‘q.",
+    expected: "Retsept bo‘yicha", actual: "Haqiqatda ketdi", diff: "Farq", suggestion: "Taklif",
+    ok: "Yaxshi — farq 10% dan kam", noMoves: "Omborda chiqim yoki sanash yozilmagan — oy oxirida sanang",
+    suggest: "Qoidani «1 {unit} ≈ {n} {what}» qilish", apply: "To‘g‘rilash", applied: "Qoida yangilandi — tannarxlar ham qayta hisoblandi",
+    notInRecipes: "Bu mahsulot hech bir retseptda yo‘q", checkFactor: "Retseptdagi «×» sonini tekshiring",
+  },
   cost: {
     title: "Tannarx", cost: "1 dona tannarxi", price: "Sotuv narxi", short: "tannarx", pages: "Kitob: {n} bet",
     noPages: "Kitobning bet sonini kiriting (chapdagi formada) — kraska va qog‘oz bet bo‘yicha hisoblanadi.",

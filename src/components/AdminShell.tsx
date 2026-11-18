@@ -29,6 +29,7 @@ export default function AdminShell({ who, permissions, children }: { who: { name
       item("/internal/warehouse", t("wh.tabMaterials"), "box", "warehouse.view", { tab: "" }),
       item("/internal/warehouse?tab=books", t("wh.tabBooks"), "book", "warehouse.view", { tab: "books" }),
       item("/internal/warehouse?tab=debts", t("wh.tabDebts"), "wallet", "warehouse.view", { tab: "debts" }),
+      item("/internal/warehouse?tab=check", t("check.tab"), "chart", "warehouse.view", { tab: "check" }),
     ] },
     { key: "money", label: t("fin.nav"), icon: "wallet", items: [
       item("/internal/finance", t("fin.tabCash"), "wallet", "finance.view", { tab: "" }),
