@@ -4,8 +4,72 @@
   ],
   "crons": [
     {
-      "path": "/api/v1/cron/telegram",
+      "path": "/api/v1/cron/telegram?h=06",
+      "schedule": "0 1 * * *"
+    },
+    {
+      "path": "/api/v1/cron/telegram?h=07",
+      "schedule": "0 2 * * *"
+    },
+    {
+      "path": "/api/v1/cron/telegram?h=08",
+      "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/v1/cron/telegram?h=09",
       "schedule": "0 4 * * *"
+    },
+    {
+      "path": "/api/v1/cron/telegram?h=10",
+      "schedule": "0 5 * * *"
+    },
+    {
+      "path": "/api/v1/cron/telegram?h=11",
+      "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/v1/cron/telegram?h=12",
+      "schedule": "0 7 * * *"
+    },
+    {
+      "path": "/api/v1/cron/telegram?h=13",
+      "schedule": "0 8 * * *"
+    },
+    {
+      "path": "/api/v1/cron/telegram?h=14",
+      "schedule": "0 9 * * *"
+    },
+    {
+      "path": "/api/v1/cron/telegram?h=15",
+      "schedule": "0 10 * * *"
+    },
+    {
+      "path": "/api/v1/cron/telegram?h=16",
+      "schedule": "0 11 * * *"
+    },
+    {
+      "path": "/api/v1/cron/telegram?h=17",
+      "schedule": "0 12 * * *"
+    },
+    {
+      "path": "/api/v1/cron/telegram?h=18",
+      "schedule": "0 13 * * *"
+    },
+    {
+      "path": "/api/v1/cron/telegram?h=19",
+      "schedule": "0 14 * * *"
+    },
+    {
+      "path": "/api/v1/cron/telegram?h=20",
+      "schedule": "0 15 * * *"
+    },
+    {
+      "path": "/api/v1/cron/telegram?h=21",
+      "schedule": "0 16 * * *"
+    },
+    {
+      "path": "/api/v1/cron/telegram?h=22",
+      "schedule": "0 17 * * *"
     }
   ]
 }

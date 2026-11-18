@@ -28,7 +28,7 @@ beforeEach(async () => {
   // (resetDb truncates users with CASCADE, which also empties this table in the test database — so put the rows back)
   await c.query(`insert into telegram_auto_messages(kind, is_enabled, body, weekdays) values
       ('FRIDAY', false, 'Juma muborak', array[5]), ('WEEKLY', false, 'Haftalik eslatma', array[3]), ('DEBT', false, 'Qarz eslatmasi', array[1,4])
-    on conflict (kind) do update set is_enabled = false, body = excluded.body, weekdays = excluded.weekdays`);
+    on conflict (kind) do update set is_enabled = false, body = excluded.body, weekdays = excluded.weekdays, send_time = '09:00'`);
   await c.end();
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
@@ -44,6 +44,7 @@ async function link(ctx: ReturnType<typeof A> | ReturnType<typeof I>, chatId: nu
 const enable = (kind: "FRIDAY" | "WEEKLY" | "DEBT", body: string, weekdays: number[]) => saveAutoMessage(I(), autoInput.parse({ kind, isEnabled: true, body, weekdays }));
 // 2026-11-13 is a Friday, 2026-11-16 a Monday, 2026-11-18 a Wednesday
 const FRI = "2026-11-13", MON = "2026-11-16", WED = "2026-11-18";
+const at = (date: string, time = "10:00") => ({ date, time }); // 021: the default sending time is 09:00
 
 describe("manual message to all customers", () => {
   it("goes once to every linked customer chat, not to staff; it is kept in the history", async () => {
@@ -68,7 +69,7 @@ describe("manual message to all customers", () => {
 describe("automatic messages", () => {
   it("are switched off after installation: the daily job sends nothing", async () => {
     await link(A(), 101);
-    expect(await runDailyMessages(FRI)).toEqual([]);
+    expect(await runDailyMessages(at(FRI))).toEqual([]);
     expect(sent).toEqual([]);
     expect((await getMessagesAdmin(I())).auto.map((a) => [a.kind, a.isEnabled])).toEqual([["FRIDAY", false], ["WEEKLY", false], ["DEBT", false]]);
   });
@@ -76,19 +77,19 @@ describe("automatic messages", () => {
   it("Friday greeting: only on Friday, once a day, and it can be switched off again", async () => {
     await link(A(), 101); await link(B(), 202);
     await enable("FRIDAY", "Juma ayyomingiz muborak!", [1, 2]); // weekdays are ignored: always Friday
-    expect(await runDailyMessages(MON)).toEqual([]);
-    expect(await runDailyMessages(FRI)).toEqual([{ kind: "FRIDAY", recipients: 2, failed: 0 }]);
+    expect(await runDailyMessages(at(MON))).toEqual([]);
+    expect(await runDailyMessages(at(FRI))).toEqual([{ kind: "FRIDAY", recipients: 2, failed: 0 }]);
     expect(sent).toHaveLength(2);
-    expect(await runDailyMessages(FRI)).toEqual([]); // the same day again: nothing
+    expect(await runDailyMessages(at(FRI))).toEqual([]); // the same day again: nothing
     expect(sent).toHaveLength(2);
     await saveAutoMessage(I(), autoInput.parse({ kind: "FRIDAY", isEnabled: false, body: "Juma ayyomingiz muborak!", weekdays: [5] }));
-    expect(await runDailyMessages("2026-11-20")).toEqual([]); // next Friday, switched off
+    expect(await runDailyMessages(at("2026-11-20"))).toEqual([]); // next Friday, switched off
   });
 
   it("weekly reminder on the chosen weekday; a person linked to two organisations gets it once", async () => {
     await link(A(), 101); await link(B(), 101); // the same chat for both organisations
     await enable("WEEKLY", "PRINTORA: {havola}", [3]);
-    expect(await runDailyMessages(WED)).toEqual([{ kind: "WEEKLY", recipients: 1, failed: 0 }]);
+    expect(await runDailyMessages(at(WED))).toEqual([{ kind: "WEEKLY", recipients: 1, failed: 0 }]);
     expect(sent.map((m) => m.text)).toEqual(["PRINTORA: https://demo.example"]);
   });
 
@@ -97,7 +98,7 @@ describe("automatic messages", () => {
     const { id } = await placeOrder(A(), f.orgA, orderInput.parse({ items: [{ bookId: f.book1, quantity: 2 }] })); // 70 000 so'm
     await changeOrderStatus(I(), id, statusInput.parse({ from: "NEW", to: "CONFIRMED" }));
     await enable("DEBT", "{tashkilot}: qarzingiz {qarz}", [1, 4]);
-    expect(await runDailyMessages(MON)).toEqual([{ kind: "DEBT", recipients: 1, failed: 0 }]);
+    expect(await runDailyMessages(at(MON))).toEqual([{ kind: "DEBT", recipients: 1, failed: 0 }]);
     expect(sent).toHaveLength(1);
     expect(Number(sent[0].chat_id)).toBe(101); // org B has only a NEW order: no debt, no message
     expect(sent[0].text).toMatch(/^Org A: qarzingiz 70\s000\sso‘m$/);
@@ -105,7 +106,7 @@ describe("automatic messages", () => {
 
   it("the cron functions answer only to the daily job", async () => {
     await expectPgError(withContext(I(), (db) => db.query("select * from telegram_cron_recipients('WEEKLY', true)")), PG.raised);
-    await expectPgError(withContext(A(), (db) => db.query("select * from telegram_cron_start('FRIDAY', current_date)")), PG.raised);
+    await expectPgError(withContext(A(), (db) => db.query("select * from telegram_cron_start('FRIDAY', current_date, '10:00')")), PG.raised);
   });
 
   it("text and weekdays are validated", () => {
@@ -127,5 +128,28 @@ describe("scheduler endpoint", () => {
     const ok = await call("Bearer cron-secret-for-tests-only");
     expect(ok.status).toBe(200);
     expect(await ok.json()).toEqual({ ok: true, sent: [] }); // everything is switched off
+  });
+});
+
+describe("021: the admin chooses the time (PO 18.11.2026)", () => {
+  it("goes out at the chosen time, not before, and not more than 3 hours late; once a day", async () => {
+    await link(A(), 101);
+    await saveAutoMessage(I(), autoInput.parse({ kind: "WEEKLY", isEnabled: true, body: "Haftalik eslatma", weekdays: [3], sendTime: "14:30" }));
+    expect((await getMessagesAdmin(I())).auto.find((a) => a.kind === "WEEKLY")?.sendTime).toBe("14:30");
+    expect(await runDailyMessages(at(WED, "09:00"))).toEqual([]);
+    expect(await runDailyMessages(at(WED, "14:15"))).toEqual([]);
+    expect(await runDailyMessages(at(WED, "14:30"))).toEqual([{ kind: "WEEKLY", recipients: 1, failed: 0 }]);
+    expect(await runDailyMessages(at(WED, "14:45"))).toEqual([]); // already sent today
+    // next Wednesday the scheduler was down until the evening: a stale message is not sent
+    expect(await runDailyMessages(at("2026-11-25", "17:30"))).toEqual([]);
+    expect(await runDailyMessages(at("2026-11-25", "17:29"))).toEqual([{ kind: "WEEKLY", recipients: 1, failed: 0 }]);
+  });
+
+  it("only 06:00 … 22:00 in 15-minute steps; the database refuses anything else too", async () => {
+    const base = { kind: "WEEKLY" as const, isEnabled: true, body: "Haftalik eslatma", weekdays: [3] };
+    for (const bad of ["05:45", "22:15", "09:10", "9:00", "23:00", "abc"]) expect(autoInput.safeParse({ ...base, sendTime: bad }).success).toBe(false);
+    for (const ok of ["06:00", "09:15", "22:00"]) expect(autoInput.parse({ ...base, sendTime: ok }).sendTime).toBe(ok);
+    expect(autoInput.parse(base).sendTime).toBe("09:00");
+    await expectPgError(withContext(I(), (db) => db.query("update telegram_auto_messages set send_time = '03:00' where kind = 'WEEKLY'")), { code: "23514" });
   });
 });

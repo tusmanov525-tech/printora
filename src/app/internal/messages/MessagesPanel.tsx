@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { callApi } from "@/components/api";
 import { t } from "@/i18n";
 import type { AutoMessage } from "@/lib/services/messages";
+import { SEND_TIMES } from "@/lib/sendTimes";
 
 const DAYS = [1, 2, 3, 4, 5, 6, 7];
 
@@ -85,8 +86,15 @@ export default function MessagesPanel({ auto, customers }: { auto: AutoMessage[]
                   </div>
                 </div>
               )}
+              <div className="field msg-time">
+                <label htmlFor={`msg-time-${a.kind}`}>{t("msg.time")}</label>
+                <select id={`msg-time-${a.kind}`} value={d.sendTime} onChange={(e) => set(a.kind, { sendTime: e.target.value })}>
+                  {SEND_TIMES.map((x) => <option key={x} value={x}>{x}</option>)}
+                </select>
+                <span className="hint">{t("msg.timeHint")}</span>
+              </div>
               <button type="button" className="btn" disabled={busy || d.body.trim().length < 5 || d.weekdays.length === 0}
-                onClick={() => call({ action: "saveAuto", kind: a.kind, isEnabled: d.isEnabled, body: d.body, weekdays: d.weekdays }, () => t("books.saved"))}>{t("books.save")}</button>
+                onClick={() => call({ action: "saveAuto", kind: a.kind, isEnabled: d.isEnabled, body: d.body, weekdays: d.weekdays, sendTime: d.sendTime }, () => t("books.saved"))}>{t("books.save")}</button>
             </section>
           );
         })}

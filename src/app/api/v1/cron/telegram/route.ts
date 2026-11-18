@@ -4,7 +4,7 @@ import { timingSafeEqual } from "node:crypto";
 import { runDailyMessages } from "@/lib/services/messages";
 
 /**
- * Daily scheduler entry (PO 14.11.2026): sends today's automatic Telegram messages. Called once a day by the
+ * Scheduler entry (PO 14.11.2026; 021: every 15 minutes): sends automatic Telegram messages whose time has come. Called by the
  * host's scheduler (Vercel Cron sends "Authorization: Bearer <CRON_SECRET>"; on a server — a cron job with the
  * same header). Without CRON_SECRET configured the endpoint does not exist. Calling it twice a day sends nothing twice.
  */
