@@ -12,7 +12,11 @@ import { todayYmd } from "@/lib/services/finance";
  * or deleted — a wrong movement is voided with a reason. Test and real data are never mixed.
  */
 export type WhKind = "MATERIAL" | "BOOK";
-export interface WhItem { id: string; kind: WhKind; name: string; unit: string; minQty: number; stock: number; low: boolean; isActive: boolean; subject: string | null }
+export interface WhItem {
+  id: string; kind: WhKind; name: string; unit: string; minQty: number; stock: number; low: boolean; isActive: boolean; subject: string | null;
+  /** 025: usage rule — one unit is enough for yieldQty pages / books; latest purchase price per unit */
+  basis: "PAGE" | "BOOK" | null; yieldQty: number | null; unitPriceTiyin: number | null;
+}
 export interface WhMove {
   id: string; itemId: string; itemName: string; unit: string; kind: "IN" | "OUT" | "ADJUST"; qty: number; counted: number | null;
   costTiyin: number | null; supplier: string | null; onCredit: boolean; orderId: string | null; orderCode: string | null; financeEntryId: string | null;
@@ -46,13 +50,16 @@ export async function getWarehouse(ctx: Ctx, kind: WhKind): Promise<WarehouseDat
   return withContext(ctx, async (db) => {
     const it = await db.query(
       `select i.id, i.kind, coalesce(i.name, regexp_replace(b.title, '\\s*\\(TEST\\)$', '')) as name, coalesce(i.unit, 'dona') as unit, i.min_qty, i.is_active,
-              b.subject, wh_stock(i.id, $1) as stock
+              b.subject, wh_stock(i.id, $1) as stock, i.usage_basis, i.usage_yield,
+              (select m.cost_tiyin::numeric / m.qty from wh_moves m where m.item_id = i.id and m.kind = 'IN' and m.cost_tiyin is not null
+                  and m.voided_at is null and m.is_test = $1 order by m.move_date desc, m.id desc limit 1) as unit_price
          from wh_items i left join books b on b.id = i.book_id
         where i.book_id is null or b.is_test = $1
         order by i.is_active desc, 2`, [isTest]);
     const all: WhItem[] = it.rows.map((r) => {
       const stock = n(r.stock), minQty = n(r.min_qty);
-      return { id: r.id, kind: r.kind, name: r.name, unit: r.unit, minQty, stock, low: r.is_active && minQty > 0 && stock <= minQty, isActive: r.is_active, subject: r.subject ?? null };
+      return { id: r.id, kind: r.kind, name: r.name, unit: r.unit, minQty, stock, low: r.is_active && minQty > 0 && stock <= minQty, isActive: r.is_active, subject: r.subject ?? null,
+        basis: r.usage_basis ?? null, yieldQty: r.usage_yield != null ? n(r.usage_yield) : null, unitPriceTiyin: r.unit_price != null ? n(r.unit_price) : null };
     });
     const items = all.filter((i) => i.kind === kind).sort((a, b) => Number(b.isActive) - Number(a.isActive) || a.name.localeCompare(b.name));
     const mv = await db.query(
@@ -154,7 +161,9 @@ const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Sana noto‘g‘ri").refin
 export const warehouseAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("addMaterial"), name: z.string().trim().min(2, "Kamida 2 belgi").max(120), unit: z.string().trim().min(1, "Birligini yozing").max(20), minQty: qty0 }),
   z.object({ action: z.literal("addBook"), bookId: z.string().uuid("Kitobni tanlang"), minQty: qty0 }),
-  z.object({ action: z.literal("editItem"), id: z.string().uuid(), minQty: qty0, isActive: z.boolean() }),
+  z.object({ action: z.literal("editItem"), id: z.string().uuid(), minQty: qty0, isActive: z.boolean(),
+    // 025: usage rule for the cost price — "" = none
+    usageBasis: z.enum(["PAGE", "BOOK", ""]).optional(), usageYield: z.union([z.string(), z.number()]).optional() }),
   // 024: who it came from — a supplier from the list, or a new one; paid now (toFinance) or on credit (PRINTORA's debt)
   z.object({ action: z.literal("in"), itemId: z.string().uuid(), qty, date, supplierId: z.string().uuid().optional(),
     newSupplier: z.object({ name: z.string().trim().min(2, "Yetkazib beruvchi nomi — kamida 2 belgi").max(120), phone: text(30) }).optional(),
@@ -216,9 +225,18 @@ export async function applyWarehouseAction(ctx: Ctx, a: WarehouseAction, opts: {
           break;
         }
         case "editItem": {
-          await item(a.id);
+          const it = await item(a.id);
           await db.query("update wh_items set min_qty = $2, is_active = $3 where id = $1", [a.id, a.minQty, a.isActive]);
-          await log("item_edit", "wh_items", a.id, { min_qty: a.minQty, is_active: a.isActive });
+          if (a.usageBasis !== undefined && it.kind === "MATERIAL") {
+            let y: number | null = null;
+            if (a.usageBasis) {
+              const s = String(a.usageYield ?? "").replace(/\s/g, "").replace(",", ".");
+              if (!/^\d{1,10}(\.\d{1,3})?$/.test(s) || Number(s) <= 0) throw new WarehouseError("invalid", "«Nechtaga yetadi» sonini kiriting (masalan: 10000)");
+              y = Number(s);
+            }
+            await db.query("update wh_items set usage_basis = $2, usage_yield = $3 where id = $1", [a.id, a.usageBasis || null, y]);
+          }
+          await log("item_edit", "wh_items", a.id, { min_qty: a.minQty, is_active: a.isActive, usage_basis: a.usageBasis ?? null });
           break;
         }
         case "in": {

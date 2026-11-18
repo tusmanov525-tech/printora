@@ -1,0 +1,160 @@
+import { z } from "zod";
+import type { PoolClient } from "pg";
+import { withContext, type Ctx } from "@/lib/db";
+import { audit } from "@/lib/audit";
+import { localTestMode } from "@/lib/testMode";
+
+/**
+ * Cost price of a book (PO 19.11.2026, migration 025). A book's recipe lists the materials it uses; each material's
+ * usage rule says how far one unit goes — N pages (ink, paper) or N books (glue) — and its price is the latest priced
+ * arrival in the warehouse. Cost per book = Σ unit price × quantity per book.
+ */
+export type Basis = "PAGE" | "BOOK" | null;
+export interface RecipeLine {
+  id: string; itemId: string; name: string; unit: string; basis: Basis; yieldQty: number | null; factor: number;
+  perBook: number | null;            // units of the material for one book (null: the book has no page count)
+  unitPriceTiyin: number | null;     // latest purchase price per unit (null: never bought with a price)
+  costTiyin: number | null;
+}
+export interface BookCost { lines: RecipeLine[]; costTiyin: number; complete: boolean; missing: ("pages" | "price")[] }
+export interface Material { id: string; name: string; unit: string; basis: Basis; yieldQty: number | null; unitPriceTiyin: number | null; isActive: boolean }
+
+export class BookCostError extends Error {
+  constructor(public code: "forbidden" | "not_found" | "invalid" | "exists", message: string) { super(message); }
+}
+const staffOnly = (ctx: Ctx) => { if (ctx.zone !== "internal" || !ctx.userId) throw new BookCostError("forbidden", "Faqat PRINTORA xodimi"); };
+const n = (v: unknown) => Number(v ?? 0);
+
+/** quantity of a material for one book */
+export function perBookQty(basis: Basis, yieldQty: number | null, factor: number, pages: number | null): number | null {
+  if (basis === "PAGE") return pages && yieldQty ? (factor * pages) / yieldQty : null;
+  if (basis === "BOOK") return yieldQty ? factor / yieldQty : null;
+  return factor;
+}
+
+async function materials(db: PoolClient, isTest: boolean): Promise<Material[]> {
+  const r = await db.query(
+    `select i.id, i.name, i.unit, i.usage_basis, i.usage_yield, i.is_active,
+            (select m.cost_tiyin::numeric / m.qty from wh_moves m
+              where m.item_id = i.id and m.kind = 'IN' and m.cost_tiyin is not null and m.voided_at is null and m.is_test = $1
+              order by m.move_date desc, m.id desc limit 1) as unit_price
+       from wh_items i where i.kind = 'MATERIAL' order by i.is_active desc, i.name`, [isTest]);
+  return r.rows.map((x) => ({ id: x.id, name: x.name, unit: x.unit, basis: x.usage_basis ?? null, yieldQty: x.usage_yield != null ? n(x.usage_yield) : null,
+    unitPriceTiyin: x.unit_price != null ? n(x.unit_price) : null, isActive: x.is_active }));
+}
+
+function costOf(rows: { id: string; item_id: string; factor: unknown }[], pages: number | null, mats: Map<string, Material>): BookCost {
+  const missing = new Set<"pages" | "price">();
+  const lines: RecipeLine[] = rows.map((r) => {
+    const m = mats.get(r.item_id)!;
+    const factor = n(r.factor);
+    const perBook = perBookQty(m.basis, m.yieldQty, factor, pages);
+    if (perBook == null) missing.add("pages");
+    if (m.unitPriceTiyin == null) missing.add("price");
+    const cost = perBook != null && m.unitPriceTiyin != null ? perBook * m.unitPriceTiyin : null;
+    return { id: r.id, itemId: m.id, name: m.name, unit: m.unit, basis: m.basis, yieldQty: m.yieldQty, factor, perBook, unitPriceTiyin: m.unitPriceTiyin, costTiyin: cost };
+  });
+  return { lines, costTiyin: Math.round(lines.reduce((s, l) => s + (l.costTiyin ?? 0), 0)), complete: lines.length > 0 && missing.size === 0, missing: [...missing] };
+}
+
+export async function getBookCost(ctx: Ctx, bookId: string): Promise<BookCost & { materials: Material[]; otherBooks: { id: string; title: string; lines: number }[] }> {
+  staffOnly(ctx);
+  const isTest = localTestMode();
+  return withContext(ctx, async (db) => {
+    const b = await db.query("select pages from books where id = $1 and is_test = $2", [bookId, isTest]);
+    if (!b.rowCount) throw new BookCostError("not_found", "Kitob topilmadi");
+    const mats = await materials(db, isTest);
+    const rows = (await db.query("select id, item_id, factor from book_recipe where book_id = $1 order by created_at", [bookId])).rows;
+    const others = (await db.query(
+      `select b.id, regexp_replace(b.title, '\\s*\\(TEST\\)$', '') as title, count(r.id)::int as lines
+         from books b join book_recipe r on r.book_id = b.id where b.is_test = $1 and b.id <> $2 group by b.id, b.title order by 2`, [isTest, bookId])).rows;
+    return { ...costOf(rows, b.rows[0].pages ?? null, new Map(mats.map((m) => [m.id, m]))), materials: mats,
+      otherBooks: others.map((o) => ({ id: o.id, title: o.title, lines: o.lines })) };
+  });
+}
+
+/** cost of many books at once (books list) */
+export async function bookCosts(ctx: Ctx): Promise<Map<string, { costTiyin: number; complete: boolean }>> {
+  staffOnly(ctx);
+  const isTest = localTestMode();
+  return withContext(ctx, async (db) => {
+    const mats = new Map((await materials(db, isTest)).map((m) => [m.id, m]));
+    const rows = (await db.query(
+      "select r.id, r.book_id, r.item_id, r.factor, b.pages from book_recipe r join books b on b.id = r.book_id where b.is_test = $1 order by r.created_at", [isTest])).rows;
+    const by = new Map<string, typeof rows>();
+    for (const r of rows) by.set(r.book_id, [...(by.get(r.book_id) ?? []), r]);
+    return new Map([...by.entries()].map(([id, rs]) => {
+      const c = costOf(rs, rs[0].pages ?? null, mats);
+      return [id, { costTiyin: c.costTiyin, complete: c.complete }];
+    }));
+  });
+}
+
+const factor = z.union([z.string(), z.number()]).transform((v, c) => {
+  const s = String(v).replace(/\s/g, "").replace(",", ".");
+  if (!/^\d{1,4}(\.\d{1,3})?$/.test(s) || Number(s) <= 0 || Number(s) > 1000) { c.addIssue({ code: z.ZodIssueCode.custom, message: "Sonni to‘g‘ri kiriting (masalan: 1 yoki 2)" }); return z.NEVER; }
+  return Number(s);
+});
+export const recipeAction = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("addLine"), bookId: z.string().uuid(), itemId: z.string().uuid("Mahsulotni tanlang"), factor }),
+  z.object({ action: z.literal("setFactor"), id: z.string().uuid(), factor }),
+  z.object({ action: z.literal("removeLine"), id: z.string().uuid() }),
+  z.object({ action: z.literal("copyFrom"), bookId: z.string().uuid(), fromBookId: z.string().uuid("Kitobni tanlang") }),
+  z.object({ action: z.literal("applyToAll"), fromBookId: z.string().uuid() }),
+]);
+export type RecipeAction = z.infer<typeof recipeAction>;
+
+/** returns how many books got the recipe (applyToAll) */
+export async function applyRecipeAction(ctx: Ctx, a: RecipeAction): Promise<{ books?: number }> {
+  staffOnly(ctx);
+  const isTest = localTestMode();
+  try {
+    return await withContext(ctx, async (db) => {
+      const book = async (id: string) => { if (!(await db.query("select 1 from books where id = $1 and is_test = $2", [id, isTest])).rowCount) throw new BookCostError("not_found", "Kitob topilmadi"); };
+      const log = (action: string, id: string, details: Record<string, unknown>) =>
+        audit(db, { zone: ctx.zone, actorUserId: ctx.userId, action: `recipe.${action}`, entity: "book_recipe", entityId: id, details });
+      switch (a.action) {
+        case "addLine": {
+          await book(a.bookId);
+          const m = await db.query("select 1 from wh_items where id = $1 and kind = 'MATERIAL'", [a.itemId]);
+          if (!m.rowCount) throw new BookCostError("not_found", "Mahsulot topilmadi");
+          await db.query("insert into book_recipe(book_id, item_id, factor) values ($1, $2, $3)", [a.bookId, a.itemId, a.factor]);
+          await log("add", a.bookId, { item_id: a.itemId, factor: a.factor });
+          return {};
+        }
+        case "setFactor": case "removeLine": {
+          const r = await db.query("select r.book_id from book_recipe r join books b on b.id = r.book_id where r.id = $1 and b.is_test = $2", [a.id, isTest]);
+          if (!r.rowCount) throw new BookCostError("not_found", "Topilmadi");
+          if (a.action === "setFactor") await db.query("update book_recipe set factor = $2 where id = $1", [a.id, a.factor]);
+          else await db.query("delete from book_recipe where id = $1", [a.id]);
+          await log(a.action === "setFactor" ? "factor" : "remove", r.rows[0].book_id, { line: a.id });
+          return {};
+        }
+        case "copyFrom": {
+          await book(a.bookId); await book(a.fromBookId);
+          if (a.bookId === a.fromBookId) throw new BookCostError("invalid", "Boshqa kitobni tanlang");
+          await db.query("delete from book_recipe where book_id = $1", [a.bookId]);
+          await db.query("insert into book_recipe(book_id, item_id, factor) select $1, item_id, factor from book_recipe where book_id = $2", [a.bookId, a.fromBookId]);
+          await log("copy", a.bookId, { from: a.fromBookId });
+          return {};
+        }
+        case "applyToAll": {
+          await book(a.fromBookId);
+          if (!(await db.query("select 1 from book_recipe where book_id = $1", [a.fromBookId])).rowCount) throw new BookCostError("invalid", "Bu kitobning retsepti bo‘sh");
+          // only to books that have no recipe yet — nobody's work is overwritten
+          const r = await db.query(
+            `insert into book_recipe(book_id, item_id, factor)
+             select b.id, r.item_id, r.factor from books b cross join book_recipe r
+              where r.book_id = $1 and b.is_test = $2 and b.id <> $1 and not exists (select 1 from book_recipe x where x.book_id = b.id)
+             returning book_id`, [a.fromBookId, isTest]);
+          const books = new Set(r.rows.map((x) => x.book_id)).size;
+          await log("apply_all", a.fromBookId, { books });
+          return { books };
+        }
+      }
+    });
+  } catch (e) {
+    if ((e as { code?: string }).code === "23505") throw new BookCostError("exists", "Bu mahsulot retseptda bor");
+    throw e;
+  }
+}

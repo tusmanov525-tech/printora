@@ -28,7 +28,7 @@ export default function WarehousePanel({ data, canManage, canFinance, today }: {
     setAct(a); setMsg(null); setFin(false);
     if (!a) return;
     if (a.type === "add") setF({ name: "", unit: "", minQty: "0", bookId: "" });
-    else if (a.type === "edit") setF({ minQty: String(a.item.minQty), isActive: a.item.isActive ? "1" : "" });
+    else if (a.type === "edit") setF({ minQty: String(a.item.minQty), isActive: a.item.isActive ? "1" : "", basis: a.item.basis ?? "", yieldQty: a.item.yieldQty != null ? String(a.item.yieldQty) : "" });
     else setF({ qty: "", date: today, note: "", supplierId: "", newName: "", newPhone: "", cost: "", orderCode: "", counted: "", account: "CASH", categoryId: "" });
   };
   async function send(body: Record<string, unknown>, after?: () => void) {
@@ -46,7 +46,8 @@ export default function WarehousePanel({ data, canManage, canFinance, today }: {
     if (act.type === "add") return books ? send({ action: "addBook", bookId: f.bookId, minQty: f.minQty || "0" }, done)
       : send({ action: "addMaterial", name: f.name, unit: f.unit, minQty: f.minQty || "0" }, done);
     const id = act.item.id;
-    if (act.type === "edit") return send({ action: "editItem", id, minQty: f.minQty || "0", isActive: !!f.isActive }, done);
+    if (act.type === "edit") return send({ action: "editItem", id, minQty: f.minQty || "0", isActive: !!f.isActive,
+      ...(books ? {} : { usageBasis: f.basis, usageYield: f.basis ? f.yieldQty : undefined }) }, done);
     if (act.type === "in") return send({ action: "in", itemId: id, qty: f.qty, date: f.date, note: f.note || undefined,
       supplierId: f.supplierId && f.supplierId !== "new" ? f.supplierId : undefined,
       newSupplier: f.supplierId === "new" ? { name: f.newName, phone: f.newPhone || undefined } : undefined,
@@ -89,6 +90,22 @@ export default function WarehousePanel({ data, canManage, canFinance, today }: {
         {act.type === "in" && field("cost", t(books ? "wh.costOptional" : "wh.costRequired"), { inputMode: "decimal", placeholder: "0" })}
         {act.type === "out" && field("orderCode", t("wh.order"), { placeholder: "ILM-000008", maxLength: 20 })}
       </div>
+      {act.type === "edit" && !books && (
+        <div className="wh-fin">
+          <div className="small" style={{ fontWeight: 600, marginBottom: 6 }}>{t("wh.rule")}</div>
+          <div className="wh-rule">
+            <span>1 {act.item.unit} ≈</span>
+            <select aria-label={t("wh.rule")} value={f.basis} onChange={(e) => set("basis", e.target.value)}>
+              <option value="">{t("wh.ruleNone")}</option>
+              <option value="PAGE">{t("wh.rulePage")}</option>
+              <option value="BOOK">{t("wh.ruleBook")}</option>
+            </select>
+            {f.basis && <input type="text" inputMode="decimal" aria-label={t("wh.ruleYield")} placeholder={f.basis === "PAGE" ? "10000" : "250"} value={f.yieldQty} onChange={(e) => set("yieldQty", e.target.value)} />}
+            {f.basis && <span>{t(f.basis === "PAGE" ? "wh.pages" : "wh.books")}</span>}
+          </div>
+          <p className="small muted" style={{ margin: "6px 0 0" }}>{t("wh.ruleHint")}</p>
+        </div>
+      )}
       {act.type === "edit" && (
         <label className="switch"><input type="checkbox" checked={!!f.isActive} onChange={(e) => set("isActive", e.target.checked ? "1" : "")} /><span>{t("wh.active")}</span></label>
       )}
@@ -145,6 +162,11 @@ export default function WarehousePanel({ data, canManage, canFinance, today }: {
           <tbody>{data.items.map((i) => (
             <tr key={i.id} className={i.isActive ? "" : "muted"}>
               <td data-label={t("wh.name")}><strong>{i.name}</strong>{i.subject && <span className="small muted"> · {i.subject}</span>}
+                {!books && (i.basis || i.unitPriceTiyin != null) && <div className="small muted">
+                  {i.basis && i.yieldQty != null && <>1 {i.unit} ≈ {fq(i.yieldQty)} {t(i.basis === "PAGE" ? "wh.pages" : "wh.books")}</>}
+                  {i.basis && i.unitPriceTiyin != null && " · "}
+                  {i.unitPriceTiyin != null && t("wh.lastPrice", { price: formatUZS(Math.round(i.unitPriceTiyin)), unit: i.unit })}
+                </div>}
                 {i.low && <span className="badge danger-soft"> {t("wh.low")}</span>}{!i.isActive && <span className="badge"> {t("wh.hidden")}</span>}</td>
               <td data-label={t("wh.stock")} className={`num${i.low ? " owed" : ""}`}><strong>{fq(i.stock)}</strong> {i.unit}</td>
               <td data-label={t("wh.minQty")} className="num small muted">{i.minQty > 0 ? `${fq(i.minQty)} ${i.unit}` : "—"}</td>

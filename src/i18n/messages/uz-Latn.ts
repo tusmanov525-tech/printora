@@ -205,7 +205,7 @@ const uzLatn = {
     },
     books: {
       search: "Kitob nomi yoki fan", cover: "Muqova", availability: "Mavjudligi", onDemand: "Buyurtma asosida", allSubjects: "Barcha fanlar",
-      formatNote: "Bosma format va ombor qoldig‘i hali tizimda yo‘q — PRINTORA kitoblarni buyurtma asosida chop etadi.",
+      formatNote: "Kitob nomini bosing — ichida «Tannarx» bo‘limi: kitobga ketadigan mahsulotlar va 1 dona tannarxi. «*» — tannarx to‘liq emas (bet soni yoki mahsulot narxi yo‘q).",
     },
     customers: {
       orders: "Buyurtmalar", purchases: "Jami xarid", last: "Oxirgi buyurtma", phone: "Telefon", open: "Profil", profile: "Mijoz profili",
@@ -241,7 +241,21 @@ const uzLatn = {
       finance_view: "Moliyani ko‘rish (kassa, kirim, chiqim)", finance_manage: "Kirim, chiqim va o‘tkazma kiritish, bekor qilish",
     },
   },
+  cost: {
+    title: "Tannarx", cost: "1 dona tannarxi", price: "Sotuv narxi", short: "tannarx", pages: "Kitob: {n} bet",
+    noPages: "Kitobning bet sonini kiriting (chapdagi formada) — kraska va qog‘oz bet bo‘yicha hisoblanadi.",
+    noPrice: "Ba’zi mahsulotlarning narxi yo‘q — Omborda ularni narxi bilan kirim qiling.", noPriceShort: "narx yo‘q",
+    empty: "Retsept bo‘sh — bu kitobga ketadigan mahsulotlarni qo‘shing.", rule: "Sarf qoidasi", perBook: "1 kitobga", unitPrice: "Narxi", sum: "Summa", total: "1 dona tannarxi",
+    perBookPlain: "har kitobga butun birlik", factor: "Nechta", remove: "Retseptdan olib tashlash",
+    addMaterial: "Mahsulot qo‘shish", chooseMaterial: "Mahsulotni tanlang", noMaterials: "Omborda boshqa mahsulot yo‘q",
+    factorHint: "«×» — nechta ketadi (masalan, ikki qavat muqova bo‘lsa 2). Sarf qoidasi Omborda, mahsulotning ✎ tugmasida yoziladi.", rulesWhere: "Omborga o‘tish →",
+    copyFrom: "Boshqa kitobdan nusxa olish…", copy: "Nusxa olish", applyAll: "Shu retseptni retsepti yo‘q barcha kitoblarga qo‘llash",
+    applyAllConfirm: "Retsepti bo‘sh kitoblarga shu retsept yoziladi (boshqalariga tegilmaydi).", applyAllYes: "Ha, qo‘llash", appliedTo: "Retsept {n} ta kitobga yozildi",
+  },
   wh: {
+    rule: "Sarf qoidasi (tannarx uchun)", ruleNone: "qoidasiz — kitobga butun birlik ketadi", rulePage: "bet chop etadi", ruleBook: "kitobga yetadi", ruleYield: "Nechtaga yetadi",
+    ruleHint: "Masalan: 1 kartrij ≈ 10 000 bet; 1 pachka qog‘oz (500 varaq, ikki tomonlama) ≈ 1 000 bet; 1 kg kley ≈ 250 kitob. Muqova kabi narsalar uchun «qoidasiz» qoldiring.",
+    pages: "bet", books: "kitob", lastPrice: "oxirgi narx: {price} / {unit}",
     nav: "Ombor", title: "Ombor", tabMaterials: "Mahsulotlar", tabBooks: "Tayyor kitoblar", tabDebts: "Mahsulotdan qarzlar",
     chooseSupplier: "Kimdan olindi — tanlang", supplierNoneBook: "O‘zimiz chop etdik", newSupplier: "Yangi yetkazib beruvchi", supplierName: "Yetkazib beruvchi nomi",
     costRequired: "Jami narxi (so‘m)", costOptional: "Jami narxi (so‘m, ixtiyoriy)", onCredit: "Qarzga",

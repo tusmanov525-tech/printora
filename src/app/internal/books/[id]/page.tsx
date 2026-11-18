@@ -8,6 +8,9 @@ import { formatUZS } from "@/lib/money";
 import { t } from "@/i18n";
 import { formatDateTime } from "@/lib/date";
 import BookForm from "../BookForm";
+import RecipePanel from "./RecipePanel";
+import { hasPermission } from "@/lib/auth/permissions";
+import { getBookCost } from "@/lib/services/bookCost";
 
 export const dynamic = "force-dynamic";
 export default async function BookEditPage({ params }: { params: Promise<{ id: string }> }) {
@@ -19,6 +22,9 @@ export default async function BookEditPage({ params }: { params: Promise<{ id: s
   if (!data) notFound();
   const subjects = [...new Set((await listAllBooks(ctx)).map((b) => b.subject))];
   const b = data.book;
+  // 025: cost price — seen with the warehouse or finance right, edited with warehouse.manage
+  const seeCost = hasPermission(s, "warehouse.view") || hasPermission(s, "finance.view");
+  const cost = seeCost ? await getBookCost(ctx, b.id) : null;
   const orgs = (await listCustomers(ctx)).filter((o) => o.status === "ACTIVE" || o.id === b.orgId).map((o) => ({ id: o.id, name: o.name }));
   return (
     <>
@@ -45,6 +51,8 @@ export default async function BookEditPage({ params }: { params: Promise<{ id: s
           </table>
         </div>
       </div>
+      {cost && <RecipePanel bookId={b.id} pages={b.pages} priceTiyin={b.priceTiyin} cost={cost} materials={cost.materials} otherBooks={cost.otherBooks}
+        canEdit={hasPermission(s, "warehouse.manage")} />}
     </>
   );
 }
