@@ -182,7 +182,7 @@ const uzLatn = {
   // Presentation demo v0.1 (PO 10.11.2026): admin panel and customer mobile store
   admin: {
     title: "PRINTORA boshqaruvi", demoPill: "DEMO · lokal sinov", menu: "Menyu",
-    sections: { sales: "Kitob savdosi", manage: "Boshqaruv" },
+    sections: { sales: "Savdo", production: "Ishlab chiqarish", queue: "Navbat", manage: "Boshqaruv" },
     dash: {
       title: "Boshqaruv paneli", subtitle: "Kitob savdosi bo‘yicha umumiy holat",
       total: "Jami buyurtmalar", today: "Bugungi buyurtmalar", new: "Yangi", confirmed: "Tasdiqlangan", printing: "Bosmada", ready: "Tayyor kitoblar", delivered: "Yetkazilgan",

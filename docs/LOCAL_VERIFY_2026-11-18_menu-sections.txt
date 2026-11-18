@@ -1,0 +1,29 @@
+PRINTORA local verification — 2026-11-18T10:58:42.201Z
+Node: v24.22.1
+PostgreSQL: PostgreSQL 16.15, compiled by Visual C++ build 1944, 64-bit
+
+[OK] db:setup (fresh test DB)
+
+[OK] db:migrate --test
+  applied 015_book_request_files.sql
+  applied 016_price_calculator.sql
+  applied 017_telegram_messages.sql
+  applied 018_staff_positions.sql
+  applied 019_staff_archive.sql
+  applied 020_telegram_webapp.sql
+  applied 021_message_time.sql
+  applied 022_finance.sql
+
+[OK] test
+  ✓ calculation > per copy = pages × page price + per-copy services; total = per copy × copies  377ms
+  ✓ K-12: money limits keep values exact in JavaScript > the largest possible order (50 lines × 10 000 × max price) stays below Number.MAX_SAFE_INTEGER  311ms
+  ✓ fix 1: payment date must be a real calendar date > the error message says the date does not exist  360ms
+  Test Files  31 passed (31)
+  Tests  314 passed (314)
+
+[OK] typecheck
+
+[OK] build
+  ✓ Compiled successfully in 7.3s
+
+RESULT: ALL PASSED

@@ -13,6 +13,7 @@ const P: Record<string, string> = {
   search: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35",
   check: "M20 6 9 17l-5-5",
   plus: "M12 5v14M5 12h14",
+  minus: "M5 12h14",
   back: "M15 18l-6-6 6-6",
   inbox: "M22 12h-6l-2 3h-4l-2-3H2M5.5 5h13l3.5 7v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z",
   send: "M22 2 11 13M22 2l-7 20-4-9-9-4z",
