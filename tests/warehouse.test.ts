@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import pg from "pg";
 import { closePool, withContext } from "@/lib/db";
 import { changeOrderStatus, orderInput, placeOrder, statusInput } from "@/lib/services/orders";
-import { applyWarehouseAction, getWarehouse, warehouseAction, WarehouseError } from "@/lib/services/warehouse";
+import { applyWarehouseAction, getSupplierDebts, getWarehouse, warehouseAction, WarehouseError } from "@/lib/services/warehouse";
 import { getFinance, todayYmd } from "@/lib/services/finance";
 import { hasPermission, permissionsOf } from "@/lib/auth/permissions";
 import { expectPgError, fixtures, migratorUrl, PG, resetDb } from "./helpers";
@@ -18,6 +18,7 @@ beforeEach(async () => {
   const c = new pg.Client({ connectionString: migratorUrl() });
   await c.connect();
   await c.query("delete from wh_items"); // wh_moves were emptied with the users (cascade)
+  await c.query("delete from wh_suppliers");
   paperCat = (await c.query("select id from finance_categories where kind = 'EXPENSE' and name = 'Qog‘oz'")).rows[0].id;
   await c.end();
 });
@@ -88,7 +89,10 @@ describe("materials", () => {
     const id = (await paper()).id;
     expect(await err(act({ action: "in", itemId: id, qty: "1", cost: "10", toFinance: { account: "CASH", categoryId: paperCat } }, false))).toBe("forbidden");
     expect(warehouseAction.safeParse({ action: "in", itemId: id, qty: "1", date: today, toFinance: { account: "CASH", categoryId: paperCat } }).success).toBe(false);
-    await act({ action: "in", itemId: id, qty: "1.5" }); // no price, no «Moliya»: fine; fractions allowed for materials
+    // 024: a material always comes with its price; unpaid → on credit, which needs a supplier
+    expect(await err(act({ action: "in", itemId: id, qty: "1.5" }))).toBe("invalid");
+    expect(await err(act({ action: "in", itemId: id, qty: "1.5", cost: "15000" }))).toBe("invalid");
+    await act({ action: "in", itemId: id, qty: "1.5", cost: "15000", newSupplier: { name: "Qog‘oz savdo" } }); // fractions allowed for materials
     expect((await paper()).stock).toBe(1.5);
   });
 });
@@ -113,7 +117,7 @@ describe("rules", () => {
   it("movements are never edited or deleted; customers see nothing; future dates and test/real mixing are refused", async () => {
     await act({ action: "addMaterial", name: "A4 qog‘oz", unit: "pachka", minQty: "0" });
     const id = (await paper()).id;
-    await act({ action: "in", itemId: id, qty: "3" });
+    await act({ action: "in", itemId: id, qty: "3", cost: "30000", newSupplier: { name: "Qog‘oz savdo" } });
     await expectPgError(withContext(I(), (db) => db.query("update wh_moves set qty = 100")), PG.denied);
     await expectPgError(withContext(I(), (db) => db.query("delete from wh_moves")), PG.denied);
     await expectPgError(withContext(I(), (db) => db.query("delete from wh_items")), PG.denied);
@@ -122,7 +126,7 @@ describe("rules", () => {
     await expectPgError(withContext(I(), (db) => db.query(
       "insert into wh_moves(item_id, kind, qty, move_date, is_test, created_by) values ($1,'IN',1,current_date + 3,true,$2)", [id, f.admin])), { code: "23514" });
     vi.stubEnv("PRINTORA_LOCAL_TEST_MODE", "");
-    await expect(act({ action: "in", itemId: id, qty: "1" })).rejects.toThrow(/test and real/);
+    await expect(act({ action: "in", itemId: id, qty: "1", cost: "1000", toFinance: { account: "CASH", categoryId: paperCat } })).rejects.toThrow(/test and real/);
   });
 
   it("only the Owner has «Ombor» by default", async () => {
@@ -132,5 +136,61 @@ describe("rules", () => {
     await c.end();
     expect(hasPermission({ permissions: permissionsOf({ isOwner: true, permissions: [] }) }, "warehouse.manage")).toBe(true);
     expect(hasPermission({ permissions: permissionsOf({ isOwner: false, permissions: manager.permissions }) }, "warehouse.view")).toBe(false);
+  });
+});
+
+describe("024: debts to suppliers («Mahsulotdan qarzlar», PO 18.11.2026)", () => {
+  it("unpaid arrival → debt; partial and full payment go to «Moliya»; never more than the debt", async () => {
+    await act({ action: "addMaterial", name: "A4 qog‘oz", unit: "pachka", minQty: "0" });
+    const id = (await paper()).id;
+    await act({ action: "in", itemId: id, qty: "10", cost: "450 000", newSupplier: { name: "Qog‘oz savdo", phone: "901234567" } });
+    // the same supplier typed again is not duplicated
+    await act({ action: "in", itemId: id, qty: "2", cost: "90 000", newSupplier: { name: " qog‘oz SAVDO " } });
+    let d = await getSupplierDebts(I());
+    expect(d.suppliers).toHaveLength(1);
+    const s = d.suppliers[0];
+    expect(s).toMatchObject({ name: "Qog‘oz savdo", creditTiyin: 54_000_000, paidTiyin: 0, debtTiyin: 54_000_000 });
+    expect(d.debtTotalTiyin).toBe(54_000_000);
+    expect((await getFinance(I(), { from: today, to: today })).totals.expenseTiyin).toBe(0); // nothing paid yet
+
+    const pay = (amount: string, canFinance = true) => act({ action: "paySupplier", supplierId: s.id, amount, date: today, account: "BANK", categoryId: paperCat }, canFinance);
+    expect(await err(pay("100000", false))).toBe("forbidden");
+    expect(await err(pay("600000"))).toBe("invalid"); // more than the debt
+    await pay("200 000");
+    d = await getSupplierDebts(I());
+    expect(d.suppliers[0]).toMatchObject({ paidTiyin: 20_000_000, debtTiyin: 34_000_000 });
+    const fin = await getFinance(I(), { from: today, to: today });
+    expect(fin.totals.expenseTiyin).toBe(20_000_000);
+    expect(fin.accounts.find((a) => a.code === "BANK")!.balanceTiyin).toBe(-20_000_000);
+    await pay("340000");
+    expect((await getSupplierDebts(I())).debtTotalTiyin).toBe(0);
+    expect((await getSupplierDebts(I())).records.map((r) => r.type).sort()).toEqual(["CREDIT", "CREDIT", "PAYMENT", "PAYMENT"]);
+  });
+
+  it("voiding: a paid-for arrival cannot be voided before its payment; voiding a payment voids the «Moliya» expense", async () => {
+    await act({ action: "addMaterial", name: "A4 qog‘oz", unit: "pachka", minQty: "0" });
+    const id = (await paper()).id;
+    await act({ action: "in", itemId: id, qty: "5", cost: "100000", newSupplier: { name: "Bo‘yoq uyi" } });
+    const s = (await getSupplierDebts(I())).suppliers[0];
+    await act({ action: "paySupplier", supplierId: s.id, amount: "100000", date: today, account: "CASH", categoryId: paperCat });
+    const inId = (await getWarehouse(I(), "MATERIAL")).moves[0].id;
+    expect(await err(act({ action: "void", id: inId, reason: "xato" }))).toBe("invalid");
+    const payId = (await getSupplierDebts(I())).records.find((r) => r.type === "PAYMENT")!.id;
+    expect(await err(act({ action: "voidPayment", id: payId, reason: "xato" }, false))).toBe("forbidden");
+    await act({ action: "voidPayment", id: payId, reason: "ikki marta kiritilgan" });
+    expect((await getFinance(I(), { from: today, to: today })).totals.expenseTiyin).toBe(0);
+    expect((await getSupplierDebts(I())).debtTotalTiyin).toBe(10_000_000);
+    await act({ action: "void", id: inId, reason: "xato kirim" });
+    expect((await getSupplierDebts(I())).debtTotalTiyin).toBe(0);
+    expect((await paper()).stock).toBe(0);
+  });
+
+  it("the database refuses a payment above the debt and edits; customers see nothing", async () => {
+    await act({ action: "addSupplier", name: "Muqova MChJ" });
+    const s = (await getSupplierDebts(I())).suppliers[0];
+    expect(s.debtTiyin).toBe(0);
+    expect(await err(act({ action: "paySupplier", supplierId: s.id, amount: "1", date: today, account: "CASH", categoryId: paperCat }))).toBe("invalid");
+    await expectPgError(withContext(I(), (db) => db.query("delete from wh_suppliers")), PG.denied);
+    for (const tbl of ["wh_suppliers", "wh_supplier_payments"]) expect((await withContext(A(), (db) => db.query(`select * from ${tbl}`))).rowCount).toBe(0);
   });
 });

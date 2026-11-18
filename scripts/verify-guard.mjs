@@ -42,6 +42,8 @@ export const TABLE_CHECKS = {
   finance_entries: "select count(*) from finance_entries where not is_test",
   wh_moves: "select count(*) from wh_moves where not is_test",
   wh_items: null, // 023: warehouse item list (materials and links to catalogue books)
+  wh_supplier_payments: "select count(*) from wh_supplier_payments where not is_test",
+  wh_suppliers: null, // 024: supplier names (configuration; debts are computed from test/real-marked records)
   finance_accounts: null, finance_categories: null, // 022: cash boxes and income/expense types (configuration)
   telegram_settings: null, // bot settings (files chat id), no business data
   book_requests: "select count(*) from book_requests r join organizations g on g.id = r.org_id where not g.is_test",

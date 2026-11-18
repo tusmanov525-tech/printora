@@ -15,7 +15,7 @@ export type WhKind = "MATERIAL" | "BOOK";
 export interface WhItem { id: string; kind: WhKind; name: string; unit: string; minQty: number; stock: number; low: boolean; isActive: boolean; subject: string | null }
 export interface WhMove {
   id: string; itemId: string; itemName: string; unit: string; kind: "IN" | "OUT" | "ADJUST"; qty: number; counted: number | null;
-  costTiyin: number | null; supplier: string | null; orderId: string | null; orderCode: string | null; financeEntryId: string | null;
+  costTiyin: number | null; supplier: string | null; onCredit: boolean; orderId: string | null; orderCode: string | null; financeEntryId: string | null;
   date: string; note: string | null; by: string | null; voidedAt: Date | null; voidReason: string | null;
 }
 export interface WarehouseData {
@@ -23,6 +23,15 @@ export interface WarehouseData {
   books: { id: string; title: string; subject: string }[];          // catalogue books not yet in the warehouse (BOOK tab)
   expenseCategories: { id: string; name: string }[];
   lowCount: { MATERIAL: number; BOOK: number };
+  suppliers: Supplier[];                                             // 024: for the arrival form
+  debtTotalTiyin: number;                                            // 024: what PRINTORA owes all suppliers
+}
+/** 024: a supplier and what PRINTORA owes it now */
+export interface Supplier { id: string; name: string; phone: string | null; note: string | null; isActive: boolean; creditTiyin: number; paidTiyin: number; debtTiyin: number }
+/** 024: «Mahsulotdan qarzlar» — one line per arrival on credit or payment */
+export interface DebtRecord {
+  id: string; type: "CREDIT" | "PAYMENT"; supplierId: string; supplierName: string; date: string; amountTiyin: number;
+  what: string; note: string | null; by: string | null; voidedAt: Date | null; voidReason: string | null; account: string | null;
 }
 
 export class WarehouseError extends Error {
@@ -48,7 +57,7 @@ export async function getWarehouse(ctx: Ctx, kind: WhKind): Promise<WarehouseDat
     const items = all.filter((i) => i.kind === kind).sort((a, b) => Number(b.isActive) - Number(a.isActive) || a.name.localeCompare(b.name));
     const mv = await db.query(
       `select m.id, m.item_id, coalesce(i.name, regexp_replace(b.title, '\\s*\\(TEST\\)$', '')) as item_name, coalesce(i.unit, 'dona') as unit, m.kind, m.qty, m.counted,
-              m.cost_tiyin, m.supplier, m.order_id, g.order_prefix, o.org_number, m.finance_entry_id, to_char(m.move_date, 'YYYY-MM-DD') as d, m.note,
+              m.cost_tiyin, m.supplier, m.on_credit, m.order_id, g.order_prefix, o.org_number, m.finance_entry_id, to_char(m.move_date, 'YYYY-MM-DD') as d, m.note,
               u.full_name as by, m.voided_at, m.void_reason
          from wh_moves m join wh_items i on i.id = m.item_id left join books b on b.id = i.book_id
          left join orders o on o.id = m.order_id left join organizations g on g.id = o.org_id
@@ -59,16 +68,65 @@ export async function getWarehouse(ctx: Ctx, kind: WhKind): Promise<WarehouseDat
         where b.is_test = $1 and b.org_id is null and b.is_active and not exists (select 1 from wh_items i where i.book_id = b.id)
         order by b.subject, b.title`, [isTest])).rows : [];
     const cats = (await db.query("select id, name from finance_categories where kind = 'EXPENSE' and is_active order by name")).rows;
+    const suppliers = await loadSuppliers(db, isTest);
     return {
+      suppliers, debtTotalTiyin: suppliers.reduce((s, x) => s + x.debtTiyin, 0),
       kind, items, books: books.map((b) => ({ id: b.id, title: b.title, subject: b.subject })),
       expenseCategories: cats.map((c) => ({ id: c.id, name: c.name })),
       lowCount: { MATERIAL: all.filter((i) => i.kind === "MATERIAL" && i.low).length, BOOK: all.filter((i) => i.kind === "BOOK" && i.low).length },
       moves: mv.rows.map((r) => ({
         id: String(r.id), itemId: r.item_id, itemName: r.item_name, unit: r.unit, kind: r.kind, qty: n(r.qty), counted: r.counted != null ? n(r.counted) : null,
-        costTiyin: r.cost_tiyin != null ? n(r.cost_tiyin) : null, supplier: r.supplier ?? null, orderId: r.order_id ?? null,
+        costTiyin: r.cost_tiyin != null ? n(r.cost_tiyin) : null, supplier: r.supplier ?? null, onCredit: r.on_credit === true, orderId: r.order_id ?? null,
         orderCode: r.order_prefix ? orderCode(r.order_prefix, r.org_number) : null, financeEntryId: r.finance_entry_id != null ? String(r.finance_entry_id) : null,
         date: r.d, note: r.note ?? null, by: r.by ?? null, voidedAt: r.voided_at ?? null, voidReason: r.void_reason ?? null,
       })),
+    };
+  });
+}
+
+type Q = import("pg").PoolClient;
+async function loadSuppliers(db: Q, isTest: boolean): Promise<Supplier[]> {
+  const r = await db.query(
+    `select s.id, s.name, s.phone, s.note, s.is_active,
+            coalesce((select sum(m.cost_tiyin) from wh_moves m where m.supplier_id = s.id and m.on_credit and m.is_test = $1 and m.voided_at is null), 0) as credit,
+            coalesce((select sum(p.amount_tiyin) from wh_supplier_payments p where p.supplier_id = s.id and p.is_test = $1 and p.voided_at is null), 0) as paid
+       from wh_suppliers s order by s.is_active desc, s.name`, [isTest]);
+  return r.rows.map((x) => ({ id: String(x.id), name: String(x.name), phone: (x.phone as string) ?? null, note: (x.note as string) ?? null, isActive: x.is_active === true,
+    creditTiyin: n(x.credit), paidTiyin: n(x.paid), debtTiyin: n(x.credit) - n(x.paid) }));
+}
+
+/** 024: «Mahsulotdan qarzlar» — debts to suppliers and their history (arrivals on credit, payments). */
+export async function getSupplierDebts(ctx: Ctx): Promise<{ suppliers: Supplier[]; records: DebtRecord[]; debtTotalTiyin: number; expenseCategories: { id: string; name: string }[]; lowCount: { MATERIAL: number; BOOK: number } }> {
+  staffOnly(ctx);
+  const isTest = localTestMode();
+  return withContext(ctx, async (db) => {
+    const suppliers = await loadSuppliers(db, isTest);
+    const credit = (await db.query(
+      `select m.id, m.supplier_id, s.name as sname, to_char(m.move_date, 'YYYY-MM-DD') as d, m.cost_tiyin, m.qty,
+              coalesce(i.name, regexp_replace(b.title, '\\s*\\(TEST\\)$', '')) as item, coalesce(i.unit, 'dona') as unit, m.note, u.full_name as by, m.voided_at, m.void_reason
+         from wh_moves m join wh_suppliers s on s.id = m.supplier_id join wh_items i on i.id = m.item_id left join books b on b.id = i.book_id
+         left join users u on u.id = m.created_by
+        where m.on_credit and m.is_test = $1 order by m.move_date desc, m.id desc limit 300`, [isTest])).rows;
+    const pays = (await db.query(
+      `select p.id, p.supplier_id, s.name as sname, to_char(p.pay_date, 'YYYY-MM-DD') as d, p.amount_tiyin, f.account, p.note, u.full_name as by, p.voided_at, p.void_reason
+         from wh_supplier_payments p join wh_suppliers s on s.id = p.supplier_id join finance_entries f on f.id = p.finance_entry_id
+         left join users u on u.id = p.created_by
+        where p.is_test = $1 order by p.pay_date desc, p.id desc limit 300`, [isTest])).rows;
+    const fq = (x: unknown) => new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 3 }).format(n(x)).replace(/\u00a0/g, " ");
+    const records: DebtRecord[] = [
+      ...credit.map((r) => ({ id: String(r.id), type: "CREDIT" as const, supplierId: r.supplier_id, supplierName: r.sname, date: r.d, amountTiyin: n(r.cost_tiyin),
+        what: `${r.item} — ${fq(r.qty)} ${r.unit}`, note: r.note ?? null, by: r.by ?? null, voidedAt: r.voided_at ?? null, voidReason: r.void_reason ?? null, account: null })),
+      ...pays.map((r) => ({ id: String(r.id), type: "PAYMENT" as const, supplierId: r.supplier_id, supplierName: r.sname, date: r.d, amountTiyin: n(r.amount_tiyin),
+        what: "", note: r.note ?? null, by: r.by ?? null, voidedAt: r.voided_at ?? null, voidReason: r.void_reason ?? null, account: r.account as string })),
+    ].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+    const cats = (await db.query("select id, name from finance_categories where kind = 'EXPENSE' and is_active order by name")).rows;
+    const low = (await db.query(
+      `select i.kind, count(*)::int c from wh_items i left join books b on b.id = i.book_id
+        where i.is_active and i.min_qty > 0 and (i.book_id is null or b.is_test = $1) and wh_stock(i.id, $1) <= i.min_qty group by i.kind`, [isTest])).rows;
+    return {
+      suppliers, records, debtTotalTiyin: suppliers.reduce((s, x) => s + x.debtTiyin, 0),
+      expenseCategories: cats.map((c) => ({ id: c.id, name: c.name })),
+      lowCount: { MATERIAL: low.find((x) => x.kind === "MATERIAL")?.c ?? 0, BOOK: low.find((x) => x.kind === "BOOK")?.c ?? 0 },
     };
   });
 }
@@ -97,13 +155,23 @@ export const warehouseAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("addMaterial"), name: z.string().trim().min(2, "Kamida 2 belgi").max(120), unit: z.string().trim().min(1, "Birligini yozing").max(20), minQty: qty0 }),
   z.object({ action: z.literal("addBook"), bookId: z.string().uuid("Kitobni tanlang"), minQty: qty0 }),
   z.object({ action: z.literal("editItem"), id: z.string().uuid(), minQty: qty0, isActive: z.boolean() }),
-  z.object({ action: z.literal("in"), itemId: z.string().uuid(), qty, date, supplier: text(200), note: text(500), cost: som,
+  // 024: who it came from — a supplier from the list, or a new one; paid now (toFinance) or on credit (PRINTORA's debt)
+  z.object({ action: z.literal("in"), itemId: z.string().uuid(), qty, date, supplierId: z.string().uuid().optional(),
+    newSupplier: z.object({ name: z.string().trim().min(2, "Yetkazib beruvchi nomi — kamida 2 belgi").max(120), phone: text(30) }).optional(),
+    supplier: text(200), note: text(500), cost: som,
     toFinance: z.object({ account: z.enum(["CASH", "BANK", "CARD"]), categoryId: z.string().uuid("Chiqim turini tanlang") }).optional() }),
+  z.object({ action: z.literal("addSupplier"), name: z.string().trim().min(2, "Kamida 2 belgi").max(120), phone: text(30), note: text(300) }),
+  z.object({ action: z.literal("editSupplier"), id: z.string().uuid(), name: z.string().trim().min(2, "Kamida 2 belgi").max(120), phone: text(30), note: text(300), isActive: z.boolean() }),
+  z.object({ action: z.literal("paySupplier"), supplierId: z.string().uuid(), amount: som, date, note: text(500),
+    account: z.enum(["CASH", "BANK", "CARD"]), categoryId: z.string().uuid("Chiqim turini tanlang") }),
+  z.object({ action: z.literal("voidPayment"), id: z.string().regex(/^\d{1,18}$/), reason: z.string().trim().min(3, "Sababini yozing").max(500) }),
   z.object({ action: z.literal("out"), itemId: z.string().uuid(), qty, date, orderCode: text(20), note: text(500) }),
   z.object({ action: z.literal("count"), itemId: z.string().uuid(), counted: qty0, expected: qty0, date, note: z.string().trim().min(3, "Farq sababini yozing").max(500) }),
   z.object({ action: z.literal("void"), id: z.string().regex(/^\d{1,18}$/), reason: z.string().trim().min(3, "Sababini yozing").max(500) }),
 ]).superRefine((v, c) => {
   if (v.action === "in" && v.toFinance && v.cost == null) c.addIssue({ code: z.ZodIssueCode.custom, message: "Moliyaga yozish uchun narxini kiriting", path: ["cost"] });
+  if (v.action === "in" && v.supplierId && v.newSupplier) c.addIssue({ code: z.ZodIssueCode.custom, message: "Yetkazib beruvchini tanlang yoki yangisini yozing — ikkalasini emas", path: ["supplierId"] });
+  if (v.action === "paySupplier" && v.amount == null) c.addIssue({ code: z.ZodIssueCode.custom, message: "Summani kiriting", path: ["amount"] });
 });
 export type WarehouseAction = z.infer<typeof warehouseAction>;
 
@@ -112,12 +180,16 @@ const PG: Record<string, [WarehouseError["code"], string]> = {
   wh_moves_void_below_zero: ["not_enough", "Bekor qilib bo‘lmaydi: qoldiq minusga tushib qoladi (bu kirimdan keyin chiqim bo‘lgan)"],
   wh_moves_adjust_stale: ["stale", "Shu orada qoldiq o‘zgardi — sahifani yangilab, qayta sanang"],
   wh_moves_not_future: ["invalid", "Kelajakdagi sana bo‘lmaydi"],
+  wh_supplier_payments_not_above_debt: ["invalid", "To‘lov qarzdan katta bo‘lmasin"],
+  wh_supplier_payments_not_future: ["invalid", "Kelajakdagi sana bo‘lmaydi"],
+  wh_moves_void_debt_below_zero: ["invalid", "Bekor qilib bo‘lmaydi: bu qarzga to‘lov qilingan. Avval «Mahsulotdan qarzlar»da to‘lovni bekor qiling."],
 };
 
 /** canFinance: the caller may write to «Moliya» (finance.manage) — needed to link an arrival to an expense or to void a linked one. */
 export async function applyWarehouseAction(ctx: Ctx, a: WarehouseAction, opts: { canFinance: boolean } = { canFinance: false }): Promise<void> {
   staffOnly(ctx);
   if (a.action === "in" && a.toFinance && !opts.canFinance) throw new WarehouseError("forbidden", "Moliyaga yozish uchun huquq yo‘q");
+  if ((a.action === "paySupplier" || a.action === "voidPayment") && !opts.canFinance) throw new WarehouseError("forbidden", "Qarzni to‘lash Moliyaga yoziladi — buning uchun Moliya huquqi kerak");
   const isTest = localTestMode();
   try {
     await withContext(ctx, async (db) => {
@@ -153,6 +225,20 @@ export async function applyWarehouseAction(ctx: Ctx, a: WarehouseAction, opts: {
           const i = await item(a.itemId);
           if (!i.is_active) throw new WarehouseError("invalid", "Bu mahsulot yashirilgan");
           whole(i.kind, a.qty);
+          // 024 (PO 18.11.2026): a material always comes with its price; paid now → «Moliya», otherwise → debt to the supplier
+          if (i.kind === "MATERIAL" && a.cost == null) throw new WarehouseError("invalid", "Mahsulot narxini kiriting");
+          let supplierId: string | null = null, supplierName: string | null = a.supplier;
+          if (a.newSupplier) {
+            const ex = await db.query("select id, name from wh_suppliers where lower(btrim(name)) = lower(btrim($1))", [a.newSupplier.name]);
+            const row = ex.rowCount ? ex.rows[0] : (await db.query("insert into wh_suppliers(name, phone) values ($1, $2) returning id, name", [a.newSupplier.name, a.newSupplier.phone])).rows[0];
+            supplierId = row.id; supplierName = row.name;
+          } else if (a.supplierId) {
+            const s = await db.query("select id, name from wh_suppliers where id = $1", [a.supplierId]);
+            if (!s.rowCount) throw new WarehouseError("not_found", "Yetkazib beruvchi topilmadi");
+            supplierId = s.rows[0].id; supplierName = s.rows[0].name;
+          }
+          const onCredit = a.cost != null && !a.toFinance;
+          if (onCredit && !supplierId) throw new WarehouseError("invalid", "Qarzga yozish uchun kimdan olinganini tanlang (yetkazib beruvchi)");
           let fin: string | null = null;
           if (a.toFinance) {
             const c = await db.query("select 1 from finance_categories where id = $1 and kind = 'EXPENSE' and is_active", [a.toFinance.categoryId]);
@@ -160,13 +246,49 @@ export async function applyWarehouseAction(ctx: Ctx, a: WarehouseAction, opts: {
             fin = String((await db.query(
               `insert into finance_entries(kind, account, category_id, amount_tiyin, entry_date, note, is_test, created_by)
                values ('EXPENSE', $1, $2, $3, $4::date, $5, $6, $7) returning id`,
-              [a.toFinance.account, a.toFinance.categoryId, a.cost, a.date, `Omborga kirim${a.supplier ? ` · ${a.supplier}` : ""}${a.note ? ` · ${a.note}` : ""}`.slice(0, 500), isTest, ctx.userId])).rows[0].id);
+              [a.toFinance.account, a.toFinance.categoryId, a.cost, a.date, `Omborga kirim${supplierName ? ` · ${supplierName}` : ""}${a.note ? ` · ${a.note}` : ""}`.slice(0, 500), isTest, ctx.userId])).rows[0].id);
           }
           const id = (await db.query(
-            `insert into wh_moves(item_id, kind, qty, cost_tiyin, supplier, finance_entry_id, move_date, note, is_test, created_by)
-             values ($1, 'IN', $2, $3, $4, $5, $6::date, $7, $8, $9) returning id`,
-            [a.itemId, a.qty, a.cost, a.supplier, fin, a.date, a.note, isTest, ctx.userId])).rows[0].id;
-          await log("in", "wh_moves", String(id), { item_id: a.itemId, qty: a.qty, finance_entry_id: fin });
+            `insert into wh_moves(item_id, kind, qty, cost_tiyin, supplier, supplier_id, on_credit, finance_entry_id, move_date, note, is_test, created_by)
+             values ($1, 'IN', $2, $3, $4, $5, $6, $7, $8::date, $9, $10, $11) returning id`,
+            [a.itemId, a.qty, a.cost, supplierName, supplierId, onCredit, fin, a.date, a.note, isTest, ctx.userId])).rows[0].id;
+          await log("in", "wh_moves", String(id), { item_id: a.itemId, qty: a.qty, finance_entry_id: fin, supplier_id: supplierId, on_credit: onCredit });
+          break;
+        }
+        case "addSupplier": {
+          const id = (await db.query("insert into wh_suppliers(name, phone, note) values ($1, $2, $3) returning id", [a.name, a.phone, a.note])).rows[0].id;
+          await log("supplier_add", "wh_suppliers", id, { name: a.name });
+          break;
+        }
+        case "editSupplier": {
+          const r = await db.query("update wh_suppliers set name = $2, phone = $3, note = $4, is_active = $5 where id = $1 returning id", [a.id, a.name, a.phone, a.note, a.isActive]);
+          if (!r.rowCount) throw new WarehouseError("not_found", "Topilmadi");
+          await log("supplier_edit", "wh_suppliers", a.id, { name: a.name, is_active: a.isActive });
+          break;
+        }
+        case "paySupplier": {
+          const s = await db.query("select name from wh_suppliers where id = $1", [a.supplierId]);
+          if (!s.rowCount) throw new WarehouseError("not_found", "Yetkazib beruvchi topilmadi");
+          const c = await db.query("select 1 from finance_categories where id = $1 and kind = 'EXPENSE' and is_active", [a.categoryId]);
+          if (!c.rowCount) throw new WarehouseError("invalid", "Chiqim turini tanlang");
+          const fin = (await db.query(
+            `insert into finance_entries(kind, account, category_id, amount_tiyin, entry_date, note, is_test, created_by)
+             values ('EXPENSE', $1, $2, $3, $4::date, $5, $6, $7) returning id`,
+            [a.account, a.categoryId, a.amount, a.date, `Qarz to‘lovi · ${s.rows[0].name}${a.note ? ` · ${a.note}` : ""}`.slice(0, 500), isTest, ctx.userId])).rows[0].id;
+          const id = (await db.query(
+            "insert into wh_supplier_payments(supplier_id, amount_tiyin, pay_date, finance_entry_id, note, is_test, created_by) values ($1, $2, $3::date, $4, $5, $6, $7) returning id",
+            [a.supplierId, a.amount, a.date, fin, a.note, isTest, ctx.userId])).rows[0].id;
+          await log("supplier_pay", "wh_supplier_payments", String(id), { supplier_id: a.supplierId, amount_tiyin: a.amount, finance_entry_id: String(fin) });
+          break;
+        }
+        case "voidPayment": {
+          const r = await db.query(
+            "update wh_supplier_payments set voided_at = now(), voided_by = $2, void_reason = $3 where id = $1 and voided_at is null and is_test = $4 returning finance_entry_id",
+            [a.id, ctx.userId, a.reason, isTest]);
+          if (!r.rowCount) throw new WarehouseError("not_found", "To‘lov topilmadi yoki allaqachon bekor qilingan");
+          await db.query("update finance_entries set voided_at = now(), voided_by = $2, void_reason = $3 where id = $1 and voided_at is null",
+            [r.rows[0].finance_entry_id, ctx.userId, `Qarz to‘lovi bekor qilindi: ${a.reason}`.slice(0, 500)]);
+          await log("supplier_pay_void", "wh_supplier_payments", a.id, { reason: a.reason });
           break;
         }
         case "out": {

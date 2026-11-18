@@ -29,7 +29,7 @@ export default function WarehousePanel({ data, canManage, canFinance, today }: {
     if (!a) return;
     if (a.type === "add") setF({ name: "", unit: "", minQty: "0", bookId: "" });
     else if (a.type === "edit") setF({ minQty: String(a.item.minQty), isActive: a.item.isActive ? "1" : "" });
-    else setF({ qty: "", date: today, note: "", supplier: "", cost: "", orderCode: "", counted: "", account: "CASH", categoryId: "" });
+    else setF({ qty: "", date: today, note: "", supplierId: "", newName: "", newPhone: "", cost: "", orderCode: "", counted: "", account: "CASH", categoryId: "" });
   };
   async function send(body: Record<string, unknown>, after?: () => void) {
     setBusy(true); setMsg(null);
@@ -47,7 +47,9 @@ export default function WarehousePanel({ data, canManage, canFinance, today }: {
       : send({ action: "addMaterial", name: f.name, unit: f.unit, minQty: f.minQty || "0" }, done);
     const id = act.item.id;
     if (act.type === "edit") return send({ action: "editItem", id, minQty: f.minQty || "0", isActive: !!f.isActive }, done);
-    if (act.type === "in") return send({ action: "in", itemId: id, qty: f.qty, date: f.date, supplier: f.supplier || undefined, note: f.note || undefined,
+    if (act.type === "in") return send({ action: "in", itemId: id, qty: f.qty, date: f.date, note: f.note || undefined,
+      supplierId: f.supplierId && f.supplierId !== "new" ? f.supplierId : undefined,
+      newSupplier: f.supplierId === "new" ? { name: f.newName, phone: f.newPhone || undefined } : undefined,
       cost: f.cost || undefined, toFinance: fin ? { account: f.account, categoryId: f.categoryId } : undefined }, done);
     if (act.type === "out") return send({ action: "out", itemId: id, qty: f.qty, date: f.date, orderCode: f.orderCode || undefined, note: f.note || undefined }, done);
     return send({ action: "count", itemId: id, counted: f.counted, expected: String(act.item.stock), date: f.date, note: f.note }, done);
@@ -75,18 +77,27 @@ export default function WarehousePanel({ data, canManage, canFinance, today }: {
         {(act.type === "in" || act.type === "out") && field("qty", `${t("wh.qty")} (${unitOf(act.item)})`, { inputMode: "decimal", autoFocus: true })}
         {act.type === "count" && field("counted", `${t("wh.counted")} (${unitOf(act.item)})`, { inputMode: "decimal", autoFocus: true })}
         {act.type !== "add" && act.type !== "edit" && field("date", t("fin.date"), { type: "date", max: today })}
-        {act.type === "in" && field("supplier", t(books ? "wh.source" : "wh.supplier"), { maxLength: 200, placeholder: t(books ? "wh.sourcePh" : "wh.supplierPh") })}
-        {act.type === "in" && field("cost", t("wh.cost"), { inputMode: "decimal", placeholder: "0" })}
+        {act.type === "in" && (
+          <div className="field"><label htmlFor="wh-sup">{t("wh.supplier")}</label>
+            <select id="wh-sup" value={f.supplierId} onChange={(e) => set("supplierId", e.target.value)}>
+              <option value="">{t(books ? "wh.supplierNoneBook" : "wh.chooseSupplier")}</option>
+              {data.suppliers.filter((x) => x.isActive).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+              <option value="new">+ {t("wh.newSupplier")}</option>
+            </select></div>
+        )}
+        {act.type === "in" && f.supplierId === "new" && <>{field("newName", t("wh.supplierName"), { maxLength: 120, placeholder: t("wh.supplierPh") })}{field("newPhone", t("admin.customers.phone"), { type: "tel", maxLength: 30, placeholder: "90 123 45 67" })}</>}
+        {act.type === "in" && field("cost", t(books ? "wh.costOptional" : "wh.costRequired"), { inputMode: "decimal", placeholder: "0" })}
         {act.type === "out" && field("orderCode", t("wh.order"), { placeholder: "ILM-000008", maxLength: 20 })}
       </div>
       {act.type === "edit" && (
         <label className="switch"><input type="checkbox" checked={!!f.isActive} onChange={(e) => set("isActive", e.target.checked ? "1" : "")} /><span>{t("wh.active")}</span></label>
       )}
       {act.type !== "add" && act.type !== "edit" && field("note", act.type === "count" ? t("wh.countReason") : t("fin.note"), { maxLength: 500, placeholder: t(`wh.notePh.${act.type}`) })}
-      {act.type === "in" && canFinance && (
+      {act.type === "in" && (
         <div className="wh-fin">
-          <label className="switch"><input type="checkbox" checked={fin} onChange={(e) => setFin(e.target.checked)} /><span>{t("wh.toFinance")}</span></label>
-          {fin && (
+          {canFinance && <label className="switch"><input type="checkbox" checked={fin} onChange={(e) => setFin(e.target.checked)} /><span>{t("wh.toFinance")}</span></label>}
+          {!fin && f.cost.trim() !== "" && <p className="small" style={{ margin: "6px 0 0" }}>{t("wh.willBeDebt", { who: f.supplierId === "new" ? (f.newName || "…") : (data.suppliers.find((x) => x.id === f.supplierId)?.name ?? "…") })}</p>}
+          {canFinance && fin && (
             <div className="fin-form-row">
               <div className="field"><label htmlFor="wh-acc">{t("fin.paidFrom")}</label>
                 <select id="wh-acc" value={f.account} onChange={(e) => set("account", e.target.value)}>
@@ -115,6 +126,7 @@ export default function WarehousePanel({ data, canManage, canFinance, today }: {
     if (m.orderCode && m.orderId) parts.push(<Link key="o" href={`/internal/orders/${m.orderId}`}>{m.orderCode}</Link>);
     if (m.kind === "ADJUST" && m.counted != null) parts.push(t("wh.countedWas", { n: fq(m.counted) }));
     if (m.financeEntryId) parts.push(<span key="f" className="badge ok">{t("wh.inFinance")}</span>);
+    if (m.onCredit) parts.push(<Link key="c" href="/internal/warehouse?tab=debts" className="badge danger-soft">{t("wh.onCredit")}</Link>);
     if (m.note) parts.push(m.note);
     return parts.map((p, i) => <span key={i}>{i > 0 && " · "}{p}</span>);
   };
@@ -122,12 +134,6 @@ export default function WarehousePanel({ data, canManage, canFinance, today }: {
 
   return (
     <>
-      <div className="staff-tabs" role="tablist">
-        <Link role="tab" aria-selected={!books} className={`tab-btn${!books ? " active" : ""}`} href="/internal/warehouse"><Icon name="box" size={18} />{t("wh.tabMaterials")}
-          {data.lowCount.MATERIAL > 0 && <span className="tab-count low">{data.lowCount.MATERIAL}</span>}</Link>
-        <Link role="tab" aria-selected={books} className={`tab-btn${books ? " active" : ""}`} href="/internal/warehouse?tab=books"><Icon name="book" size={18} />{t("wh.tabBooks")}
-          {data.lowCount.BOOK > 0 && <span className="tab-count low">{data.lowCount.BOOK}</span>}</Link>
-      </div>
       <p className="small muted" style={{ marginTop: -6 }}>{t(books ? "wh.hintBooks" : "wh.hintMaterials")}</p>
       {msg && <div className={`alert ${msg.kind}`} role="status">{msg.text}</div>}
       {canManage && act?.type !== "add" && <div className="fin-actions"><button type="button" className="btn" onClick={() => open({ type: "add" })}>+ {t(books ? "wh.addBook" : "wh.addMaterial")}</button></div>}
