@@ -735,3 +735,5 @@ a.btn.tg-btn { background: #229ED9; color: #fff; }
 .fin-cat-list li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .fin-cat-add { display: flex; gap: 8px; }
 .fin-cat-add input { flex: 1; min-height: 32px; }
+.fin-profit { background: linear-gradient(135deg, #0f5132 0%, #18794e 100%); color: #fff; border: 0; }
+.fin-profit.loss { background: linear-gradient(135deg, #7a1a1a 0%, #b42318 100%); }

@@ -6,8 +6,13 @@ import pg from "pg";
 import { closePool, withContext } from "@/lib/db";
 import { changeOrderStatus, orderInput, placeOrder, statusInput } from "@/lib/services/orders";
 import { paymentInput, recordPayment, voidPayment } from "@/lib/services/payments";
-import { applyFinanceAction, financeAction, FinanceError, financeRange, getFinance, todayYmd } from "@/lib/services/finance";
+import { applyFinanceAction, financeAction, FinanceError, financeRange, financeReport, getFinance, todayYmd } from "@/lib/services/finance";
 import { hasPermission, permissionsOf } from "@/lib/auth/permissions";
+import { NextRequest } from "next/server";
+import { normalizeRange } from "@/lib/services/salesReport";
+import { financeSheets } from "@/lib/services/exports";
+import { createSession } from "@/lib/auth/session";
+import { GET as exportRoute } from "@/app/api/v1/internal/export/[kind]/route";
 import { expectPgError, fixtures, migratorUrl, PG, resetDb } from "./helpers";
 
 let f: Awaited<ReturnType<typeof fixtures>>;
@@ -131,5 +136,51 @@ describe("rights", () => {
     await m.query("update staff_positions set permissions = array['finance.view'] where code = 'MANAGER'");
     await m.query("update staff_positions set permissions = $1 where code = 'MANAGER'", [manager.permissions]);
     await m.end();
+  });
+});
+
+describe("report (PO 18.11.2026, 2nd step)", () => {
+  it("income, expenses and profit by periods; transfers, starting balances and voided records do not count", async () => {
+    const { id } = await placeOrder(A(), f.orgA, orderInput.parse({ items: [{ bookId: f.book1, quantity: 2 }] }));
+    await changeOrderStatus(I(), id, statusInput.parse({ from: "NEW", to: "CONFIRMED" }));
+    await recordPayment(I(), id, paymentInput.parse({ amount: "70000", method: "CARD", paidOn: today }));
+    await act({ action: "opening", account: "CASH", amount: "1000000" });
+    await act({ action: "transfer", account: "CASH", toAccount: "BANK", amount: "300000" });
+    await act({ action: "income", account: "CASH", categoryId: incomeCat, amount: "5000" });
+    await act({ action: "expense", account: "CASH", categoryId: expenseCat, amount: "25000" });
+    await act({ action: "expense", account: "BANK", categoryId: expenseCat, amount: "99999" });
+    const wrong = (await data()).entries.find((e) => e.kind === "EXPENSE" && e.amountTiyin === 9_999_900)!;
+    await applyFinanceAction(I(), financeAction.parse({ action: "void", id: wrong.id, reason: "xato summa" }));
+
+    const r = await financeReport(I(), normalizeRange({ from: today.slice(0, 8) + "01", to: today, group: "day" }));
+    expect(r.totals).toEqual({ paymentsTiyin: 7_000_000, otherIncomeTiyin: 500_000, incomeTiyin: 7_500_000, expenseTiyin: 2_500_000, profitTiyin: 5_000_000 });
+    expect(r.periods.at(-1)).toMatchObject({ key: today, incomeTiyin: 7_500_000, expenseTiyin: 2_500_000, profitTiyin: 5_000_000 });
+    expect(r.periods.slice(0, -1).every((p) => p.incomeTiyin === 0 && p.expenseTiyin === 0)).toBe(true);
+    expect(r.expenseByCategory).toEqual([{ name: "Ijara", tiyin: 2_500_000 }]);
+    const y = await financeReport(I(), normalizeRange({ from: today.slice(0, 4) + "-01-01", to: today, group: "year" }));
+    expect(y.periods).toHaveLength(1);
+    expect(y.totals.profitTiyin).toBe(5_000_000);
+    // a period with no money: zeros, not an error
+    expect((await financeReport(I(), normalizeRange({ from: "2026-01-01", to: "2026-01-31", group: "day" }))).totals.profitTiyin).toBe(0);
+    // a customer cannot build it
+    await expect(financeReport(A(), normalizeRange({}))).rejects.toThrow();
+
+    // Excel: periods, expense types, every record (voided marked), boxes
+    const sheets = await financeSheets(I(), normalizeRange({ from: today.slice(0, 8) + "01", to: today, group: "day" }));
+    expect(sheets.map((s) => s.name)).toEqual(["Davrlar", "Chiqim turlari", "Yozuvlar", "Kassalar"]);
+    expect(sheets[0].rows.at(-1)).toEqual(["JAMI", 70000, 5000, 75000, 25000, 50000]);
+    const rec = sheets[2].rows;
+    expect(rec).toHaveLength(6); // 1 customer payment + opening, transfer, income, 2 expenses
+    expect(rec.some((x) => String(x[7]).startsWith("Bekor qilingan: xato summa"))).toBe(true);
+    expect(sheets[3].rows.at(-1)).toEqual(["Hammasi bo‘lib", 1_000_000 + 5_000 - 25_000 + 70_000]);
+  });
+
+  it("the Excel link needs the «Moliya» right (Rahbar has none by default)", async () => {
+    const call = (token?: string) => exportRoute(
+      new NextRequest("http://localhost:3000/api/v1/internal/export/finance", { headers: token ? { cookie: `printora_session=${token}` } : {} }),
+      { params: Promise.resolve({ kind: "finance" }) });
+    expect((await call()).status).toBe(403);
+    expect((await call((await createSession(f.userA)).token)).status).toBe(403);
+    expect((await call((await createSession(f.admin)).token)).status).toBe(403);
   });
 });

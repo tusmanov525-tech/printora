@@ -3,6 +3,7 @@ import type { Sheet } from "@/lib/xlsx";
 import { listOrders, paymentState, type OrderStatus } from "@/lib/services/orders";
 import { listDebts } from "@/lib/services/payments";
 import { periodLabel, salesReport, type ReportRange } from "@/lib/services/salesReport";
+import { financeReport, getFinance } from "@/lib/services/finance";
 import { formatDate } from "@/lib/date";
 import { formatPhone } from "@/lib/phone";
 import { t } from "@/i18n";
@@ -57,5 +58,28 @@ export async function reportsSheets(ctx: Ctx, range: ReportRange): Promise<Sheet
       ["Buyurtmalar", r.totals.orders], ["Nusxa", r.totals.copies], ["Sotuv (so‘m)", som(r.totals.salesTiyin)], ["Shu davrda to‘langan (so‘m)", som(r.totals.paidTiyin)],
       ...statuses.map((x): [string, number] => [`Holat: ${t(`orders.statusLabels.${x}`)}`, r.byStatus[x] ?? 0]),
     ] },
+  ];
+}
+
+/** PO 18.11.2026 (Moliya, 2nd step): income, expenses, profit for the interval + every record of that interval. */
+export async function financeSheets(ctx: Ctx, range: ReportRange): Promise<Sheet[]> {
+  staffOnly(ctx);
+  const r = await financeReport(ctx, range);
+  const d = await getFinance(ctx, { from: range.from, to: range.to }, 20000);
+  const col = range.group === "day" ? "Kun" : range.group === "month" ? "Oy" : "Yil";
+  const acc = (c: string | null) => (c ? t(`fin.acc.${c}`) : "");
+  const kind = { INCOME: "Kirim", EXPENSE: "Chiqim", TRANSFER: "O‘tkazma", OPENING: "Boshlang‘ich qoldiq" } as const;
+  const records: (string | number)[][] = [
+    ...d.payments.map((p) => [formatDate(p.date), "Kirim", "Mijoz to‘lovi", `${p.orderCode} · ${p.orgName}`, acc(p.account), "", som(p.amountTiyin), ""]),
+    ...d.entries.map((e) => [formatDate(e.date), kind[e.kind], e.categoryName ?? "", e.note ?? "", acc(e.account), acc(e.toAccount),
+      som(e.amountTiyin), e.voidedAt ? `Bekor qilingan: ${e.voidReason ?? ""}` : ""]),
+  ].sort((a, b) => String(b[0]).split(".").reverse().join("").localeCompare(String(a[0]).split(".").reverse().join("")));
+  return [
+    { name: "Davrlar", header: [col, "Mijozlardan (so‘m)", "Boshqa kirim (so‘m)", "Jami kirim (so‘m)", "Chiqim (so‘m)", "Foyda (so‘m)"],
+      rows: [...r.periods.map((p): (string | number)[] => [periodLabel(p.key), som(p.paymentsTiyin), som(p.otherIncomeTiyin), som(p.incomeTiyin), som(p.expenseTiyin), som(p.profitTiyin)]),
+        ["JAMI", som(r.totals.paymentsTiyin), som(r.totals.otherIncomeTiyin), som(r.totals.incomeTiyin), som(r.totals.expenseTiyin), som(r.totals.profitTiyin)]] },
+    { name: "Chiqim turlari", header: ["Turi", "Summa (so‘m)"], rows: r.expenseByCategory.map((c) => [c.name, som(c.tiyin)]) },
+    { name: "Yozuvlar", header: ["Sana", "Nima", "Turi", "Izoh", "Kassa", "Qaysi kassaga", "Summa (so‘m)", "Holati"], rows: records },
+    { name: "Kassalar", header: ["Kassa", "Hozirgi qoldiq (so‘m)"], rows: [...d.accounts.map((a) => [acc(a.code), som(a.balanceTiyin)]), ["Hammasi bo‘lib", som(d.accounts.reduce((s, a) => s + a.balanceTiyin, 0))]] },
   ];
 }

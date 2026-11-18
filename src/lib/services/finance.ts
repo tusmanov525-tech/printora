@@ -4,6 +4,7 @@ import { audit } from "@/lib/audit";
 import { localTestMode } from "@/lib/testMode";
 import { orderCode } from "@/lib/orderNumber";
 import { parseSomToTiyin } from "@/lib/money";
+import type { ReportRange } from "@/lib/services/salesReport";
 
 /**
  * «Moliya» (PO 18.11.2026, migration 022): cash boxes, income, expenses. Customer payments (009) count as income
@@ -45,7 +46,8 @@ export function financeRange(p: { from?: string; to?: string }): { from: string;
   return { from, to };
 }
 
-export async function getFinance(ctx: Ctx, range: { from: string; to: string }): Promise<FinanceData> {
+/** limit: rows per list (the page shows the latest 500; the Excel export takes everything up to 20 000) */
+export async function getFinance(ctx: Ctx, range: { from: string; to: string }, limit = 500): Promise<FinanceData> {
   staffOnly(ctx);
   const isTest = localTestMode();
   return withContext(ctx, async (db) => {
@@ -74,13 +76,13 @@ export async function getFinance(ctx: Ctx, range: { from: string; to: string }):
          from finance_entries e left join finance_categories c on c.id = e.category_id
          left join users u on u.id = e.created_by left join users vu on vu.id = e.voided_by
         where e.is_test = $1 and e.entry_date between $2::date and $3::date
-        order by e.entry_date desc, e.id desc limit 500`, [isTest, range.from, range.to]);
+        order by e.entry_date desc, e.id desc limit $4`, [isTest, range.from, range.to, limit]);
     const pay = await db.query(
       `select p.id, p.order_id, g.order_prefix, o.org_number, g.name as org_name, a.code as account, p.amount_tiyin, to_char(p.paid_on, 'YYYY-MM-DD') as d
          from payments p join orders o on o.id = p.order_id join organizations g on g.id = p.org_id
          join finance_accounts a on a.payment_method = p.method
         where p.voided_at is null and g.is_test = $1 and p.paid_on between $2::date and $3::date
-        order by p.paid_on desc, p.created_at desc limit 500`, [isTest, range.from, range.to]);
+        order by p.paid_on desc, p.created_at desc limit $4`, [isTest, range.from, range.to, limit]);
 
     const entries: Entry[] = ent.rows.map((r) => ({
       id: String(r.id), kind: r.kind, account: r.account, toAccount: r.to_account ?? null, categoryId: r.category_id ?? null, categoryName: r.category_name ?? null,
@@ -182,4 +184,52 @@ export async function applyFinanceAction(ctx: Ctx, a: FinanceAction): Promise<vo
     if (code === "23514" && constraint === "finance_entries_not_future") throw new FinanceError("invalid", "Kelajakdagi sana bo‘lmaydi");
     throw e;
   }
+}
+
+// ---- report (PO 18.11.2026, 2nd step: «Hisobot») ----
+export interface FinPeriod { key: string; paymentsTiyin: number; otherIncomeTiyin: number; incomeTiyin: number; expenseTiyin: number; profitTiyin: number }
+export interface FinanceReport {
+  range: ReportRange; isTest: boolean; periods: FinPeriod[];
+  totals: { paymentsTiyin: number; otherIncomeTiyin: number; incomeTiyin: number; expenseTiyin: number; profitTiyin: number };
+  expenseByCategory: { name: string; tiyin: number }[]; incomeByCategory: { name: string; tiyin: number }[];
+}
+
+/**
+ * Money that came in and went out in the chosen interval, by days / months / years (cash basis: payments by their
+ * payment date, entries by their date). Profit = income − expenses. Transfers between boxes and starting balances
+ * are not income or expenses. Voided records do not count. Test and real data are never added together.
+ */
+export async function financeReport(ctx: Ctx, range: ReportRange): Promise<FinanceReport> {
+  staffOnly(ctx);
+  const isTest = localTestMode();
+  const { from, to, group } = range;
+  const fmt = group === "day" ? "YYYY-MM-DD" : group === "month" ? "YYYY-MM" : "YYYY";
+  return withContext(ctx, async (db) => {
+    const rows = (await db.query(
+      `with p as (select generate_series(date_trunc($4, $2::date::timestamp), date_trunc($4, $3::date::timestamp), ('1 ' || $4)::interval) as start),
+            pay as (select date_trunc($4, p.paid_on::timestamp) b, sum(p.amount_tiyin) s from payments p join organizations g on g.id = p.org_id
+                     where p.voided_at is null and g.is_test = $1 and p.paid_on between $2::date and $3::date group by 1),
+            ent as (select date_trunc($4, e.entry_date::timestamp) b,
+                           sum(e.amount_tiyin) filter (where e.kind = 'INCOME') inc, sum(e.amount_tiyin) filter (where e.kind = 'EXPENSE') exp
+                      from finance_entries e where e.voided_at is null and e.is_test = $1 and e.kind in ('INCOME', 'EXPENSE')
+                       and e.entry_date between $2::date and $3::date group by 1)
+       select to_char(p.start, '${fmt}') as key, coalesce(pay.s, 0) as pay, coalesce(ent.inc, 0) as inc, coalesce(ent.exp, 0) as exp
+         from p left join pay on pay.b = p.start left join ent on ent.b = p.start order by p.start`,
+      [isTest, from, to, group])).rows;
+    const cats = (await db.query(
+      `select c.kind, c.name, sum(e.amount_tiyin) s from finance_entries e join finance_categories c on c.id = e.category_id
+        where e.voided_at is null and e.is_test = $1 and e.entry_date between $2::date and $3::date group by c.kind, c.name order by s desc`,
+      [isTest, from, to])).rows;
+    const periods: FinPeriod[] = rows.map((r) => {
+      const paymentsTiyin = Number(r.pay), otherIncomeTiyin = Number(r.inc), expenseTiyin = Number(r.exp);
+      return { key: r.key, paymentsTiyin, otherIncomeTiyin, incomeTiyin: paymentsTiyin + otherIncomeTiyin, expenseTiyin, profitTiyin: paymentsTiyin + otherIncomeTiyin - expenseTiyin };
+    });
+    const sum = (k: keyof Omit<FinPeriod, "key">) => periods.reduce((s, p) => s + p[k], 0);
+    return {
+      range, isTest, periods,
+      totals: { paymentsTiyin: sum("paymentsTiyin"), otherIncomeTiyin: sum("otherIncomeTiyin"), incomeTiyin: sum("incomeTiyin"), expenseTiyin: sum("expenseTiyin"), profitTiyin: sum("profitTiyin") },
+      expenseByCategory: cats.filter((c) => c.kind === "EXPENSE").map((c) => ({ name: c.name, tiyin: Number(c.s) })),
+      incomeByCategory: cats.filter((c) => c.kind === "INCOME").map((c) => ({ name: c.name, tiyin: Number(c.s) })),
+    };
+  });
 }

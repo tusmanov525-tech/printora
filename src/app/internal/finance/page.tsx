@@ -1,21 +1,25 @@
 import FinancePanel from "./FinancePanel";
+import FinanceTabs from "./FinanceTabs";
+import FinanceReportView from "./FinanceReportView";
 import Icon from "@/components/Icon";
 import { requireInternal } from "@/lib/auth/server";
 import { hasPermission } from "@/lib/auth/permissions";
-import { financeRange, getFinance, todayYmd } from "@/lib/services/finance";
+import { financeRange, financeReport, getFinance, todayYmd } from "@/lib/services/finance";
+import { normalizeRange } from "@/lib/services/salesReport";
 import { t } from "@/i18n";
 
 export const dynamic = "force-dynamic";
-/** PO 18.11.2026 (022): «Moliya» — Kassa, Kirim, Chiqim. */
-export default async function FinancePage({ searchParams }: { searchParams: Promise<{ tab?: string; from?: string; to?: string }> }) {
+/** PO 18.11.2026 (022): «Moliya» — Kassa, Kirim, Chiqim, Hisobot. */
+export default async function FinancePage({ searchParams }: { searchParams: Promise<{ tab?: string; from?: string; to?: string; group?: string }> }) {
   const s = await requireInternal("finance.view");
   const sp = await searchParams;
+  const ctx = { zone: "internal" as const, userId: s.userId };
+  const head = <div className="page-head"><h1 className="staff-h1"><Icon name="wallet" size={26} />{t("fin.title")}</h1></div>;
+  if (sp.tab === "report") {
+    const r = await financeReport(ctx, normalizeRange(sp));
+    return <>{head}<FinanceTabs tab="report" from={r.range.from} to={r.range.to} /><FinanceReportView r={r} today={todayYmd()} /></>;
+  }
   const tab = sp.tab === "income" || sp.tab === "expense" ? sp.tab : "cash";
-  const data = await getFinance({ zone: "internal", userId: s.userId }, financeRange(sp));
-  return (
-    <>
-      <div className="page-head"><h1 className="staff-h1"><Icon name="wallet" size={26} />{t("fin.title")}</h1></div>
-      <FinancePanel data={data} tab={tab} canManage={hasPermission(s, "finance.manage")} today={todayYmd()} />
-    </>
-  );
+  const data = await getFinance(ctx, financeRange(sp));
+  return <>{head}<FinancePanel data={data} tab={tab} canManage={hasPermission(s, "finance.manage")} today={todayYmd()} /></>;
 }

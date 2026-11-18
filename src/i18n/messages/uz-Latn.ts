@@ -241,7 +241,9 @@ const uzLatn = {
     },
   },
   fin: {
-    nav: "Moliya", title: "Moliya", tabCash: "Kassa", tabIncome: "Kirim", tabExpense: "Chiqim",
+    nav: "Moliya", title: "Moliya", tabCash: "Kassa", tabIncome: "Kirim", tabExpense: "Chiqim", tabReport: "Hisobot",
+    profit: "Foyda", loss: "Zarar", profitRule: "Kirim − chiqim. Kassalar orasidagi o‘tkazma va boshlang‘ich qoldiq hisobga kirmaydi.",
+    chartTitle: "Foyda", expenseByCategory: "Chiqim turlari bo‘yicha", incomeBySource: "Kirim qayerdan",
     acc: { CASH: "Naqd pul", BANK: "Bank hisobi", CARD: "Karta" },
     totalCash: "Hammasi bo‘lib", openingWas: "Boshlang‘ich qoldiq: {sum}", enterOpening: "Boshlang‘ich qoldiqni kiritish",
     cashHint: "Kassadagi pul = boshlang‘ich qoldiq + mijozlar to‘lovlari + boshqa kirim − chiqim ± kassalar orasidagi o‘tkazmalar. Mijoz to‘lovi qaysi usulda kiritilgan bo‘lsa (naqd, bank, karta), o‘sha kassaga tushadi.",

@@ -8,6 +8,7 @@ import { formatUZS } from "@/lib/money";
 import { formatDate } from "@/lib/date";
 import { t } from "@/i18n";
 import type { AccountCode, Entry, FinanceData } from "@/lib/services/finance";
+import FinanceTabs from "./FinanceTabs";
 
 type Tab = "cash" | "income" | "expense";
 const ACCOUNTS: AccountCode[] = ["CASH", "BANK", "CARD"];
@@ -24,11 +25,6 @@ export default function FinancePanel({ data, tab, canManage, today }: { data: Fi
   const [voiding, setVoiding] = useState<{ id: string; reason: string } | null>(null);
   const [newCat, setNewCat] = useState("");
 
-  const q = (next: Partial<{ tab: Tab; from: string; to: string }>) => {
-    const p = new URLSearchParams({ tab, from: data.range.from, to: data.range.to, ...next });
-    if (p.get("tab") === "cash") p.delete("tab");
-    return `/internal/finance?${p}`;
-  };
   async function send(body: Record<string, unknown>, after?: () => void) {
     setBusy(true); setMsg(null);
     const r = await callApi("/api/v1/internal/finance", body);
@@ -131,11 +127,7 @@ export default function FinancePanel({ data, tab, canManage, today }: { data: Fi
 
   return (
     <>
-      <div className="staff-tabs" role="tablist">
-        <Link role="tab" aria-selected={tab === "cash"} className={`tab-btn${tab === "cash" ? " active" : ""}`} href={q({ tab: "cash" })}><Icon name="wallet" size={18} />{t("fin.tabCash")}</Link>
-        <Link role="tab" aria-selected={tab === "income"} className={`tab-btn${tab === "income" ? " active" : ""}`} href={q({ tab: "income" })}><Icon name="plus" size={18} />{t("fin.tabIncome")}</Link>
-        <Link role="tab" aria-selected={tab === "expense"} className={`tab-btn accent${tab === "expense" ? " active" : ""}`} href={q({ tab: "expense" })}>− {t("fin.tabExpense")}</Link>
-      </div>
+      <FinanceTabs tab={tab} from={data.range.from} to={data.range.to} />
       {msg && <div className={`alert ${msg.kind}`} role="status">{msg.text}</div>}
 
       {tab === "cash" && (<>
