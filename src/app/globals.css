@@ -762,3 +762,38 @@ a.btn.tg-btn { background: #229ED9; color: #fff; }
   .nav-items-mobile { display: flex; flex-wrap: wrap; gap: 4px; flex-basis: 100%; padding-top: 6px; border-top: 1px solid rgba(255,255,255,.1); }
   .nav-items-mobile a { white-space: nowrap; padding: 6px 10px; font-size: 14px; }
 }
+
+/* ===== PO 18.11.2026: design variant A — light menu, coloured section icons, brand-blue accents =====
+   (comes last so it wins over the older dark styles above) */
+:root { --bg: #f5f7fb; --side-ink: #2b3648; --side-muted: #8a94a6; --side-hover: #f1f4f9; --line-soft: #e8ecf2;
+  --sec-home: #0679b3; --sec-sales: #e80675; --sec-production: #0592d7; --sec-money: #18794e; --sec-manage: #b88a00;
+  --hero-grad: linear-gradient(135deg, #0679b3 0%, #0592d7 100%); }
+.admin-side { background: #fff; color: var(--side-ink); border-right: 1px solid var(--line-soft); }
+.admin-logo { background: transparent; padding: 6px 8px; }
+.admin-nav a, .nav-head { color: var(--side-ink); }
+.admin-nav a:hover, .nav-head:hover { background: var(--side-hover); color: var(--ink); }
+.admin-nav a.active { background: var(--primary); color: #fff; box-shadow: 0 2px 8px rgba(6, 121, 179, .25); }
+.admin-nav a.nav-top { color: var(--side-ink); }
+.admin-nav a.nav-top.active { color: #fff; }
+.nav-head.has-active { color: var(--ink); }
+.nav-caret { color: var(--side-muted); }
+.nav-items { border-left-color: var(--line-soft); }
+.admin-side-foot { color: var(--side-muted); }
+.sec-home > a > svg, .sec-home .nav-head > svg { color: var(--sec-home); }
+.sec-sales .nav-head > svg, .sec-sales .nav-items svg { color: var(--sec-sales); }
+.sec-production .nav-head > svg, .sec-production .nav-items svg { color: var(--sec-production); }
+.sec-money .nav-head > svg, .sec-money .nav-items svg { color: var(--sec-money); }
+.sec-manage .nav-head > svg, .sec-manage .nav-items svg { color: var(--sec-manage); }
+.admin-nav a.active svg { color: #fff !important; }
+.admin-top { border-bottom-color: var(--line-soft); }
+@media (max-width: 900px) {
+  .admin-side { border-right: 0; border-bottom: 1px solid var(--line-soft); }
+  .nav-sec.m-open .nav-head { background: var(--primary-soft); color: var(--primary-strong); }
+  .nav-items-mobile { border-top-color: var(--line-soft); }
+}
+/* big highlighted cards and the store greeting: brand blue instead of near-black */
+.kpi-big:first-child, .fin-total { background: var(--hero-grad); }
+.kpi-big:first-child .kpi-label, .kpi-big:first-child .small { color: #d7ecf8; }
+.hero { background: var(--hero-grad); }
+.hero::after { background: radial-gradient(circle, rgba(232, 6, 117, .35), transparent 70%); }
+.hero-sub { color: #e3f2fb; }

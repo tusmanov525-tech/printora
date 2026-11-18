@@ -38,11 +38,11 @@ export default function AdminNav({ groups, label }: { groups: NavGroup[]; label:
   return (
     <nav className="admin-nav" aria-label={label}>
       {groups.map((g) => {
-        if (g.items.length === 1) return <div key={g.key} className="nav-sec">{link(g.items[0], "nav-top")}</div>;
+        if (g.items.length === 1) return <div key={g.key} className={`nav-sec sec-${g.key}`}>{link(g.items[0], "nav-top")}</div>;
         const isOpen = open.includes(g.key);
         const has = g.key === current;
         return (
-          <div key={g.key} className={`nav-sec${isOpen ? " open" : ""}${mobileOpen === g.key ? " m-open" : ""}`}>
+          <div key={g.key} className={`nav-sec sec-${g.key}${isOpen ? " open" : ""}${mobileOpen === g.key ? " m-open" : ""}`}>
             <button type="button" className={`nav-head${has ? " has-active" : ""}`} aria-expanded={isOpen} onClick={() => toggle(g.key)}>
               <Icon name={g.icon} /><span>{g.label}</span><span className="nav-caret" aria-hidden>›</span>
             </button>
