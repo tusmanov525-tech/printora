@@ -21,7 +21,7 @@ export default function AdminNav({ groups, label }: { groups: NavGroup[]; label:
     if (!onPage) return false;
     if (i.tab === undefined) return true;
     const cur = sp.get("tab") ?? "";
-    return i.tab === "" ? !["income", "expense", "report"].includes(cur) : cur === i.tab;
+    return i.tab === "" ? cur === "" || cur === "cash" : cur === i.tab;
   };
   const current = groups.find((g) => g.items.some(isActive))?.key ?? null;
   const [open, setOpen] = useState<string[]>(current ? [current] : []);

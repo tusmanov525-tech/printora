@@ -40,6 +40,8 @@ export const TABLE_CHECKS = {
   staff_archive: "select count(*) from staff_archive a join users u on u.id = a.user_id where not u.is_test",
   staff_positions: null, // positions and their rights (configuration)
   finance_entries: "select count(*) from finance_entries where not is_test",
+  wh_moves: "select count(*) from wh_moves where not is_test",
+  wh_items: null, // 023: warehouse item list (materials and links to catalogue books)
   finance_accounts: null, finance_categories: null, // 022: cash boxes and income/expense types (configuration)
   telegram_settings: null, // bot settings (files chat id), no business data
   book_requests: "select count(*) from book_requests r join organizations g on g.id = r.org_id where not g.is_test",
