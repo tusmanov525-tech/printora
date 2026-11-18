@@ -161,7 +161,7 @@ describe("cancelling: an order with active payments cannot be cancelled", () => 
       await db.query("update orders set status = 'CANCELLED' where id = $1", [id]);
     }), PG.check("orders_no_cancel_with_payments"));
     await voidPayment(I(), p.id, "buyurtma bekor qilinadi");
-    expect(await move(id, "CONFIRMED", "CANCELLED", "mijoz voz kechdi")).toEqual({ status: "CANCELLED" });
+    expect(await move(id, "CONFIRMED", "CANCELLED", "mijoz voz kechdi")).toMatchObject({ status: "CANCELLED" });
     expect((await listDebts(I())).find((d) => d.orgId === f.orgA)!.billedTiyin).toBe(0);
   });
 });

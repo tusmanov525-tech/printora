@@ -16,6 +16,8 @@ export interface WhItem {
   id: string; kind: WhKind; name: string; unit: string; minQty: number; stock: number; low: boolean; isActive: boolean; subject: string | null;
   /** 025: usage rule — one unit is enough for yieldQty pages / books; latest purchase price per unit */
   basis: "PAGE" | "BOOK" | null; yieldQty: number | null; unitPriceTiyin: number | null;
+  /** 029: sheets in one unit (1 pachka = 500 varaq) — used when printing takes paper */
+  sheetsPerUnit: number | null;
 }
 export interface WhMove {
   id: string; itemId: string; itemName: string; unit: string; kind: "IN" | "OUT" | "ADJUST"; qty: number; counted: number | null;
@@ -50,7 +52,7 @@ export async function getWarehouse(ctx: Ctx, kind: WhKind): Promise<WarehouseDat
   return withContext(ctx, async (db) => {
     const it = await db.query(
       `select i.id, i.kind, coalesce(i.name, regexp_replace(b.title, '\\s*\\(TEST\\)$', '')) as name, coalesce(i.unit, 'dona') as unit, i.min_qty, i.is_active,
-              b.subject, wh_stock(i.id, $1) as stock, i.usage_basis, i.usage_yield,
+              b.subject, wh_stock(i.id, $1) as stock, i.usage_basis, i.usage_yield, i.sheets_per_unit,
               (select m.cost_tiyin::numeric / m.qty from wh_moves m where m.item_id = i.id and m.kind = 'IN' and m.cost_tiyin is not null
                   and m.voided_at is null and m.is_test = $1 order by m.move_date desc, m.id desc limit 1) as unit_price
          from wh_items i left join books b on b.id = i.book_id
@@ -59,7 +61,8 @@ export async function getWarehouse(ctx: Ctx, kind: WhKind): Promise<WarehouseDat
     const all: WhItem[] = it.rows.map((r) => {
       const stock = n(r.stock), minQty = n(r.min_qty);
       return { id: r.id, kind: r.kind, name: r.name, unit: r.unit, minQty, stock, low: r.is_active && minQty > 0 && stock <= minQty, isActive: r.is_active, subject: r.subject ?? null,
-        basis: r.usage_basis ?? null, yieldQty: r.usage_yield != null ? n(r.usage_yield) : null, unitPriceTiyin: r.unit_price != null ? n(r.unit_price) : null };
+        basis: r.usage_basis ?? null, yieldQty: r.usage_yield != null ? n(r.usage_yield) : null, unitPriceTiyin: r.unit_price != null ? n(r.unit_price) : null,
+        sheetsPerUnit: r.sheets_per_unit != null ? n(r.sheets_per_unit) : null };
     });
     const items = all.filter((i) => i.kind === kind).sort((a, b) => Number(b.isActive) - Number(a.isActive) || a.name.localeCompare(b.name));
     const mv = await db.query(
@@ -163,7 +166,8 @@ export const warehouseAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("addBook"), bookId: z.string().uuid("Kitobni tanlang"), minQty: qty0 }),
   z.object({ action: z.literal("editItem"), id: z.string().uuid(), minQty: qty0, isActive: z.boolean(),
     // 025: usage rule for the cost price — "" = none
-    usageBasis: z.enum(["PAGE", "BOOK", ""]).optional(), usageYield: z.union([z.string(), z.number()]).optional() }),
+    usageBasis: z.enum(["PAGE", "BOOK", ""]).optional(), usageYield: z.union([z.string(), z.number()]).optional(),
+    sheetsPerUnit: z.union([z.string(), z.number()]).optional() }),
   // 024: who it came from — a supplier from the list, or a new one; paid now (toFinance) or on credit (PRINTORA's debt)
   z.object({ action: z.literal("in"), itemId: z.string().uuid(), qty, date, supplierId: z.string().uuid().optional(),
     newSupplier: z.object({ name: z.string().trim().min(2, "Yetkazib beruvchi nomi — kamida 2 belgi").max(120), phone: text(30) }).optional(),
@@ -236,6 +240,11 @@ export async function applyWarehouseAction(ctx: Ctx, a: WarehouseAction, opts: {
               y = Number(s);
             }
             await db.query("update wh_items set usage_basis = $2, usage_yield = $3 where id = $1", [a.id, a.usageBasis || null, y]);
+          }
+          if (a.sheetsPerUnit !== undefined && it.kind === "MATERIAL") {
+            const s = String(a.sheetsPerUnit).replace(/\s/g, "").replace(",", ".");
+            if (s !== "" && (!/^\d{1,7}(\.\d{1,3})?$/.test(s) || Number(s) <= 0)) throw new WarehouseError("invalid", "«Nechta varaq» sonini to‘g‘ri kiriting (masalan: 500)");
+            await db.query("update wh_items set sheets_per_unit = $2 where id = $1", [a.id, s === "" ? null : Number(s)]);
           }
           await log("item_edit", "wh_items", a.id, { min_qty: a.minQty, is_active: a.isActive, usage_basis: a.usageBasis ?? null });
           break;

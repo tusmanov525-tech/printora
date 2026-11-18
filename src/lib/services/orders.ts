@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { withContext, type Ctx } from "@/lib/db";
 import { audit } from "@/lib/audit";
+import { takePaperForOrder } from "@/lib/services/paperOut";
 import { orderCode } from "@/lib/orderNumber";
 import { DEBT_STATUSES } from "@/lib/services/payments";
 import { normalizePhone } from "@/lib/phone";
@@ -96,7 +97,7 @@ export type StatusInput = z.infer<typeof statusInput>;
  * was changed meanwhile, nothing is written and status_conflict is returned (no lost updates).
  * The database checks the transition again and writes the history row itself (trigger).
  */
-export async function changeOrderStatus(ctx: Ctx, id: string, input: StatusInput): Promise<{ status: OrderStatus }> {
+export async function changeOrderStatus(ctx: Ctx, id: string, input: StatusInput): Promise<{ status: OrderStatus; warnings: string[] }> {
   if (ctx.zone !== "internal") throw new OrderError("status_not_allowed", "Holatni faqat PRINTORA xodimi o‘zgartiradi");
   if (!STATUS_FLOW[input.from].includes(input.to)) throw new OrderError("status_not_allowed", "Bu holatga o‘tkazib bo‘lmaydi");
   if (input.to === "DELIVERED" && (input.note ?? "").length < MIN_RECEIPT_NOTE) {
@@ -125,7 +126,20 @@ export async function changeOrderStatus(ctx: Ctx, id: string, input: StatusInput
       zone: ctx.zone, actorUserId: ctx.userId, orgId: r.rows[0].org_id, action: "order.status", entity: "order", entityId: id,
       details: { code: orderCode(r.rows[0].order_prefix, r.rows[0].org_number), from: input.from, to: input.to, note: input.note },
     });
-    return { status: input.to };
+    // 029 (PO 19.11.2026): printing starts → the paper leaves the warehouse; a problem there never stops the order
+    let warnings: string[] = [];
+    if (input.to === "PRINTING") {
+      await db.query("savepoint paper_out");
+      try {
+        warnings = await takePaperForOrder(db, ctx, id, orderCode(r.rows[0].order_prefix, r.rows[0].org_number));
+        await db.query("release savepoint paper_out");
+      } catch (e) {
+        await db.query("rollback to savepoint paper_out");
+        console.warn("paper out failed:", (e as Error).message);
+        warnings = ["Qog‘ozni ombordan avtomatik chiqim qilib bo‘lmadi — Omborda qo‘lda «Chiqim» qiling."];
+      }
+    }
+    return { status: input.to, warnings };
   });
 }
 

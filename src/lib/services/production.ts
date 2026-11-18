@@ -10,6 +10,8 @@ export interface QueueOrder {
   id: string; code: string; orgName: string; status: "CONFIRMED" | "PRINTING";
   /** when the order entered its current status (waiting since) */
   since: Date; createdAt: Date; note: string | null; copies: number;
+  /** 029: paper that was short in the warehouse when printing started */
+  paperShort: string[];
   items: { title: string; quantity: number }[];
 }
 export interface BookTotal { title: string; copies: number; orders: number }
@@ -28,11 +30,15 @@ export async function getProductionQueue(ctx: Ctx): Promise<{ waiting: QueueOrde
     const ids = o.rows.map((r) => r.id as string);
     const items = ids.length ? (await db.query(
       "select order_id, title_snapshot, quantity, paper_name, format_code from order_items where order_id = any($1::uuid[]) order by title_snapshot", [ids])).rows : [];
+    const short = ids.length ? (await db.query(
+      `select w.order_id, i.name, i.unit, w.needed - w.taken as missing from wh_order_paper w join wh_items i on i.id = w.item_id
+        where w.order_id = any($1::uuid[]) and w.taken < w.needed`, [ids])).rows : [];
     const orders: QueueOrder[] = o.rows.map((r) => {
       const mine = items.filter((i) => i.order_id === r.id).map((i) => ({ title: clean(i.title_snapshot as string) + (i.format_code ? ` · ${i.format_code}` : "") + (i.paper_name ? ` · ${i.paper_name}` : ""), quantity: i.quantity as number })); // 026: the paper matters at the press
       return {
         id: r.id, code: orderCode(r.order_prefix, r.org_number), orgName: r.org_name, status: r.status, since: r.since, createdAt: r.created_at,
         note: r.note ?? null, items: mine, copies: mine.reduce((s, i) => s + i.quantity, 0),
+        paperShort: short.filter((x) => x.order_id === r.id).map((x) => `${x.name}: ${Number(x.missing).toLocaleString("ru-RU").replace(/\u00a0/g, " ")} ${x.unit}`),
       };
     });
     const totals = (list: QueueOrder[]): BookTotal[] => {

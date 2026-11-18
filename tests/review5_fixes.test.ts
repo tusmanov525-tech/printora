@@ -52,7 +52,7 @@ describe("K-23 → PO 13.11.2026 (012): DELIVERED only with a receipt confirmati
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("ALLOW_UNVERIFIED_DELIVERY", "");
     const id = await readyOrder();
-    expect(await move(id, "READY", "DELIVERED", "Mijoz telefonda tasdiqladi")).toEqual({ status: "DELIVERED" });
+    expect(await move(id, "READY", "DELIVERED", "Mijoz telefonda tasdiqladi")).toMatchObject({ status: "DELIVERED" });
     expect((await getOrder(I(), id))!.receipt).toMatchObject({ via: "STAFF", note: "Mijoz telefonda tasdiqladi", by: "Admin" });
   });
 
@@ -66,7 +66,7 @@ describe("K-23 → PO 13.11.2026 (012): DELIVERED only with a receipt confirmati
 
   it("other transitions need no note", async () => {
     const id = await myOrder();
-    expect(await move(id, "NEW", "CONFIRMED")).toEqual({ status: "CONFIRMED" });
+    expect(await move(id, "NEW", "CONFIRMED")).toMatchObject({ status: "CONFIRMED" });
   });
 });
 

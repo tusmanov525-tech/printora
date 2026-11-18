@@ -13,6 +13,7 @@ export default function OrderStatusActions({ orderId, status, next }: { orderId:
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [warnings, setWarnings] = useState<string[]>([]);
   const [form, setForm] = useState<null | "CANCELLED" | "DELIVERED">(null);
   const [reason, setReason] = useState("");
   const forward = next.filter((s) => s !== "CANCELLED");
@@ -20,13 +21,14 @@ export default function OrderStatusActions({ orderId, status, next }: { orderId:
 
   async function change(to: OrderStatus, note?: string) {
     setBusy(true); setError(null);
-    const r = await callApi(`/api/v1/internal/orders/${orderId}/status`, { from: status, to, note });
+    const r = await callApi<{ warnings?: string[] }>(`/api/v1/internal/orders/${orderId}/status`, { from: status, to, note });
     setBusy(false);
     if (!r.ok) {
       const d = r.error.details && r.error.code === "validation" ? Object.values(r.error.details).flat()[0] : null;
       return setError(d ?? r.error.message);
     }
     setForm(null); setReason("");
+    setWarnings(r.data.warnings ?? []); // PO 19.11.2026: short paper is reported, printing is not stopped
     // drop "?created=1" (the "order received" notice) and reload the server data
     router.replace(window.location.pathname);
     router.refresh();
@@ -39,6 +41,7 @@ export default function OrderStatusActions({ orderId, status, next }: { orderId:
     <div className="status-actions">
       <h2>{t("orders.statusTitle")}</h2>
       {error && <div className="alert error" role="alert">{error}</div>}
+      {warnings.map((w, k) => <div key={k} className="alert dev" role="status">{w}</div>)}
       {!form && (
         <div className="status-buttons">
           {forward.map((s) => (

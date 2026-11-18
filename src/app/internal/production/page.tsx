@@ -44,6 +44,7 @@ function Card({ o, canManage, canOpen }: { o: QueueOrder; canManage: boolean; ca
         {o.items.map((i, k) => <li key={k}><span>{i.title}</span><strong>{i.quantity}</strong></li>)}
       </ul>
       {o.note && <p className="small muted note-text prod-note">{o.note}</p>}
+      {o.paperShort.length > 0 && <p className="small owed prod-note">{t("paperOut.short")}: {o.paperShort.join(", ")}</p>}
       {canManage && (o.status === "CONFIRMED"
         ? <QueueAction orderId={o.id} from="CONFIRMED" to="PRINTING" label={t("orders.statusActions.PRINTING")} />
         : <QueueAction orderId={o.id} from="PRINTING" to="READY" label={t("orders.statusActions.READY")} />)}

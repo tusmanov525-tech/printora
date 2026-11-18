@@ -25,7 +25,7 @@ describe("step 3: the normal path, recorded in history and audit", () => {
   it("NEW → CONFIRMED → PRINTING → READY → DELIVERED by PRINTORA staff", async () => {
     const id = await myOrder();
     const path: OrderStatus[] = ["NEW", "CONFIRMED", "PRINTING", "READY", "DELIVERED"];
-    for (let k = 1; k < path.length; k++) expect(await move(id, path[k - 1], path[k])).toEqual({ status: path[k] });
+    for (let k = 1; k < path.length; k++) expect(await move(id, path[k - 1], path[k])).toMatchObject({ status: path[k] });
     const o = (await getOrder(I(), id))!;
     expect(o.status).toBe("DELIVERED");
     expect(o.history.map((h) => [h.from, h.to, h.by])).toEqual([

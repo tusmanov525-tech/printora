@@ -258,6 +258,9 @@ const uzLatn = {
     costNote: "Qog‘oz retseptga yozilmaydi — tannarx tavsiya qilingan qog‘oz bo‘yicha; buyurtmada mijoz tanlagani bo‘yicha.",
     choose: "Qog‘oz", plus: "+{sum}",
   },
+  paperOut: {
+    title: "Ombordan qog‘oz", sheets: "varaq", taken: "chiqim qilindi {n} {unit}", missing: "yetmadi {n} {unit}", done: "ombordan chiqim qilindi", short: "Omborda qog‘oz yetmadi",
+  },
   check: {
     tab: "Sarf tekshiruvi", copies: "Shu davrda chop etilgan kitoblar", pages: "jami {n} bet",
     hint: "Retsept bo‘yicha qancha ketishi kerak edi va omborda haqiqatda qancha ketdi. Haqiqiy sarf = «Chiqim» + «Sanash»da chiqqan kamomad. To‘g‘ri chiqishi uchun oy oxirida omborni sanang. Kitob buyurtmasi «Tayyor» bo‘lgan kuni chop etilgan deb hisoblanadi.",
@@ -283,6 +286,8 @@ const uzLatn = {
     rule: "Sarf qoidasi (tannarx uchun)", ruleNone: "qoidasiz — kitobga butun birlik ketadi", rulePage: "bet chop etadi", ruleBook: "kitobga yetadi", ruleYield: "Nechtaga yetadi",
     ruleHint: "Masalan: 1 kartrij ≈ 10 000 bet; 1 pachka qog‘oz (500 varaq, ikki tomonlama) ≈ 1 000 bet; 1 kg kley ≈ 250 kitob. Muqova kabi narsalar uchun «qoidasiz» qoldiring.",
     pages: "bet", books: "kitob", lastPrice: "oxirgi narx: {price} / {unit}",
+    sheetsLabel: "Qog‘oz bo‘lsa: 1 {unit}da", sheetsWord: "varaq",
+    sheetsHint: "Kitob bosmaga berilganda qog‘oz shu son bo‘yicha ombordan o‘zi chiqim qilinadi (A4: bet ÷ 2, A5: bet ÷ 4, qoldiq bo‘lsa +1 varaq). Masalan: 1 pachka = 500 varaq. Mahsulot varaqda hisoblansa — 1.",
     nav: "Ombor", title: "Ombor", tabMaterials: "Mahsulotlar", tabBooks: "Tayyor kitoblar", tabDebts: "Mahsulotdan qarzlar",
     chooseSupplier: "Kimdan olindi — tanlang", supplierNoneBook: "O‘zimiz chop etdik", newSupplier: "Yangi yetkazib beruvchi", supplierName: "Yetkazib beruvchi nomi",
     costRequired: "Jami narxi (so‘m)", costOptional: "Jami narxi (so‘m, ixtiyoriy)", onCredit: "Qarzga",
