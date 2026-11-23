@@ -4,6 +4,7 @@ import { requireInternal } from "@/lib/auth/server";
 import { monthEnd, monthName, normalizeRange, periodLabel, salesReport, todayYmd, type Group } from "@/lib/services/salesReport";
 import { formatUZS } from "@/lib/money";
 import { t } from "@/i18n";
+import { DateField } from "@/components/DateField";
 
 export const dynamic = "force-dynamic";
 const qs = (from: string, to: string, group: Group) => `?from=${from}&to=${to}&group=${group}`;
@@ -34,8 +35,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
 
       <section className="card report-filter">
         <form action="/internal/reports" className="report-form">
-          <div className="field"><label htmlFor="rf-from">{t("rep.from")}</label><input id="rf-from" type="date" name="from" defaultValue={range.from} max={today} /></div>
-          <div className="field"><label htmlFor="rf-to">{t("rep.to")}</label><input id="rf-to" type="date" name="to" defaultValue={range.to} max={today} /></div>
+          <div className="field"><label htmlFor="rf-from">{t("rep.from")}</label><DateField id="rf-from" name="from" defaultValue={range.from} max={today} /></div>
+          <div className="field"><label htmlFor="rf-to">{t("rep.to")}</label><DateField id="rf-to" name="to" defaultValue={range.to} max={today} /></div>
           <div className="field"><label htmlFor="rf-group">{t("rep.groupBy")}</label>
             <select id="rf-group" name="group" defaultValue={range.group}>{groups.map((g) => <option key={g} value={g}>{t(`rep.group.${g}`)}</option>)}</select></div>
           <button className="btn">{t("rep.show")}</button>

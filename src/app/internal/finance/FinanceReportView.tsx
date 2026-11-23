@@ -4,6 +4,7 @@ import { formatUZS } from "@/lib/money";
 import { monthEnd, monthName, periodLabel, type Group } from "@/lib/services/salesReport";
 import type { FinanceReport } from "@/lib/services/finance";
 import { t } from "@/i18n";
+import { DateField } from "@/components/DateField";
 
 const qs = (from: string, to: string, group: Group) => `/internal/finance?tab=report&from=${from}&to=${to}&group=${group}`;
 
@@ -22,8 +23,8 @@ export default function FinanceReportView({ r, today }: { r: FinanceReport; toda
       <section className="card report-filter">
         <form action="/internal/finance" className="report-form">
           <input type="hidden" name="tab" value="report" />
-          <div className="field"><label htmlFor="fr-from">{t("rep.from")}</label><input id="fr-from" type="date" name="from" defaultValue={range.from} max={today} /></div>
-          <div className="field"><label htmlFor="fr-to">{t("rep.to")}</label><input id="fr-to" type="date" name="to" defaultValue={range.to} max={today} /></div>
+          <div className="field"><label htmlFor="fr-from">{t("rep.from")}</label><DateField id="fr-from" name="from" defaultValue={range.from} max={today} /></div>
+          <div className="field"><label htmlFor="fr-to">{t("rep.to")}</label><DateField id="fr-to" name="to" defaultValue={range.to} max={today} /></div>
           <div className="field"><label htmlFor="fr-group">{t("rep.groupBy")}</label>
             <select id="fr-group" name="group" defaultValue={range.group}>{groups.map((g) => <option key={g} value={g}>{t(`rep.group.${g}`)}</option>)}</select></div>
           <button className="btn">{t("rep.show")}</button>

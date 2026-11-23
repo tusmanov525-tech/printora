@@ -9,6 +9,7 @@ import { formatDate } from "@/lib/date";
 import { t } from "@/i18n";
 import type { AccountCode, Entry, FinanceData } from "@/lib/services/finance";
 import FinanceTabs from "./FinanceTabs";
+import { DateField } from "@/components/DateField";
 
 type Tab = "cash" | "income" | "expense";
 const ACCOUNTS: AccountCode[] = ["CASH", "BANK", "CARD"];
@@ -62,7 +63,7 @@ export default function FinancePanel({ data, tab, canManage, today }: { data: Fi
         <div className="field"><label htmlFor="fin-sum">{t("fin.amount")}</label>
           <input id="fin-sum" type="text" inputMode="decimal" placeholder="0" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></div>
         <div className="field"><label htmlFor="fin-date">{t("fin.date")}</label>
-          <input id="fin-date" type="date" max={today} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></div>
+          <DateField id="fin-date" max={today} value={f.date} onChange={(v) => setF({ ...f, date: v })} /></div>
       </div>
       <div className="field"><label htmlFor="fin-note">{t("fin.note")}</label>
         <input id="fin-note" type="text" maxLength={500} placeholder={t(`fin.notePh.${form}`)} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></div>
@@ -87,8 +88,8 @@ export default function FinancePanel({ data, tab, canManage, today }: { data: Fi
   const period = (
     <form className="fin-period" action="/internal/finance">
       <input type="hidden" name="tab" value={tab} />
-      <div className="field"><label htmlFor="fin-from">{t("rep.from")}</label><input id="fin-from" type="date" name="from" defaultValue={data.range.from} max={today} /></div>
-      <div className="field"><label htmlFor="fin-to2">{t("rep.to")}</label><input id="fin-to2" type="date" name="to" defaultValue={data.range.to} max={today} /></div>
+      <div className="field"><label htmlFor="fin-from">{t("rep.from")}</label><DateField id="fin-from" name="from" defaultValue={data.range.from} max={today} /></div>
+      <div className="field"><label htmlFor="fin-to2">{t("rep.to")}</label><DateField id="fin-to2" name="to" defaultValue={data.range.to} max={today} /></div>
       <button className="btn secondary">{t("rep.show")}</button>
     </form>
   );

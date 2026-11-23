@@ -2,6 +2,7 @@ import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import { t } from "@/i18n";
 import { localTestMode, publicDemoActive } from "@/lib/testMode";
+import { AntdProvider } from "@/components/AntdProvider";
 
 export const metadata: Metadata = {
   title: "PRINTORA — Kitob buyurtmalari",
@@ -25,7 +26,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           : localTestMode()
           ? <div className="test-banner test-mode" role="status"><strong>{t("app.testModeOn")}</strong> {t("app.testModeDetail")}</div>
           : process.env.NODE_ENV !== "production" && <div className="test-banner">{t("app.testBanner")}</div>}
-        {children}
+        <AntdProvider>{children}</AntdProvider>
       </body>
     </html>
   );

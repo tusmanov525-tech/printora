@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { callApi } from "@/components/api";
 import { formatUZS } from "@/lib/money";
 import { t } from "@/i18n";
+import { DateField } from "@/components/DateField";
 import type { AdminItem, AdminRule } from "@/lib/services/pricing";
 
 const dmy = (ymd: string) => `${ymd.slice(8, 10)}.${ymd.slice(5, 7)}.${ymd.slice(0, 4)}`;
@@ -57,8 +58,8 @@ export default function TariffEditor({ items, rules, today }: { items: AdminItem
                     </td>
                     <td data-label={t("calc.newPrice")}><input type="text" inputMode="numeric" placeholder={t("calc.som")} aria-label={`${t("calc.newPrice")}: ${i.name}`} value={d(i.id).price}
                       onChange={(e) => setDraft({ ...draft, [i.id]: { ...d(i.id), price: e.target.value } })} /></td>
-                    <td data-label={t("calc.from")}><input type="date" min={today} aria-label={`${t("calc.from")}: ${i.name}`} value={d(i.id).from}
-                      onChange={(e) => setDraft({ ...draft, [i.id]: { ...d(i.id), from: e.target.value } })} /></td>
+                    <td data-label={t("calc.from")}><DateField min={today} aria-label={`${t("calc.from")}: ${i.name}`} value={d(i.id).from}
+                      onChange={(v) => setDraft({ ...draft, [i.id]: { ...d(i.id), from: v } })} /></td>
                     <td data-label="" className="tariff-actions">
                       <button type="button" className="btn" disabled={busy || !d(i.id).price.trim()}
                         onClick={() => send({ action: "setPrice", itemId: i.id, price: d(i.id).price, validFrom: d(i.id).from }, () => setDraft({ ...draft, [i.id]: { price: "", from: today } }))}>{t("books.save")}</button>

@@ -83,17 +83,36 @@ h2 { font-size: 17px; margin: 0 0 12px; }
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
 
 /* ---------- controls ---------- */
+/* Buttons and inputs in the Ant Design manner (PO 23.11.2026): soft drop shadow, coloured hover,
+   darker press, smooth transitions, focus ring. Same class names as before, so every page picks it up. */
+:root {
+  --ease: cubic-bezier(0.645, 0.045, 0.355, 1);
+  --primary-hover: #1b8ac4;
+  --primary-ring: rgba(6, 121, 179, 0.18);
+  --danger-hover: #cc3a2e;
+}
 .btn {
   appearance: none; border: 1px solid transparent; border-radius: 10px;
   padding: 10px 16px; font: inherit; font-weight: 600; cursor: pointer;
   background: var(--primary); color: var(--primary-ink);
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 42px;
+  box-shadow: 0 2px 0 rgba(6, 121, 179, 0.1);
+  transition: background-color 0.2s var(--ease), border-color 0.2s var(--ease), color 0.2s var(--ease), box-shadow 0.2s var(--ease), transform 0.1s var(--ease);
+  user-select: none;
 }
-.btn:hover { filter: brightness(1.06); text-decoration: none; }
-.btn:disabled { opacity: 0.55; cursor: default; filter: none; }
-.btn.secondary { background: var(--surface); color: var(--ink); border-color: var(--line); }
-.btn.ghost { background: transparent; color: var(--muted); padding: 6px 10px; min-height: 32px; font-weight: 500; }
+.btn:hover { background: var(--primary-hover); text-decoration: none; }
+.btn:active { background: var(--primary-strong); transform: translateY(1px); box-shadow: none; }
+.btn:disabled, .btn:disabled:hover, .btn:disabled:active {
+  background: var(--bg); color: #a3abb8; border-color: var(--line); box-shadow: none; cursor: not-allowed; transform: none;
+}
+.btn.secondary { background: var(--surface); color: var(--ink); border-color: var(--line); box-shadow: 0 2px 0 rgba(17, 25, 38, 0.02); }
+.btn.secondary:hover { color: var(--primary); border-color: var(--primary); background: var(--surface); }
+.btn.secondary:active { color: var(--primary-strong); border-color: var(--primary-strong); background: var(--primary-soft); }
+.btn.ghost { background: transparent; color: var(--muted); padding: 6px 10px; min-height: 32px; font-weight: 500; box-shadow: none; }
+.btn.ghost:hover { background: rgba(17, 25, 38, 0.05); color: var(--ink); }
+.btn.ghost:active { background: rgba(17, 25, 38, 0.1); }
 .btn.block { width: 100%; }
+.btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--primary-ring); }
 .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
 .field label { font-size: 13px; font-weight: 600; }
 .field .hint { font-size: 12px; color: var(--muted); }
@@ -101,8 +120,13 @@ h2 { font-size: 17px; margin: 0 0 12px; }
 input[type="text"], input[type="tel"], input[type="search"], input[type="date"], textarea, select {
   font: inherit; color: var(--ink); background: var(--surface);
   border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-height: 42px; width: 100%;
+  transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
 }
-input:focus, textarea:focus, select:focus, .btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; border-color: var(--primary); }
+input[type="text"]:hover, input[type="tel"]:hover, input[type="search"]:hover, textarea:hover, select:hover { border-color: var(--primary-hover); }
+input:focus, textarea:focus, select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-ring); }
+input[aria-invalid="true"], textarea[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--danger); }
+.date-field { width: 100%; }
+.date-field.ant-picker { min-height: 42px; }
 textarea { min-height: 90px; resize: vertical; }
 .check { display: flex; align-items: center; gap: 8px; font-size: 14px; margin-bottom: 14px; }
 .check input { width: 18px; height: 18px; accent-color: var(--primary); }
@@ -137,7 +161,9 @@ textarea { min-height: 90px; resize: vertical; }
 .filters form { flex: 1 1 260px; display: flex; gap: 8px; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 18px; }
 .chip { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 13px; }
-.chip:hover { text-decoration: none; border-color: var(--primary); }
+.chip { transition: border-color 0.2s var(--ease), color 0.2s var(--ease), background-color 0.2s var(--ease); }
+.chip:hover { text-decoration: none; border-color: var(--primary); color: var(--primary); }
+.chip.active:hover { color: #fff; }
 .chip.active { background: var(--primary); border-color: var(--primary); color: #fff; }
 .books { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 16px; }
 @media (min-width: 720px) { .books { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); } }
@@ -160,6 +186,8 @@ table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { font-size: 12px; color: var(--muted); font-weight: 600; background: var(--head-bg); white-space: nowrap; }
 tr:last-child td { border-bottom: 0; }
+tbody tr { transition: background-color 0.2s var(--ease); }
+tbody tr:hover > td { background: #f7f9fc; }
 td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .split { display: grid; grid-template-columns: 1fr; gap: 20px; align-items: start; }
 @media (min-width: 960px) { .split { grid-template-columns: 1fr 360px; } }
@@ -221,7 +249,8 @@ tr.clickable:hover td { background: var(--head-bg); }
 .side { display: flex; flex-direction: column; gap: 16px; }
 .status-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .status-buttons .btn { flex: 1 1 auto; }
-.btn.danger { background: var(--danger); color: #fff; }
+.btn.danger { background: var(--danger); color: #fff; box-shadow: 0 2px 0 rgba(180, 35, 24, 0.1); }
+.btn.danger:hover { background: var(--danger-hover); }
 .btn.secondary.danger { background: var(--surface); color: var(--danger); border-color: #f1c4bf; }
 .btn.secondary.danger:hover { background: var(--danger-soft); }
 .history h2, .status-actions h2 { font-size: 15px; }

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { callApi } from "@/components/api";
 import { t } from "@/i18n";
 import type { UsageCheck } from "@/lib/services/bookCost";
+import { DateField } from "@/components/DateField";
 
 const fq = (x: number) => new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(x).replace(/ /g, " ");
 
@@ -29,8 +30,8 @@ export default function UsageCheckPanel({ data, canManage, today, months }: {
       <section className="card report-filter">
         <form action="/internal/warehouse" className="report-form">
           <input type="hidden" name="tab" value="check" />
-          <div className="field"><label htmlFor="uc-from">{t("rep.from")}</label><input id="uc-from" type="date" name="from" defaultValue={data.from} max={today} /></div>
-          <div className="field"><label htmlFor="uc-to">{t("rep.to")}</label><input id="uc-to" type="date" name="to" defaultValue={data.to} max={today} /></div>
+          <div className="field"><label htmlFor="uc-from">{t("rep.from")}</label><DateField id="uc-from" name="from" defaultValue={data.from} max={today} /></div>
+          <div className="field"><label htmlFor="uc-to">{t("rep.to")}</label><DateField id="uc-to" name="to" defaultValue={data.to} max={today} /></div>
           <button className="btn">{t("rep.show")}</button>
         </form>
         <div className="report-quick">

@@ -5,6 +5,7 @@ import { callApi } from "@/components/api";
 import { formatDate, formatDateTime } from "@/lib/date";
 import { formatUZS } from "@/lib/money";
 import { t } from "@/i18n";
+import { DateField } from "@/components/DateField";
 
 interface P {
   id: string; amountTiyin: number; method: "CASH" | "BANK_TRANSFER" | "CARD"; paidOn: string; note: string | null; createdAt: Date | string;
@@ -112,8 +113,8 @@ export default function PaymentsPanel({ orderId, status, totalTiyin, inDebt, pai
             </div>
             <div className="field">
               <label htmlFor="pay-date">{t("payments.paidOn")}</label>
-              <input id="pay-date" type="date" value={form.paidOn} max={today()} aria-invalid={!!errors.paidOn}
-                onChange={(e) => setForm({ ...form, paidOn: e.target.value })} />
+              <DateField id="pay-date" value={form.paidOn} max={today()} aria-invalid={!!errors.paidOn}
+                onChange={(v) => setForm({ ...form, paidOn: v })} />
               {errors.paidOn && <span className="err">{errors.paidOn[0]}</span>}
             </div>
             <div className="field">
