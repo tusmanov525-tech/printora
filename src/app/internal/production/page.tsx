@@ -63,7 +63,7 @@ export default async function ProductionPage() {
   const canOpen = hasPermission(s, "orders.view"); // a production-only position sees no order page (amounts)
   // PO 25.11.2026: orders show their four stages — given to whom (031) and who did them
   const lw = await getLineWork({ zone: "internal", userId: s.userId }, [...q.printing, ...q.waiting].map((o) => o.id));
-  const canMark = hasPermission(s, "production.manage") || hasPermission(s, "payroll.manage");
+  const canMark = hasPermission(s, "production.assign") || hasPermission(s, "payroll.manage"); // 032
   const workOf = (id: string) => ({ lines: lw.lines.filter((l) => l.orderId === id), staff: lw.staff, canMark });
   return (
     <>

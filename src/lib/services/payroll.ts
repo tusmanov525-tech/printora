@@ -154,11 +154,11 @@ const PG: Record<string, [PayrollError["code"], string]> = {
 };
 const TASK_MANAGE: string[] = ["assignTask", "cancelTask", "returnTask", "approveTask"];
 
-/** who may do what: marking stages — production.manage; rates and salary — payroll.manage (+ finance.manage for paying) */
+/** who may do what (can.production = «Ish taqsimlash», production.assign, 032): giving, marking and approving work; rates and salary — payroll.manage (+ finance.manage for paying) */
 export async function applyPayrollAction(ctx: Ctx, a: PayrollAction, can: { production: boolean; payroll: boolean; finance: boolean }): Promise<void> {
   staffOnly(ctx);
   if ((a.action === "markStage" || a.action === "unmarkStage") && !can.production && !can.payroll) throw new PayrollError("forbidden", "Ruxsat yo‘q");
-  if (TASK_MANAGE.includes(a.action) && !can.production) throw new PayrollError("forbidden", "Ish berish va tasdiqlash — ishlab chiqarishni boshqarish huquqi kerak");
+  if (TASK_MANAGE.includes(a.action) && !can.production) throw new PayrollError("forbidden", "Ish berish va tasdiqlash uchun «Ish taqsimlash» huquqi kerak");
   if (a.action === "setRates" && !can.payroll) throw new PayrollError("forbidden", "Tariflarni faqat ish haqi huquqi bor xodim o‘zgartiradi");
   if ((a.action === "pay" || a.action === "voidPayment") && !(can.payroll && can.finance)) throw new PayrollError("forbidden", "Ish haqini to‘lash Moliyaga yoziladi — ish haqi va Moliya huquqlari kerak");
   const isTest = localTestMode();
@@ -272,7 +272,7 @@ export async function applyPayrollAction(ctx: Ctx, a: PayrollAction, can: { prod
             // the heads hear it: the Owner and those who manage production (not the worker themself)
             const heads = (await db.query(
               `select r.user_id from internal_roles r join users u on u.id = r.user_id left join staff_positions p on p.id = r.position_id
-                where u.status = 'ACTIVE' and r.user_id <> $1 and (p.is_owner or 'production.manage' = any(p.permissions))`,
+                where u.status = 'ACTIVE' and r.user_id <> $1 and (p.is_owner or 'production.assign' = any(p.permissions))`,
               [ctx.userId])).rows;
             for (const h of heads) tell(h.user_id, "done", { who: x.full_name, what: x.what }, `${base}/internal/production`);
           } else {

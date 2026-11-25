@@ -10,7 +10,7 @@ export type InternalRole = "PLATFORM_OWNER" | "PRINTORA_ADMIN" | "STAFF";
 export const GRANTABLE_PERMISSIONS = [
   "dashboard.view",
   "orders.view", "orders.manage",
-  "production.view", "production.manage",
+  "production.view", "production.manage", "production.assign", // 032 (PO 25.11.2026): «Ish taqsimlash»
   "books.view", "books.manage",
   "customers.view", "customers.register",
   "payments.manage", "debts.view", "reports.view",

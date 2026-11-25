@@ -231,7 +231,7 @@ const uzLatn = {
     perm: {
       dashboard_view: "Bosh sahifa (umumiy ko‘rsatkichlar, summalar)",
       orders_view: "Buyurtmalarni ko‘rish (summalar bilan)", orders_manage: "Buyurtma kiritish, holatini va manzilini o‘zgartirish",
-      production_view: "Ishlab chiqarish navbatini ko‘rish (summasiz)", production_manage: "«Bosmaga berish» va «Tayyor» tugmalari",
+      production_view: "Ishlab chiqarish navbatini ko‘rish (summasiz)", production_manage: "«Bosmaga berish» va «Tayyor» tugmalari", production_assign: "Ish taqsimlash: xodimga ish berish, bajarilganini belgilash va tasdiqlash (ish haqi yoziladi)",
       books_view: "Kitoblarni ko‘rish", books_manage: "Kitob qo‘shish, tahrirlash; PDF so‘rovlari",
       customers_view: "Mijozlarni ko‘rish", customers_register: "Yangi mijoz ro‘yxatdan o‘tkazish",
       payments_manage: "To‘lov kiritish va bekor qilish", debts_view: "Qarzlarni ko‘rish", reports_view: "Hisobotlar va Excel",

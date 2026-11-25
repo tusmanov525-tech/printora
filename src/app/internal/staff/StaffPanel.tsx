@@ -15,7 +15,7 @@ import type { ArchivedStaff, Position, StaffMember } from "@/lib/services/staff"
  */
 const RIGHT_GROUPS: { title: string; perms: string[] }[] = [
   { title: "orders", perms: ["orders.view", "orders.manage"] },
-  { title: "production", perms: ["production.view", "production.manage"] },
+  { title: "production", perms: ["production.view", "production.manage", "production.assign"] },
   { title: "books", perms: ["books.view", "books.manage"] },
   { title: "customers", perms: ["customers.view", "customers.register"] },
   { title: "money", perms: ["dashboard.view", "payments.manage", "debts.view", "reports.view"] },

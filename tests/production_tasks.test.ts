@@ -11,6 +11,7 @@ import { changeOrderStatus, orderInput, placeOrder, statusInput } from "@/lib/se
 import { applyPayrollAction, getLineWork, getMyPay, getMyTasks, payrollAction, PayrollError } from "@/lib/services/payroll";
 import { todayYmd } from "@/lib/services/finance";
 import { fixtures, migratorUrl, resetDb } from "./helpers";
+import { permissionsOf } from "@/lib/auth/permissions";
 
 let f: Awaited<ReturnType<typeof fixtures>>;
 let ali: string, vali: string;
@@ -109,6 +110,17 @@ describe("the head hands out the work", () => {
     expect((await getMyTasks(W(vali))).open).toMatchObject([{ stage: "CUT", status: "ASSIGNED" }]);
     // customers have no way in
     expect(await err(getMyTasks(A()))).toBe("forbidden");
+  });
+
+  it("032: «Ish taqsimlash» — the worker keeps «Bosmaga berish / Tayyor» but cannot give or approve work; heads can", async () => {
+    const m = new pg.Client({ connectionString: migratorUrl() }); await m.connect();
+    const rows = (await m.query("select name, permissions from staff_positions where not is_owner")).rows as { name: string; permissions: string[] }[];
+    await m.end();
+    const of = (n: string) => rows.find((r) => r.name === n)!.permissions;
+    expect(of("Ishchi xodim")).toEqual(["production.view", "production.manage"]);
+    expect(of("Ishlab chiqarish bo‘limi boshlig‘i")).toContain("production.assign");
+    expect(of("Rahbar")).toContain("production.assign");
+    expect(permissionsOf({ isOwner: true, permissions: [] })).toContain("production.assign");
   });
 
   it("the Owner may approve their own work; a cancelled order takes no new work", async () => {
