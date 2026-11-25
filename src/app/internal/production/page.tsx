@@ -1,5 +1,7 @@
 import Link from "next/link";
 import QueueAction from "./QueueAction";
+import StageBoxes from "./StageBoxes";
+import { getLineWork, type LineWork, type StaffMember } from "@/lib/services/payroll";
 import PrintButton from "@/app/invoice/[id]/PrintButton";
 import { requireInternal } from "@/lib/auth/server";
 import { hasPermission } from "@/lib/auth/permissions";
@@ -26,7 +28,7 @@ function Totals({ rows }: { rows: BookTotal[] }) {
   );
 }
 
-function Card({ o, canManage, canOpen }: { o: QueueOrder; canManage: boolean; canOpen: boolean }) {
+function Card({ o, canManage, canOpen, work }: { o: QueueOrder; canManage: boolean; canOpen: boolean; work?: { lines: LineWork[]; staff: StaffMember[]; canMark: boolean } }) {
   const days = waitDays(o.since);
   return (
     <article className="card prod-card">
@@ -45,6 +47,7 @@ function Card({ o, canManage, canOpen }: { o: QueueOrder; canManage: boolean; ca
       </ul>
       {o.note && <p className="small muted note-text prod-note">{o.note}</p>}
       {o.paperShort.length > 0 && <p className="small owed prod-note">{t("paperOut.short")}: {o.paperShort.join(", ")}</p>}
+      {work && work.lines.length > 0 && <StageBoxes lines={work.lines} staff={work.staff} canMark={work.canMark} />}
       {canManage && (o.status === "CONFIRMED"
         ? <QueueAction orderId={o.id} from="CONFIRMED" to="PRINTING" label={t("orders.statusActions.PRINTING")} />
         : <QueueAction orderId={o.id} from="PRINTING" to="READY" label={t("orders.statusActions.READY")} />)}
@@ -58,6 +61,10 @@ export default async function ProductionPage() {
   const q = await getProductionQueue({ zone: "internal", userId: s.userId });
   const canManage = hasPermission(s, "production.manage") || hasPermission(s, "orders.manage");
   const canOpen = hasPermission(s, "orders.view"); // a production-only position sees no order page (amounts)
+  // PO 25.11.2026: printing orders show their four stages and who did them
+  const lw = await getLineWork({ zone: "internal", userId: s.userId }, q.printing.map((o) => o.id));
+  const canMark = hasPermission(s, "production.manage") || hasPermission(s, "payroll.manage");
+  const workOf = (id: string) => ({ lines: lw.lines.filter((l) => l.orderId === id), staff: lw.staff, canMark });
   return (
     <>
       <div className="page-head">
@@ -69,7 +76,7 @@ export default async function ProductionPage() {
           <h2>{t("prod.printing")} <span className="badge st-print">{q.printing.length}</span></h2>
           {q.printing.length === 0 ? <div className="card muted">{t("prod.emptyPrinting")}</div> : (<>
             <Totals rows={q.printingTotals} />
-            {q.printing.map((o) => <Card key={o.id} o={o} canManage={canManage} canOpen={canOpen} />)}
+            {q.printing.map((o) => <Card key={o.id} o={o} canManage={canManage} canOpen={canOpen} work={workOf(o.id)} />)}
           </>)}
         </section>
         <section>

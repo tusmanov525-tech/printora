@@ -46,6 +46,9 @@ export const TABLE_CHECKS = {
   book_recipe: null, // 025: which materials go into a book (configuration)
   paper_types: null, // 026: paper types and their surcharge (configuration)
   wh_order_paper: "select count(*) from wh_order_paper where not is_test",
+  production_work: "select count(*) from production_work where not is_test",
+  salary_payments: "select count(*) from salary_payments where not is_test",
+  pay_rates: null, // 030: pay rates per stage and format (configuration)
   book_formats: null, // 027: A4 / A5 and the A5 percentage (configuration)
   wh_suppliers: null, // 024: supplier names (configuration; debts are computed from test/real-marked records)
   finance_accounts: null, finance_categories: null, // 022: cash boxes and income/expense types (configuration)

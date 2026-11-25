@@ -864,3 +864,17 @@ a.btn.tg-btn { background: #229ED9; color: #fff; }
 @media (min-width: 1000px) { .paper-row { grid-template-columns: 90px 1.2fr 1fr 1.2fr auto; } .fmt-row { grid-template-columns: 120px 1fr auto; } }
 .paper-out { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
 .paper-out h3 { margin: 0 0 4px; }
+
+/* 030 (PO 25.11.2026): production stages and pay */
+.stages { margin-top: 10px; display: flex; flex-direction: column; gap: 10px; border-top: 1px dashed var(--line); padding-top: 10px; }
+.stage-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+.stage { position: relative; }
+.stage-btn { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
+.stage-btn:hover:not(:disabled) { border-color: var(--primary); }
+.stage-btn.done { background: var(--ok-soft); border-color: #9bd3b4; color: var(--ok); font-weight: 600; }
+.stage-btn.done .small { color: var(--ink); font-weight: 400; }
+.stage-pop { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.stage-pop select, .stage-pop input { min-height: 32px; font-size: 13px; }
+@media (max-width: 640px) { .stage-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.rates-table input, .rates-table select { min-height: 34px; width: 100%; max-width: 220px; }
+.rates-table td { vertical-align: middle; }

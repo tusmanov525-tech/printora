@@ -40,6 +40,7 @@ export default function AdminShell({ who, permissions, children }: { who: { name
     ] },
     { key: "manage", label: t("admin.sections.manage"), icon: "users", items: [
       item("/internal/staff", t("staff.nav"), "users", "staff.manage"),
+      item("/internal/payroll", t("pay.nav"), "wallet", "payroll.view"),
       item("/internal/messages", t("msg.nav"), "send", "messages.manage"),
     ] },
   ].map((g) => ({ ...g, items: g.items.filter((i) => permissions.includes(i.perm)).map(({ perm: _perm, ...i }) => i) })).filter((g) => g.items.length > 0);

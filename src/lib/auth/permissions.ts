@@ -18,6 +18,7 @@ export const GRANTABLE_PERMISSIONS = [
   "messages.manage",
   "finance.view", "finance.manage", // 022 (PO 18.11.2026): «Moliya»
   "warehouse.view", "warehouse.manage", // 023 (PO 18.11.2026): «Ombor»
+  "payroll.view", "payroll.manage", // 030 (PO 25.11.2026): «Ish haqi»
 ] as const;
 export type GrantablePermission = (typeof GRANTABLE_PERMISSIONS)[number];
 export type Permission = GrantablePermission | "staff.manage";
@@ -48,6 +49,7 @@ export const STAFF_PAGES: { href: string; perm: Permission }[] = [
   { href: "/internal/reports", perm: "reports.view" },
   { href: "/internal/finance", perm: "finance.view" },
   { href: "/internal/warehouse", perm: "warehouse.view" },
+  { href: "/internal/payroll", perm: "payroll.view" },
   { href: "/internal/messages", perm: "messages.manage" },
   { href: "/internal/staff", perm: "staff.manage" },
 ];

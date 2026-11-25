@@ -21,6 +21,7 @@ const RIGHT_GROUPS: { title: string; perms: string[] }[] = [
   { title: "money", perms: ["dashboard.view", "payments.manage", "debts.view", "reports.view"] },
   { title: "finance", perms: ["finance.view", "finance.manage"] },
   { title: "warehouse", perms: ["warehouse.view", "warehouse.manage"] },
+  { title: "payroll", perms: ["payroll.view", "payroll.manage"] },
   { title: "prices", perms: ["prices.view", "prices.manage"] },
   { title: "messages", perms: ["messages.manage"] },
 ];
