@@ -270,6 +270,12 @@ const uzLatn = {
     stageCol: "Jarayon", whoGets: "Kimga yoziladi", whoDid: "kim bajargan bo‘lsa", nobody: "— hech kimga —", perPage: "1 bet uchun", perCopy: "1 kitob uchun",
     workTitle: "Bajarilgan ishlar (shu davrda)", paymentsTitle: "To‘lovlar (shu davrda)",
   },
+  myPay: {
+    nav: "Mening ish haqim", title: "Mening ish haqim", subtitle: "Faqat sizning ishlaringiz va to‘lovlaringiz — boshqalarnikini ko‘rmaysiz.",
+    earned: "Shu davrda hisoblangan", paid: "Shu davrda olgan", owed: "Hozir sizga to‘lanishi kerak",
+    workTitle: "Bajargan ishlarim", paymentsTitle: "Olgan to‘lovlarim", note: "Izoh",
+    noWork: "Bu davrda sizga ish yozilmagan.", noPayments: "Bu davrda to‘lov olmagansiz.",
+  },
   paperOut: {
     title: "Ombordan qog‘oz", sheets: "varaq", taken: "chiqim qilindi {n} {unit}", missing: "yetmadi {n} {unit}", done: "ombordan chiqim qilindi", short: "Omborda qog‘oz yetmadi",
   },

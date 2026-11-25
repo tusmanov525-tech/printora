@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import pg from "pg";
 import { closePool, withContext } from "@/lib/db";
 import { changeOrderStatus, orderInput, placeOrder, statusInput } from "@/lib/services/orders";
-import { applyPayrollAction, getLineWork, getPayroll, payrollAction, PayrollError } from "@/lib/services/payroll";
+import { applyPayrollAction, getLineWork, getMyPay, getPayroll, payrollAction, PayrollError } from "@/lib/services/payroll";
 import { getFinance, todayYmd } from "@/lib/services/finance";
 import { expectPgError, fixtures, migratorUrl, resetDb } from "./helpers";
 
@@ -88,6 +88,25 @@ describe("stages and pay", () => {
     o.item = (await getLineWork(I(), [a5order])).lines[0].orderItemId; o.id = a5order;
     await act({ action: "markStage", orderItemId: o.item, stage: "PRINT", workerId: worker });
     expect((await getLineWork(I(), [o.id])).lines[0].done.PRINT?.amountTiyin).toBe(10 * 156 * 2 * 100); // A5: 10 so‘m a page
+  });
+});
+
+describe("my pay (PO 25.11.2026)", () => {
+  it("each staff member sees only their own work, payments and what is owed; customers see nothing", async () => {
+    await setRates();
+    const { item } = await printingOrder(4);
+    await act({ action: "markStage", orderItemId: item, stage: "PRINT", workerId: worker }); // worker: print + typography
+    await act({ action: "markStage", orderItemId: item, stage: "COVER", workerId: f.admin }); // admin: cover + head share
+    await act({ action: "pay", userId: worker, amount: "10000", date: today, account: "CASH", note: "noyabr" });
+    const mine = await getMyPay({ zone: "internal", userId: worker }, month);
+    expect(mine.work.map((w) => w.stage).sort()).toEqual(["PRINT", "TYPO"]);
+    expect(mine.work.every((w) => w.workerId === worker)).toBe(true);
+    expect(mine).toMatchObject({ earnedTiyin: 1_123_200, paidTiyin: 1_000_000, owedTiyin: 123_200, byStage: { PRINT: 811_200, TYPO: 312_000 } });
+    expect(mine.payments).toHaveLength(1);
+    const adm = await getMyPay(I(), month);
+    expect(adm.work.map((w) => w.stage).sort()).toEqual(["COVER", "HEAD"]);
+    expect(adm.payments).toHaveLength(0);
+    expect(await err(getMyPay(A(), month))).toBe("forbidden");
   });
 });
 

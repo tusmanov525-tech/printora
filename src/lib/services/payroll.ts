@@ -225,3 +225,43 @@ export async function applyPayrollAction(ctx: Ctx, a: PayrollAction, can: { prod
     throw e;
   }
 }
+
+/**
+ * PO 25.11.2026: «Mening ish haqim» — every staff member sees only their own work, payments and what is owed to them.
+ * No permission needed (it is the person's own data); the rows are always filtered by the signed-in user.
+ */
+export interface MyPay {
+  range: { from: string; to: string }; earnedTiyin: number; paidTiyin: number; owedTiyin: number;
+  byStage: Partial<Record<Stage | Share, number>>; work: WorkRow[]; payments: SalaryPayment[];
+}
+export async function getMyPay(ctx: Ctx, range: { from: string; to: string }): Promise<MyPay> {
+  staffOnly(ctx);
+  const isTest = localTestMode();
+  return withContext(ctx, async (db) => {
+    const me = ctx.userId!;
+    const work = (await db.query(
+      `select w.id, to_char(w.work_date, 'YYYY-MM-DD') as d, w.worker_id, u.full_name, w.stage, g.order_prefix, o.org_number, i.title_snapshot,
+              w.copies, w.pages, w.amount_tiyin, w.voided_at, w.void_reason
+         from production_work w join users u on u.id = w.worker_id join orders o on o.id = w.order_id join organizations g on g.id = o.org_id
+         join order_items i on i.id = w.order_item_id
+        where w.worker_id = $4 and w.is_test = $1 and w.work_date between $2::date and $3::date order by w.work_date desc, w.id desc limit 1000`,
+      [isTest, range.from, range.to, me])).rows;
+    const pays = (await db.query(
+      `select p.id, to_char(p.pay_date, 'YYYY-MM-DD') as d, u.full_name, p.amount_tiyin, p.note, c.full_name as by, p.voided_at, p.void_reason
+         from salary_payments p join users u on u.id = p.user_id left join users c on c.id = p.created_by
+        where p.user_id = $4 and p.is_test = $1 and p.pay_date between $2::date and $3::date order by p.pay_date desc, p.id desc`,
+      [isTest, range.from, range.to, me])).rows;
+    const owed = n((await db.query("select salary_owed($1, $2) as o", [me, isTest])).rows[0].o);
+    const active = work.filter((w) => !w.voided_at);
+    const byStage: Partial<Record<Stage | Share, number>> = {};
+    for (const w of active) byStage[w.stage as Stage | Share] = (byStage[w.stage as Stage | Share] ?? 0) + n(w.amount_tiyin);
+    return {
+      range, owedTiyin: owed, byStage,
+      earnedTiyin: active.reduce((s, w) => s + n(w.amount_tiyin), 0),
+      paidTiyin: pays.filter((p) => !p.voided_at).reduce((s, p) => s + n(p.amount_tiyin), 0),
+      work: work.map((w): WorkRow => ({ id: String(w.id), date: w.d, workerId: w.worker_id, worker: w.full_name, stage: w.stage, orderCode: orderCode(w.order_prefix, w.org_number), title: clean(w.title_snapshot),
+        copies: w.copies, pages: w.pages, amountTiyin: n(w.amount_tiyin), voided: !!w.voided_at, voidReason: w.void_reason ?? null })),
+      payments: pays.map((p): SalaryPayment => ({ id: String(p.id), date: p.d, person: p.full_name, amountTiyin: n(p.amount_tiyin), note: p.note ?? null, by: p.by ?? null, voided: !!p.voided_at, voidReason: p.void_reason ?? null })),
+    };
+  });
+}

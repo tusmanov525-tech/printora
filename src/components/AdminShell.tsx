@@ -12,9 +12,11 @@ import { staffHome, type Permission } from "@/lib/auth/permissions";
  */
 export default function AdminShell({ who, permissions, children }: { who: { name: string; role: string }; permissions: Permission[]; children: React.ReactNode }) {
   // PO 18.11.2026: five sections; each opens to show its pages (only those this position may open)
-  const item = (href: string, label: string, icon: string, perm: Permission, extra: Partial<NavItem> = {}) => ({ href, label, icon, perm, ...extra });
+  const item = (href: string, label: string, icon: string, perm: Permission | null, extra: Partial<NavItem> = {}) => ({ href, label, icon, perm, ...extra });
   const groups: NavGroup[] = [
     { key: "home", label: t("nav.dashboard"), icon: "dashboard", items: [item("/internal", t("nav.dashboard"), "dashboard", "dashboard.view", { exact: true })] },
+    // PO 25.11.2026: every staff member sees their own pay — no permission needed
+    { key: "me", label: t("myPay.nav"), icon: "wallet", items: [item("/internal/my-pay", t("myPay.nav"), "wallet", null)] },
     { key: "sales", label: t("admin.sections.sales"), icon: "cart", items: [
       item("/internal/orders", t("nav.orders"), "orders", "orders.view"),
       item("/internal/customers", t("nav.customers"), "users", "customers.view"),
@@ -43,7 +45,7 @@ export default function AdminShell({ who, permissions, children }: { who: { name
       item("/internal/payroll", t("pay.nav"), "wallet", "payroll.view"),
       item("/internal/messages", t("msg.nav"), "send", "messages.manage"),
     ] },
-  ].map((g) => ({ ...g, items: g.items.filter((i) => permissions.includes(i.perm)).map(({ perm: _perm, ...i }) => i) })).filter((g) => g.items.length > 0);
+  ].map((g) => ({ ...g, items: g.items.filter((i) => i.perm === null || permissions.includes(i.perm)).map(({ perm: _perm, ...i }) => i) })).filter((g) => g.items.length > 0);
   return (
     <div className="admin">
       <aside className="admin-side">
