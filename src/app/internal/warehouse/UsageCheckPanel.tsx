@@ -48,7 +48,7 @@ export default function UsageCheckPanel({ data, canManage, today, months, hideFi
       {msg && <div className={`alert ${msg.kind}`} role="status">{msg.text}</div>}
       {data.rows.length === 0 ? <div className="card muted">{t("check.empty")}</div> : (
         <div className="table-wrap"><table className="stack stack-title wh-table">
-          <thead><tr><th>{t("wh.name")}</th><th className="num">{t("check.expected")}</th><th className="num">{t("check.actual")}</th><th className="num">{t("check.diff")}</th><th>{t("check.suggestion")}</th></tr></thead>
+          <thead><tr><th>{t("wh.name")}</th><th className="num">{t("check.expected")}</th><th className="num">{t("check.actual")}</th><th className="num">{t("check.diff")}</th><th className="num">{t("check.stock")}</th><th>{t("check.suggestion")}</th></tr></thead>
           <tbody>{data.rows.map((r) => {
             const big = r.diffPct != null && Math.abs(r.diffPct) >= 0.1;
             return (
@@ -59,8 +59,11 @@ export default function UsageCheckPanel({ data, canManage, today, months, hideFi
                 <td data-label={t("check.actual")} className="num">{fq(r.actual)} {r.unit}</td>
                 <td data-label={t("check.diff")} className={`num${big ? " owed" : ""}`}>
                   {r.diffPct == null ? "—" : `${r.diffPct > 0 ? "+" : ""}${Math.round(r.diffPct * 100)}%`}</td>
+                <td data-label={t("check.stock")} className={`num${r.stock < 0 ? " owed" : ""}`}>{fq(r.stock)} {r.unit}</td>
                 <td data-label={t("check.suggestion")} className="small">
-                  {r.actual === 0 && r.expected > 0 ? <span className="muted">{t("check.noMoves")}</span>
+                  {r.expected === 0 ? <span className="muted">{t(r.isPaper ? "check.paperNotStarted" : "check.notInRecipes")}</span>
+                    : r.isPaper && r.actual < r.expected && big ? <span className="owed">{t("check.paperShort", { n: fq(r.expected - r.actual), unit: r.unit })}</span>
+                    : r.actual === 0 ? <span className="muted">{t("check.noMoves")}</span>
                     : !big ? <span className="ok-text">{t("check.ok")}</span>
                     : r.suggestedYield && r.basis ? <span className="wh-btns" style={{ justifyContent: "flex-start" }}>
                         {t("check.suggest", { unit: r.unit, n: fq(r.suggestedYield), what: t(r.basis === "PAGE" ? "wh.pages" : "wh.books") })}

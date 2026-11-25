@@ -11,6 +11,7 @@ import { applyWarehouseAction, getWarehouse, warehouseAction } from "@/lib/servi
 import { orderPaper, sheetsInUnit, sheetsPerCopy } from "@/lib/services/paperOut";
 import { getProductionQueue } from "@/lib/services/production";
 import { todayYmd } from "@/lib/services/finance";
+import { usageCheck } from "@/lib/services/bookCost";
 import { fixtures, migratorUrl, resetDb } from "./helpers";
 
 let f: Awaited<ReturnType<typeof fixtures>>;
@@ -92,6 +93,10 @@ describe("printing takes the paper", () => {
     const r2 = await toPrinting(o2.id);
     expect(r2.status).toBe("PRINTING");
     expect((await orderPaper(I(), o2.id))[0]).toMatchObject({ needed: 0.102, taken: 0 });
+    // PO 25.11.2026: the usage check counts the paper the day printing started — needed vs what went out, and the stock left
+    const u = await usageCheck(I(), { from: today, to: today });
+    expect(u.copies).toBe(41);
+    expect(u.rows.find((x) => x.name === "Ofset qog‘oz")).toMatchObject({ isPaper: true, expected: 2.182, actual: 2, stock: 0 });
   });
 
   it("no paper types: nothing happens; a paper type not linked to the warehouse: a warning", async () => {

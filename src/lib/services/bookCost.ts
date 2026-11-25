@@ -186,13 +186,16 @@ export interface UsageRow {
   actual: number;            // warehouse: used (OUT) + shortage found by counting (ADJUST −) − surplus (ADJUST +)
   diffPct: number | null;    // (actual − expected) / expected
   suggestedYield: number | null; // what the rule should be so that expected = actual
+  isPaper: boolean;          // paper: expected = what printing needed (029), so a minus means the stock was short
+  stock: number;             // in the warehouse now
 }
 export interface UsageCheck {
   from: string; to: string; copies: number; pages: number; booksNoRecipe: number; booksNoPages: number; rows: UsageRow[];
 }
 
 /**
- * Books are counted as printed on the day their order became «Tayyor» (READY). Actual use comes from the warehouse
+ * PO 25.11.2026: books are counted on the day printing started (the day the paper leaves the warehouse; older orders
+ * without that step — the day they became «Tayyor»). Paper: expected = what printing needed (029, by formula). Actual use comes from the warehouse
  * movements dated in the period — so the check is right when what was used is written down (Chiqim) or the stock is
  * counted at the end of the period (Sanash), as the PO noted.
  */
@@ -205,10 +208,9 @@ export async function usageCheck(ctx: Ctx, range: { from: string; to: string }):
       `select i.book_id, sum(i.quantity)::int as copies, b.pages, i.paper_type_id
          from orders o join organizations g on g.id = o.org_id join order_items i on i.order_id = o.id left join books b on b.id = i.book_id
         where g.is_test = $1 and i.book_id is not null
-          and ((select max(e.changed_at) from order_status_events e where e.order_id = o.id and e.to_status = 'READY') at time zone 'Asia/Tashkent')::date between $2::date and $3::date
+          and (coalesce((select min(e.changed_at) from order_status_events e where e.order_id = o.id and e.to_status = 'PRINTING'),
+                        (select max(e.changed_at) from order_status_events e where e.order_id = o.id and e.to_status = 'READY')) at time zone 'Asia/Tashkent')::date between $2::date and $3::date
         group by i.book_id, b.pages, i.paper_type_id`, [isTest, range.from, range.to])).rows;
-    const paperItem = new Map((await db.query("select p.id, p.item_id, f.sheet_share from paper_types p join book_formats f on f.id = p.format_id")).rows
-      .map((p) => [p.id as string, { item: (p.item_id as string) ?? null, share: Number(p.sheet_share) }]));
     const recipe = (await db.query("select book_id, item_id, factor from book_recipe where book_id = any($1::uuid[])", [printed.map((p) => p.book_id)])).rows;
     const expected = new Map<string, number>();
     let copies = 0, pages = 0, booksNoRecipe = 0, booksNoPages = 0;
@@ -216,12 +218,6 @@ export async function usageCheck(ctx: Ctx, range: { from: string; to: string }):
       copies += p.copies; pages += (p.pages ?? 0) * p.copies;
       const lines = recipe.filter((r) => r.book_id === p.book_id && !mats.get(r.item_id)?.isPaper);
       if (!lines.length) booksNoRecipe += p.copies;
-      const pi = p.paper_type_id ? paperItem.get(p.paper_type_id) : undefined;
-      const pm = pi?.item ? mats.get(pi.item) : undefined;
-      if (pm) {
-        const q = perBookQty(pm.basis, pm.yieldQty, pi!.share, p.pages ?? null);
-        if (q != null) expected.set(pm.id, (expected.get(pm.id) ?? 0) + q * p.copies);
-      }
       if (!p.pages) booksNoPages += p.copies;
       for (const l of lines) {
         const m = mats.get(l.item_id);
@@ -230,18 +226,26 @@ export async function usageCheck(ctx: Ctx, range: { from: string; to: string }):
         if (q != null) expected.set(m.id, (expected.get(m.id) ?? 0) + q * p.copies);
       }
     }
+    // paper: what printing needed, the day printing started (the same day the paper went out)
+    for (const r of (await db.query(
+      `select item_id, sum(needed) as needed from wh_order_paper
+        where is_test = $1 and (created_at at time zone 'Asia/Tashkent')::date between $2::date and $3::date group by item_id`,
+      [isTest, range.from, range.to])).rows) expected.set(r.item_id, (expected.get(r.item_id) ?? 0) + n(r.needed));
     const actual = new Map((await db.query(
       `select item_id, sum(case kind when 'OUT' then qty else -qty end) as used from wh_moves
         where is_test = $1 and voided_at is null and kind in ('OUT', 'ADJUST') and move_date between $2::date and $3::date group by item_id`,
       [isTest, range.from, range.to])).rows.map((r) => [r.item_id as string, n(r.used)]));
-    const ids = new Set([...expected.keys(), ...[...actual.keys()].filter((id) => mats.has(id))]);
+    const ids = new Set([...expected.keys(), ...[...actual.keys()]].filter((id) => mats.has(id)));
+    const stock = new Map((await db.query("select id, wh_stock(id, $1) as s from wh_items where id = any($2::uuid[])", [isTest, [...ids]])).rows
+      .map((r) => [r.id as string, n(r.s)]));
     const rows: UsageRow[] = [...ids].map((id) => {
       const m = mats.get(id)!;
       const e = expected.get(id) ?? 0, a = actual.get(id) ?? 0;
       return {
         itemId: id, name: m.name, unit: m.unit, basis: m.basis, yieldQty: m.yieldQty, expected: e, actual: a,
         diffPct: e > 0 ? (a - e) / e : null,
-        suggestedYield: m.basis && m.yieldQty && e > 0 && a > 0 ? Math.round((m.yieldQty * e) / a) : null,
+        suggestedYield: !m.isPaper && m.basis && m.yieldQty && e > 0 && a > 0 ? Math.round((m.yieldQty * e) / a) : null,
+        isPaper: m.isPaper, stock: stock.get(id) ?? 0,
       };
     }).sort((x, y) => Math.abs(y.diffPct ?? 0) - Math.abs(x.diffPct ?? 0) || x.name.localeCompare(y.name));
     return { ...range, copies, pages, booksNoRecipe, booksNoPages, rows };
