@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useRouter } from "next/navigation";
 import { callApi } from "@/components/api";
 import Icon from "@/components/Icon";
@@ -25,6 +25,8 @@ export default function PayrollPanel({ data, canManage, canPay, today }: {
   const [recip, setRecip] = useState<Record<string, string>>({ HEAD: rateOf("HEAD", "A4")?.recipientId ?? "", TYPO: rateOf("TYPO", "A4")?.recipientId ?? "" });
   const [pay, setPay] = useState<{ userId: string; name: string; amount: string; date: string; account: string; note: string } | null>(null);
   const [voiding, setVoiding] = useState<{ id: string; reason: string } | null>(null);
+  const [showRates, setShowRates] = useState(false);
+  const [openPerson, setOpenPerson] = useState<string | null>(null);
   async function send(body: Record<string, unknown>, after?: () => void) {
     setBusy(true); setMsg(null);
     const r = await callApi("/api/v1/internal/payroll", body);
@@ -40,11 +42,36 @@ export default function PayrollPanel({ data, canManage, canPay, today }: {
   return (
     <>
       {msg && <div className={`alert ${msg.kind}`} role="status">{msg.text}</div>}
+      <div className="pay-toolbar">
       <form className="fin-period" action="/internal/payroll">
         <div className="field"><label htmlFor="pr-from">{t("rep.from")}</label><input id="pr-from" type="date" name="from" defaultValue={data.range.from} max={today} /></div>
         <div className="field"><label htmlFor="pr-to">{t("rep.to")}</label><input id="pr-to" type="date" name="to" defaultValue={data.range.to} max={today} /></div>
         <button className="btn secondary">{t("rep.show")}</button>
       </form>
+      <button type="button" className={`btn${showRates ? "" : " secondary"} pay-rates-btn`} aria-expanded={showRates} onClick={() => setShowRates(!showRates)}>
+        <Icon name="calc" size={18} /> {t("pay.ratesBtn")}</button>
+      </div>
+      {showRates && <section className="card pay-rates">
+        <h2>{t("pay.ratesTitle")}</h2>
+        <p className="small muted" style={{ marginTop: -6 }}>{t("pay.ratesHint")}</p>
+        <div className="table-wrap"><table className="rates-table">
+          <thead><tr><th>{t("pay.stageCol")}</th><th>A4 (so‘m)</th><th>A5 (so‘m)</th><th>{t("pay.whoGets")}</th></tr></thead>
+          <tbody>{ROWS.map((s) => (
+            <tr key={s}>
+              <td><strong>{t(`pay.stage.${s}`)}</strong><div className="small muted">{t(s === "PRINT" || s === "HEAD" || s === "TYPO" ? "pay.perPage" : "pay.perCopy")}</div></td>
+              {FMTS.map((f) => <td key={f}><input type="text" inputMode="decimal" aria-label={`${t(`pay.stage.${s}`)} ${f}`} disabled={!canManage}
+                value={rates[`${s}/${f}`]} onChange={(e) => setRates({ ...rates, [`${s}/${f}`]: e.target.value })} /></td>)}
+              <td>{s === "HEAD" || s === "TYPO"
+                ? <select aria-label={t("pay.whoGets")} disabled={!canManage} value={recip[s]} onChange={(e) => setRecip({ ...recip, [s]: e.target.value })}>
+                    <option value="">{t("pay.nobody")}</option>
+                    {data.staff.map((x) => <option key={x.id} value={x.id}>{x.name}{x.position ? ` · ${x.position}` : ""}</option>)}
+                  </select>
+                : <span className="small muted">{t("pay.whoDid")}</span>}</td>
+            </tr>))}</tbody>
+        </table></div>
+        {canManage && <div className="fin-actions"><button type="button" className="btn" disabled={busy} onClick={saveRates}>{t("books.save")}</button></div>}
+  
+        </section>}
 
       <div className="fin-totals">
         <div className="card"><div className="small muted">{t("pay.owedTotal")}</div><div className={`fin-balance${totalOwed > 0 ? " owed" : ""}`}>{formatUZS(totalOwed)}</div></div>
@@ -75,50 +102,36 @@ export default function PayrollPanel({ data, canManage, canPay, today }: {
       {data.people.length === 0 ? <div className="card muted">{t("pay.noPeople")}</div> : (
         <div className="table-wrap"><table className="stack stack-title wh-table">
           <thead><tr><th>{t("staff.colName")}</th><th className="num">{t("pay.earnedPeriod")}</th><th>{t("pay.byStage")}</th><th className="num">{t("pay.paidAll")}</th><th className="num">{t("pay.owed")}</th><th /></tr></thead>
-          <tbody>{data.people.map((p) => (
-            <tr key={p.userId}>
-              <td data-label={t("staff.colName")}><strong>{p.name}</strong>{p.position && <div className="small muted">{p.position}</div>}</td>
+          <tbody>{data.people.map((p) => (<Fragment key={p.userId}>
+            <tr>
+              <td data-label={t("staff.colName")}>
+                <button type="button" className="link-btn pay-person" aria-expanded={openPerson === p.userId} onClick={() => setOpenPerson(openPerson === p.userId ? null : p.userId)}>
+                  <span className="pay-caret" aria-hidden>{openPerson === p.userId ? "▾" : "▸"}</span> <strong>{p.name}</strong></button>
+                {p.position && <div className="small muted">{p.position}</div>}</td>
               <td data-label={t("pay.earnedPeriod")} className="num">{formatUZS(p.earnedTiyin)}</td>
               <td data-label={t("pay.byStage")} className="small muted">{Object.entries(p.byStage).map(([s, v]) => `${t(`pay.stage.${s}`)}: ${formatUZS(v ?? 0)}`).join(" · ") || "—"}</td>
               <td data-label={t("pay.paidAll")} className="num">{formatUZS(p.paidTiyin)}</td>
               <td data-label={t("pay.owed")} className={`num${p.owedTiyin > 0 ? " owed" : ""}`}><strong>{formatUZS(p.owedTiyin)}</strong></td>
               <td className="col-actions">{canPay && p.owedTiyin > 0 && <button type="button" className="btn small"
                 onClick={() => { setPay({ userId: p.userId, name: p.name, amount: som(p.owedTiyin), date: today, account: "CASH", note: "" }); setMsg(null); }}>{t("wh.pay")}</button>}</td>
-            </tr>))}</tbody>
-        </table></div>
-      )}
-
-      <h2>{t("pay.ratesTitle")}</h2>
-      <p className="small muted" style={{ marginTop: -6 }}>{t("pay.ratesHint")}</p>
-      <div className="table-wrap"><table className="rates-table">
-        <thead><tr><th>{t("pay.stageCol")}</th><th>A4 (so‘m)</th><th>A5 (so‘m)</th><th>{t("pay.whoGets")}</th></tr></thead>
-        <tbody>{ROWS.map((s) => (
-          <tr key={s}>
-            <td><strong>{t(`pay.stage.${s}`)}</strong><div className="small muted">{t(s === "PRINT" || s === "HEAD" || s === "TYPO" ? "pay.perPage" : "pay.perCopy")}</div></td>
-            {FMTS.map((f) => <td key={f}><input type="text" inputMode="decimal" aria-label={`${t(`pay.stage.${s}`)} ${f}`} disabled={!canManage}
-              value={rates[`${s}/${f}`]} onChange={(e) => setRates({ ...rates, [`${s}/${f}`]: e.target.value })} /></td>)}
-            <td>{s === "HEAD" || s === "TYPO"
-              ? <select aria-label={t("pay.whoGets")} disabled={!canManage} value={recip[s]} onChange={(e) => setRecip({ ...recip, [s]: e.target.value })}>
-                  <option value="">{t("pay.nobody")}</option>
-                  {data.staff.map((x) => <option key={x.id} value={x.id}>{x.name}{x.position ? ` · ${x.position}` : ""}</option>)}
-                </select>
-              : <span className="small muted">{t("pay.whoDid")}</span>}</td>
-          </tr>))}</tbody>
-      </table></div>
-      {canManage && <div className="fin-actions"><button type="button" className="btn" disabled={busy} onClick={saveRates}>{t("books.save")}</button></div>}
-
-      <h2>{t("pay.workTitle")}</h2>
-      {data.work.length === 0 ? <div className="card muted">{t("fin.empty")}</div> : (
-        <div className="table-wrap"><table className="stack stack-title fin-table">
-          <thead><tr><th>{t("staff.colName")}</th><th>{t("fin.date")}</th><th>{t("pay.stageCol")}</th><th>{t("orders.book")}</th><th className="num">{t("fin.amount")}</th></tr></thead>
-          <tbody>{data.work.map((w) => (
-            <tr key={w.id} className={w.voided ? "voided" : ""}>
-              <td data-label={t("staff.colName")}><strong>{w.worker}</strong></td>
-              <td data-label={t("fin.date")} className="nowrap">{formatDate(w.date)}</td>
-              <td data-label={t("pay.stageCol")}>{t(`pay.stage.${w.stage}`)}</td>
-              <td data-label={t("orders.book")} className="small">{w.orderCode} · {w.title} · {w.copies} × {w.pages} {t("wh.pages")}{w.voided && w.voidReason ? ` · ${t("fin.voided")}: ${w.voidReason}` : ""}</td>
-              <td data-label={t("fin.amount")} className="num"><strong>{formatUZS(w.amountTiyin)}</strong></td>
-            </tr>))}</tbody>
+            </tr>
+            {openPerson === p.userId && (
+              <tr className="pay-detail"><td colSpan={6}>
+                {data.work.filter((w) => w.workerId === p.userId).length === 0 ? <p className="small muted" style={{ margin: 0 }}>{t("fin.empty")}</p> : (
+                  <table className="pay-detail-table">
+                    <thead><tr><th>{t("fin.date")}</th><th>{t("pay.stageCol")}</th><th>{t("orders.book")}</th><th className="num">{t("fin.amount")}</th></tr></thead>
+                    <tbody>{data.work.filter((w) => w.workerId === p.userId).map((w) => (
+                      <tr key={w.id} className={w.voided ? "voided" : ""}>
+                        <td className="nowrap">{formatDate(w.date)}</td>
+                        <td>{t(`pay.stage.${w.stage}`)}</td>
+                        <td className="small">{w.orderCode} · {w.title} · {w.copies} × {w.pages} {t("wh.pages")}{w.voided && w.voidReason ? ` · ${t("fin.voided")}: ${w.voidReason}` : ""}</td>
+                        <td className="num"><strong>{formatUZS(w.amountTiyin)}</strong></td>
+                      </tr>))}</tbody>
+                    <tfoot><tr><td colSpan={3}>{t("pay.earnedPeriod")}</td><td className="num">{formatUZS(p.earnedTiyin)}</td></tr></tfoot>
+                  </table>)}
+              </td></tr>
+            )}
+            </Fragment>))}</tbody>
         </table></div>
       )}
 

@@ -26,7 +26,7 @@ export interface LineWork {
   done: Partial<Record<Stage, { id: string; worker: string; amountTiyin: number; date: string }>>;
 }
 export interface PersonPay { userId: string; name: string; position: string | null; earnedTiyin: number; byStage: Partial<Record<Stage | Share, number>>; owedTiyin: number; paidTiyin: number }
-export interface WorkRow { id: string; date: string; worker: string; stage: Stage | Share; orderCode: string; title: string; copies: number; pages: number; amountTiyin: number; voided: boolean; voidReason: string | null }
+export interface WorkRow { id: string; date: string; workerId: string; worker: string; stage: Stage | Share; orderCode: string; title: string; copies: number; pages: number; amountTiyin: number; voided: boolean; voidReason: string | null }
 export interface SalaryPayment { id: string; date: string; person: string; amountTiyin: number; note: string | null; by: string | null; voided: boolean; voidReason: string | null }
 
 export class PayrollError extends Error {
@@ -101,7 +101,7 @@ export async function getPayroll(ctx: Ctx, range: { from: string; to: string }) 
     }).sort((a, b) => b.owedTiyin - a.owedTiyin || a.name.localeCompare(b.name));
     return {
       range, staff, rates, people,
-      work: work.map((w): WorkRow => ({ id: String(w.id), date: w.d, worker: w.full_name, stage: w.stage, orderCode: orderCode(w.order_prefix, w.org_number), title: clean(w.title_snapshot),
+      work: work.map((w): WorkRow => ({ id: String(w.id), date: w.d, workerId: w.worker_id, worker: w.full_name, stage: w.stage, orderCode: orderCode(w.order_prefix, w.org_number), title: clean(w.title_snapshot),
         copies: w.copies, pages: w.pages, amountTiyin: n(w.amount_tiyin), voided: !!w.voided_at, voidReason: w.void_reason ?? null })),
       payments: pays.map((p): SalaryPayment => ({ id: String(p.id), date: p.d, person: p.full_name, amountTiyin: n(p.amount_tiyin), note: p.note ?? null, by: p.by ?? null, voided: !!p.voided_at, voidReason: p.void_reason ?? null })),
     };

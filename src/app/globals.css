@@ -878,3 +878,18 @@ a.btn.tg-btn { background: #229ED9; color: #fff; }
 @media (max-width: 640px) { .stage-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .rates-table input, .rates-table select { min-height: 34px; width: 100%; max-width: 220px; }
 .rates-table td { vertical-align: middle; }
+/* PO 25.11.2026: «Ish haqi» — rates behind a button; a person's work opens under the name */
+.pay-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 10px; margin-bottom: 6px; }
+.pay-toolbar .fin-period { margin-bottom: 0; }
+.pay-rates-btn { display: inline-flex; align-items: center; gap: 6px; letter-spacing: .04em; }
+.pay-rates { margin: 10px 0 18px; }
+.pay-rates h2 { margin-top: 0; }
+.pay-person { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; cursor: pointer; color: var(--primary-strong); font: inherit; text-align: left; }
+.pay-person:hover strong { text-decoration: underline; }
+.pay-caret { width: 14px; display: inline-block; color: var(--muted); }
+.pay-detail > td { background: var(--bg); padding: 10px 14px; }
+.pay-detail-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.pay-detail-table th, .pay-detail-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+.pay-detail-table .num { text-align: right; }
+.pay-detail-table tfoot td { font-weight: 700; border-bottom: 0; }
+@media (max-width: 640px) { .stack-title tr.pay-detail { display: block; } .pay-detail-table td, .pay-detail-table th { padding: 4px; } }

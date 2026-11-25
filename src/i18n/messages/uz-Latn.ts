@@ -266,7 +266,7 @@ const uzLatn = {
     owedTotal: "To‘lanishi kerak — jami", earnedPeriod: "Shu davrda hisoblangan", people: "Xodimlar", noPeople: "Hali hech kimga ish haqi hisoblanmagan — bosma navbatida jarayonlarni belgilang.",
     byStage: "Jarayonlar bo‘yicha", paidAll: "To‘langan (jami)", owed: "Qarz (to‘lanmagan)",
     payTitle: "Ish haqi to‘lash: {who}", payHint: "To‘lov Moliyaga «Ish haqi» chiqimi bo‘lib o‘zi tushadi. Qisman to‘lash ham mumkin.",
-    ratesTitle: "Tariflar (Owner belgilaydi)", ratesHint: "Asosiy betlar — 1 bet uchun; muqova, termokley, kesish — 1 kitob uchun. Boshliq va rahbar ulushi — 1 bet uchun, asosiy betlar bajarilganda o‘zi yoziladi. Tarif o‘zgarsa, avval yozilganlarga tegmaydi.",
+    ratesBtn: "TARIFLAR", ratesTitle: "Tariflar (Owner belgilaydi)", ratesHint: "Asosiy betlar — 1 bet uchun; muqova, termokley, kesish — 1 kitob uchun. Boshliq va rahbar ulushi — 1 bet uchun, asosiy betlar bajarilganda o‘zi yoziladi. Tarif o‘zgarsa, avval yozilganlarga tegmaydi.",
     stageCol: "Jarayon", whoGets: "Kimga yoziladi", whoDid: "kim bajargan bo‘lsa", nobody: "— hech kimga —", perPage: "1 bet uchun", perCopy: "1 kitob uchun",
     workTitle: "Bajarilgan ishlar (shu davrda)", paymentsTitle: "To‘lovlar (shu davrda)",
   },
