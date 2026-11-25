@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import pg from "pg";
 import { closePool } from "@/lib/db";
 import { changeOrderStatus, orderInput, placeOrder, statusInput } from "@/lib/services/orders";
-import { applyPayrollAction, getLineWork, getMyPay, getMyTasks, payrollAction, PayrollError } from "@/lib/services/payroll";
+import { applyPayrollAction, getLineWork, getMyPay, getMyTasks, getTaskBoard, payrollAction, PayrollError } from "@/lib/services/payroll";
 import { todayYmd } from "@/lib/services/finance";
 import { fixtures, migratorUrl, resetDb } from "./helpers";
 import { permissionsOf } from "@/lib/auth/permissions";
@@ -121,6 +121,32 @@ describe("the head hands out the work", () => {
     expect(of("Ishlab chiqarish bo‘limi boshlig‘i")).toContain("production.assign");
     expect(of("Rahbar")).toContain("production.assign"); // PO corrected: «Rahbar boshqalarga ish bo'lib beradigan bo'lsin»
     expect(permissionsOf({ isOwner: true, permissions: [] })).toContain("production.assign");
+  });
+
+  it("«Ish taqsimoti» board: open work by worker, waiting for approval, late after 2 days, approved today", async () => {
+    const o = await newOrder(3);
+    await toPrinting(o.id);
+    await act(I(), { action: "assignTask", orderItemId: o.item, stage: "COVER", workerId: vali });
+    await act(I(), { action: "assignTask", orderItemId: o.item, stage: "BIND", workerId: vali });
+    // a task given 3 days ago and still not done
+    const m = new pg.Client({ connectionString: migratorUrl() }); await m.connect();
+    await m.query(`insert into production_tasks(order_item_id, order_id, stage, worker_id, assigned_by, assigned_at, is_test)
+                   values ($1, $2, 'CUT', $3, $4, now() - interval '3 days', true)`, [o.item, o.id, ali, f.admin]);
+    await m.end();
+    const cover = (await getMyTasks(W(vali))).open.find((x) => x.stage === "COVER")!;
+    await act(W(vali), { action: "taskDone", taskId: cover.id }, NONE);
+    let b = await getTaskBoard(I());
+    expect(b.tasks.map((x) => [x.stage, x.status, x.late])).toEqual([["COVER", "DONE", false], ["CUT", "ASSIGNED", true], ["BIND", "ASSIGNED", false]]);
+    expect(b.people).toEqual([
+      { id: ali, name: "Ali", open: 1, waiting: 0, late: 1 },
+      { id: vali, name: "Vali", open: 1, waiting: 1, late: 0 },
+    ]);
+    expect(b.approvedToday).toBe(0);
+    await act(I(), { action: "approveTask", taskId: cover.id });
+    b = await getTaskBoard(I());
+    expect(b.tasks).toHaveLength(2);
+    expect(b.approvedToday).toBe(1);
+    expect(await err(getTaskBoard(A()))).toBe("forbidden");
   });
 
   it("the Owner may approve their own work; a cancelled order takes no new work", async () => {

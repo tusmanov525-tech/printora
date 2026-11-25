@@ -291,6 +291,12 @@ const uzLatn = {
     givenBy: "Bergan: {who}", status: { ASSIGNED: "Berildi", DONE: "Bajardim — tasdiq kutilmoqda", APPROVED: "Tasdiqlandi" },
     give: "Ish berish", giveTo: "Kimga beriladi?", change: "Boshqa xodimga berish", remove: "Olib tashlash", approve: "Tasdiqlash", sendBack: "Qaytarish",
     assigned: "berildi", saidDone: "bajardi — tasdiqlang", markNow: "Bajarildi (hozir yozish)",
+    board: {
+      nav: "Ish taqsimoti", title: "Ish taqsimoti", subtitle: "Kimga qaysi ish berilgan, kim tasdiq kutyapti, qaysi ish kechikyapti. Ish berish — «Navbat» sahifasida.",
+      waiting: "Tasdiq kutyapti", open: "Bajarilmoqda", late: "{n} kundan oshgan", approvedToday: "Bugun tasdiqlangan", people: "Xodimlar bo‘yicha",
+      lateN: "{n} kun", given: "berilgan: {d}", saidAt: "bajardim: {d}", empty: "Hozir hech kimda ochiq ish yo‘q.", toQueue: "Navbatga o‘tish",
+      openN: "{n} ta ishda", waitingN: "{n} ta tasdiq kutyapti", lateTag: "kechikyapti", all: "Hammasi", filterLate: "Faqat kechikkanlar",
+    },
     tg: {
       assigned: "📌 Sizga yangi ish berildi:\n{what}",
       taken: "↩️ Bu ish sizdan olindi:\n{what}",

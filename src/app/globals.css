@@ -911,3 +911,10 @@ a.btn.tg-btn { background: #229ED9; color: #fff; }
 .task-card { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0; }
 .task-card.said-done { border-color: #e0b44c; background: #fffaf0; }
 .task-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+/* PO 25.11.2026: «Ish taqsimoti» */
+.board-people { margin: 0 0 14px; display: flex; flex-wrap: wrap; gap: 6px; }
+.chip.late { border-color: var(--danger); color: var(--danger); }
+.chip.late.active { background: var(--danger); color: #fff; }
+.board-table tr.said-done td { background: #fffaf0; }
+.board-table tr.late td:first-child { box-shadow: inset 3px 0 0 var(--danger); }
+.kpi-value.warn, .warn-text { color: #b26a00; }

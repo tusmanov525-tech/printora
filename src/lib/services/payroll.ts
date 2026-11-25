@@ -435,3 +435,50 @@ export async function getMyTasks(ctx: Ctx): Promise<{ open: MyTask[]; approved: 
     return { open: list.filter((x) => x.status !== "APPROVED"), approved: list.filter((x) => x.status === "APPROVED") };
   });
 }
+
+/**
+ * PO 25.11.2026: «Ish taqsimoti» — the head's board: every open task (given / said done), who has what, what waits for
+ * approval, what is late (given 2+ days ago and not done), and how much was approved today.
+ */
+export const LATE_DAYS = 2;
+export interface BoardTask {
+  id: string; stage: Stage; status: "ASSIGNED" | "DONE"; workerId: string; worker: string; orderId: string; orderCode: string; orderStatus: string;
+  title: string; copies: number; pages: number | null; format: Fmt; assignedAt: string; doneAt: string | null; ageDays: number; late: boolean;
+}
+export interface TaskBoard {
+  tasks: BoardTask[]; people: { id: string; name: string; open: number; waiting: number; late: number }[];
+  approvedToday: number; staff: StaffMember[];
+}
+export async function getTaskBoard(ctx: Ctx): Promise<TaskBoard> {
+  staffOnly(ctx);
+  const isTest = localTestMode();
+  return withContext(ctx, async (db) => {
+    const rows = (await db.query(
+      `select k.id, k.stage, k.status, k.worker_id, u.full_name, k.order_id, g.order_prefix, o.org_number, o.status as order_status, i.title_snapshot, i.quantity, b.pages,
+              coalesce(i.format_code, 'A4') as fmt, k.assigned_at, k.done_at,
+              ((now() at time zone 'Asia/Tashkent')::date - (k.assigned_at at time zone 'Asia/Tashkent')::date) as age
+         from production_tasks k join users u on u.id = k.worker_id join orders o on o.id = k.order_id join organizations g on g.id = o.org_id
+         join order_items i on i.id = k.order_item_id left join books b on b.id = i.book_id
+        where k.is_test = $1 and k.status in ('ASSIGNED', 'DONE')
+        order by k.status = 'DONE' desc, k.assigned_at limit 500`, [isTest])).rows;
+    const tasks = rows.map((r): BoardTask => ({
+      id: String(r.id), stage: r.stage, status: r.status, workerId: r.worker_id, worker: r.full_name, orderId: r.order_id, orderCode: orderCode(r.order_prefix, r.org_number),
+      orderStatus: r.order_status, title: clean(r.title_snapshot), copies: r.quantity, pages: r.pages ?? null, format: r.fmt,
+      assignedAt: new Date(r.assigned_at).toISOString(), doneAt: r.done_at ? new Date(r.done_at).toISOString() : null,
+      ageDays: n(r.age), late: r.status === "ASSIGNED" && n(r.age) >= LATE_DAYS }));
+    const byPerson = new Map<string, { id: string; name: string; open: number; waiting: number; late: number }>();
+    for (const x of tasks) {
+      const p = byPerson.get(x.workerId) ?? { id: x.workerId, name: x.worker, open: 0, waiting: 0, late: 0 };
+      if (x.status === "ASSIGNED") p.open++; else p.waiting++;
+      if (x.late) p.late++;
+      byPerson.set(x.workerId, p);
+    }
+    const approvedToday = n((await db.query(
+      `select count(*) as c from production_tasks where is_test = $1 and status = 'APPROVED'
+          and (approved_at at time zone 'Asia/Tashkent')::date = (now() at time zone 'Asia/Tashkent')::date`, [isTest])).rows[0].c);
+    return {
+      tasks, approvedToday, staff: await loadStaff(db),
+      people: [...byPerson.values()].sort((a, b) => b.late - a.late || b.waiting - a.waiting || a.name.localeCompare(b.name)),
+    };
+  });
+}
