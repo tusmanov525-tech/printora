@@ -6,6 +6,10 @@ import { localTestMode } from "@/lib/testMode";
 import { orderCode } from "@/lib/orderNumber";
 import { parseSomToTiyin } from "@/lib/money";
 import { todayYmd } from "@/lib/services/finance";
+import { formatUZS } from "@/lib/money";
+import { formatDate } from "@/lib/date";
+import { t } from "@/i18n";
+import { sendMessage, telegramConfigured } from "@/lib/services/telegram";
 
 /**
  * Pay for production work (PO 25.11.2026, migration 030). Four stages of a book line — printing the pages, printing the
@@ -139,6 +143,9 @@ export async function applyPayrollAction(ctx: Ctx, a: PayrollAction, can: { prod
   if (a.action === "setRates" && !can.payroll) throw new PayrollError("forbidden", "Tariflarni faqat ish haqi huquqi bor xodim o‘zgartiradi");
   if ((a.action === "pay" || a.action === "voidPayment") && !(can.payroll && can.finance)) throw new PayrollError("forbidden", "Ish haqini to‘lash Moliyaga yoziladi — ish haqi va Moliya huquqlari kerak");
   const isTest = localTestMode();
+  // PO 25.11.2026: the worker hears in Telegram when work is written to them or they are paid (sent after saving)
+  const notes: { userId: string; text: string }[] = [];
+  const say = (userId: string, key: string, p: Record<string, string>) => notes.push({ userId, text: t(`myPay.tg.${key}`, p) });
   try {
     await withContext(ctx, async (db) => {
       const log = (action: string, entity: string, id: string, details: Record<string, unknown>) =>
@@ -146,7 +153,7 @@ export async function applyPayrollAction(ctx: Ctx, a: PayrollAction, can: { prod
       switch (a.action) {
         case "markStage": {
           const it = (await db.query(
-            `select i.id, i.order_id, i.quantity, b.pages, coalesce(i.format_code, 'A4') as fmt, o.status, g.is_test
+            `select i.id, i.order_id, i.quantity, b.pages, coalesce(i.format_code, 'A4') as fmt, o.status, g.is_test, g.order_prefix, o.org_number, i.title_snapshot
                from order_items i join orders o on o.id = i.order_id join organizations g on g.id = o.org_id left join books b on b.id = i.book_id
               where i.id = $1`, [a.orderItemId])).rows[0];
           if (!it || it.is_test !== isTest) throw new PayrollError("not_found", "Buyurtma qatori topilmadi");
@@ -162,6 +169,7 @@ export async function applyPayrollAction(ctx: Ctx, a: PayrollAction, can: { prod
                values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::date,$11,$12) returning id`,
               [it.id, it.order_id, stage, worker, it.fmt, pages, it.quantity, rate, amount, day, isTest, ctx.userId])).rows[0].id;
             await log("work", "production_work", String(id), { stage, worker, amount_tiyin: amount });
+            if (amount > 0) say(worker, "work", { stage: t(`pay.stage.${stage}`), order: `${orderCode(it.order_prefix, it.org_number)} · ${clean(it.title_snapshot)}`, amount: formatUZS(amount) });
           };
           await add(a.stage, a.workerId, n(rates.get(a.stage)?.rate_tiyin), a.stage === "PRINT");
           // with printing, the production head and the typography head earn their per-page shares
@@ -176,9 +184,10 @@ export async function applyPayrollAction(ctx: Ctx, a: PayrollAction, can: { prod
           if (!w) throw new PayrollError("not_found", "Yozuv topilmadi yoki allaqachon bekor qilingan");
           const stages = w.stage === "PRINT" ? ["PRINT", "HEAD", "TYPO"] : [w.stage];
           const r = await db.query(
-            "update production_work set voided_at = now(), voided_by = $3, void_reason = $4 where order_item_id = $1 and stage = any($2::text[]) and voided_at is null returning id",
+            "update production_work set voided_at = now(), voided_by = $3, void_reason = $4 where order_item_id = $1 and stage = any($2::text[]) and voided_at is null returning id, worker_id, stage, amount_tiyin",
             [w.order_item_id, stages, ctx.userId, a.reason]);
           await log("unmark", "production_work", a.workId, { stages, voided: r.rowCount, reason: a.reason });
+          for (const x of r.rows) if (n(x.amount_tiyin) > 0) say(x.worker_id, "unwork", { stage: t(`pay.stage.${x.stage}`), amount: formatUZS(n(x.amount_tiyin)), reason: a.reason });
           break;
         }
         case "setRates": {
@@ -204,17 +213,24 @@ export async function applyPayrollAction(ctx: Ctx, a: PayrollAction, can: { prod
             "insert into salary_payments(user_id, amount_tiyin, pay_date, finance_entry_id, note, is_test, created_by) values ($1, $2, $3::date, $4, $5, $6, $7) returning id",
             [a.userId, a.amount, a.date, fin, a.note, isTest, ctx.userId])).rows[0].id;
           await log("pay", "salary_payments", String(id), { user_id: a.userId, amount_tiyin: a.amount, finance_entry_id: String(fin) });
+          say(a.userId, "paid", { amount: formatUZS(a.amount), date: formatDate(a.date) });
           break;
         }
         case "voidPayment": {
-          const r = await db.query("update salary_payments set voided_at = now(), voided_by = $2, void_reason = $3 where id = $1 and voided_at is null and is_test = $4 returning finance_entry_id",
+          const r = await db.query("update salary_payments set voided_at = now(), voided_by = $2, void_reason = $3 where id = $1 and voided_at is null and is_test = $4 returning finance_entry_id, user_id, amount_tiyin",
             [a.id, ctx.userId, a.reason, isTest]);
           if (!r.rowCount) throw new PayrollError("not_found", "To‘lov topilmadi yoki allaqachon bekor qilingan");
           await db.query("update finance_entries set voided_at = now(), voided_by = $2, void_reason = $3 where id = $1 and voided_at is null",
             [r.rows[0].finance_entry_id, ctx.userId, `Ish haqi to‘lovi bekor qilindi: ${a.reason}`.slice(0, 500)]);
           await log("pay_void", "salary_payments", a.id, { reason: a.reason });
+          say(r.rows[0].user_id, "unpaid", { amount: formatUZS(n(r.rows[0].amount_tiyin)), reason: a.reason });
           break;
         }
+      }
+      // what each person is owed after this change, for the end of their message
+      for (const u of new Set(notes.map((x) => x.userId))) {
+        const owed = formatUZS(n((await db.query("select salary_owed($1, $2) as o", [u, isTest])).rows[0].o));
+        for (const x of notes) if (x.userId === u) x.text += t("myPay.tg.owed", { owed });
       }
     });
   } catch (e) {
@@ -223,6 +239,20 @@ export async function applyPayrollAction(ctx: Ctx, a: PayrollAction, can: { prod
     const m = err.constraint ? PG[err.constraint] : undefined;
     if (m) throw new PayrollError(m[0], m[1]);
     throw e;
+  }
+  await notifyStaff(ctx, notes);
+}
+
+/** best effort: to each person's own linked Telegram (staff link); a problem here never undoes the saved change */
+async function notifyStaff(ctx: Ctx, notes: { userId: string; text: string }[]): Promise<void> {
+  if (!notes.length || !telegramConfigured()) return;
+  try {
+    const chats = await withContext(ctx, async (db) => (await db.query(
+      "select user_id, chat_id from telegram_links where org_id is null and user_id = any($1::uuid[])", [[...new Set(notes.map((x) => x.userId))]])).rows);
+    const url = `${(process.env.APP_BASE_URL ?? "http://localhost:3000").replace(/\/+$/, "")}/internal/my-pay`;
+    await Promise.all(notes.flatMap((x) => chats.filter((c) => c.user_id === x.userId).map((c) => sendMessage(String(c.chat_id), `${x.text}\n${url}`))));
+  } catch (e) {
+    console.warn("payroll telegram notify failed:", (e as Error).message);
   }
 }
 

@@ -110,6 +110,41 @@ describe("my pay (PO 25.11.2026)", () => {
   });
 });
 
+describe("Telegram to the worker (PO 25.11.2026)", () => {
+  it("work written, payment and undo reach the person's own Telegram with what is owed; nobody else hears", async () => {
+    vi.stubEnv("TELEGRAM_BOT_TOKEN", "123:test-token-not-real");
+    vi.stubEnv("TELEGRAM_BOT_USERNAME", "printora_uz_bot");
+    vi.stubEnv("APP_BASE_URL", "https://demo.example");
+    const sp = (x: string) => x.replace(/ /g, " ");
+    const sent: { chat_id: string; text: string }[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_u: string, init?: { body?: string }) => { sent.push(JSON.parse(init?.body ?? "{}")); return new Response("{}", { status: 200 }); }));
+    try {
+      const m = new pg.Client({ connectionString: migratorUrl() }); await m.connect();
+      await m.query("begin"); await m.query("select set_config('app.zone','internal',true)");
+      await m.query("insert into telegram_links(user_id, org_id, chat_id) values ($1, null, 555)", [worker]);
+      await m.query("commit"); await m.end();
+      await setRates();
+      const { item } = await printingOrder(4);
+      await act({ action: "markStage", orderItemId: item, stage: "PRINT", workerId: worker }); // print + typography → worker; head → admin (no Telegram)
+      expect(sent.map((s) => s.chat_id)).toEqual(["555", "555"]);
+      expect(sp(sent[0].text)).toMatch(/Sizga ish haqi yozildi: 8 112 so‘m\nAsosiy betlar — .+\nHozir sizga to‘lanishi kerak: 11 232 so‘m\nhttps:\/\/demo\.example\/internal\/my-pay/);
+      expect(sp(sent[1].text)).toMatch(/3 120 so‘m\nTipografiya rahbari/);
+      sent.length = 0;
+      await act({ action: "pay", userId: worker, amount: "10000", date: today, account: "CASH" });
+      expect(sent).toHaveLength(1);
+      expect(sp(sent[0].text)).toMatch(/Sizga ish haqi to‘landi: 10 000 so‘m .*\nHozir sizga to‘lanishi kerak: 1 232 so‘m/);
+      sent.length = 0;
+      const p = await getPayroll(I(), month);
+      await act({ action: "voidPayment", id: p.payments[0].id, reason: "xato summa" });
+      expect(sp(sent[0].text)).toMatch(/to‘lovi bekor qilindi: 10 000 so‘m\nSabab: xato summa\nHozir sizga to‘lanishi kerak: 11 232 so‘m/);
+      // Telegram down: the change is still saved
+      vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("network down"); }));
+      await act({ action: "pay", userId: worker, amount: "1000", date: today, account: "CASH" });
+      expect((await getMyPay({ zone: "internal", userId: worker }, month)).paidTiyin).toBe(100_000);
+    } finally { vi.unstubAllGlobals(); }
+  });
+});
+
 describe("paying", () => {
   it("pay in part or in full → «Moliya» expense «Ish haqi»; never more than owed; work already paid cannot be undone", async () => {
     await setRates();

@@ -275,6 +275,14 @@ const uzLatn = {
     earned: "Shu davrda hisoblangan", paid: "Shu davrda olgan", owed: "Hozir sizga to‘lanishi kerak",
     workTitle: "Bajargan ishlarim", paymentsTitle: "Olgan to‘lovlarim", note: "Izoh",
     noWork: "Bu davrda sizga ish yozilmagan.", noPayments: "Bu davrda to‘lov olmagansiz.",
+    tgHint: "Telegramni ulasangiz, sizga ish yozilganda va ish haqi to‘langanda xabar keladi.",
+    tg: {
+      work: "🧾 Sizga ish haqi yozildi: {amount}\n{stage} — {order}",
+      unwork: "↩️ Sizga yozilgan ish bekor qilindi: {stage}, {amount}\nSabab: {reason}",
+      paid: "💵 Sizga ish haqi to‘landi: {amount} ({date})",
+      unpaid: "↩️ Ish haqi to‘lovi bekor qilindi: {amount}\nSabab: {reason}",
+      owed: "\nHozir sizga to‘lanishi kerak: {owed}",
+    },
   },
   paperOut: {
     title: "Ombordan qog‘oz", sheets: "varaq", taken: "chiqim qilindi {n} {unit}", missing: "yetmadi {n} {unit}", done: "ombordan chiqim qilindi", short: "Omborda qog‘oz yetmadi",

@@ -5,6 +5,8 @@ import { financeRange, todayYmd } from "@/lib/services/finance";
 import { formatUZS } from "@/lib/money";
 import { formatDate } from "@/lib/date";
 import { t } from "@/i18n";
+import TelegramConnect from "@/components/TelegramConnect";
+import { isLinked, telegramConfigured } from "@/lib/services/telegram";
 
 export const dynamic = "force-dynamic";
 /** PO 25.11.2026: «Mening ish haqim» — any staff member sees only their own work, payments and what is owed to them. */
@@ -12,6 +14,8 @@ export default async function MyPayPage({ searchParams }: { searchParams: Promis
   const s = await requireInternal();
   const d = await getMyPay({ zone: "internal", userId: s.userId }, financeRange(await searchParams));
   const today = todayYmd();
+  const tg = telegramConfigured();
+  const linked = tg ? await isLinked({ zone: "internal", userId: s.userId }) : false;
   const stages = Object.entries(d.byStage);
   return (
     <>
@@ -46,6 +50,8 @@ export default async function MyPayPage({ searchParams }: { searchParams: Promis
           </table></div>
         )}
       </section>
+
+      <TelegramConnect endpoint="/api/v1/internal/telegram" linked={linked} configured={tg} hint={t("myPay.tgHint")} />
 
       <section className="card">
         <h2 style={{ marginTop: 0 }}>{t("myPay.paymentsTitle")}</h2>
