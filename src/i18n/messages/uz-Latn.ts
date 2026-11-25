@@ -361,6 +361,8 @@ const uzLatn = {
     history: "Yuborilgan xabarlar", historyEmpty: "Hali xabar yuborilmagan", type: "Turi", recipients: "Mijozlar",
   },
   rep: {
+    view: { sales: "Savdo", finance: "Moliya", payroll: "Ish haqi", warehouse: "Ombor sarfi" },
+    paidSalary: "Shu davrda to‘langan", toPayroll: "Ish haqi bo‘limida batafsil va to‘lash",
     from: "Qaysi sanadan", to: "Qaysi sanagacha", groupBy: "Ko‘rinish", show: "Ko‘rsatish",
     group: { day: "Kunlar bo‘yicha", month: "Oylar bo‘yicha", year: "Yillar bo‘yicha" }, col: { day: "Kun", month: "Oy", year: "Yil" },
     years: "Yillar", allYears: "Barcha yillar", months: "{y}-yil oylari", copies: "Nusxa", paidIn: "Shu davrda to‘langan",

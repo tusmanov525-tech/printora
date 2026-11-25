@@ -9,7 +9,7 @@ import { DateField } from "@/components/DateField";
 const qs = (from: string, to: string, group: Group) => `/internal/finance?tab=report&from=${from}&to=${to}&group=${group}`;
 
 /** PO 18.11.2026 (2nd step): income, expenses and profit for a chosen interval; by days / months / years; Excel. */
-export default function FinanceReportView({ r, today }: { r: FinanceReport; today: string }) {
+export default function FinanceReportView({ r, today, hideFilter = false }: { r: FinanceReport; today: string; hideFilter?: boolean }) {
   const { range } = r;
   const groups: Group[] = ["day", "month", "year"];
   const year = Number(range.from.slice(0, 4));
@@ -20,6 +20,7 @@ export default function FinanceReportView({ r, today }: { r: FinanceReport; toda
   const profit = r.totals.profitTiyin;
   return (
     <>
+      {!hideFilter && (<>
       <section className="card report-filter">
         <form action="/internal/finance" className="report-form">
           <input type="hidden" name="tab" value="report" />
@@ -45,6 +46,7 @@ export default function FinanceReportView({ r, today }: { r: FinanceReport; toda
           })}
         </div>
       </section>
+      </>)}
 
       <div className="page-head">
         <h2 className="report-title" style={{ margin: 0 }}>{periodLabel(range.from)} — {periodLabel(range.to)} · {t(`rep.group.${range.group}`)}</h2>

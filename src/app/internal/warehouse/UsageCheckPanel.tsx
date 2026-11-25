@@ -10,8 +10,8 @@ import { DateField } from "@/components/DateField";
 const fq = (x: number) => new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(x).replace(/ /g, " ");
 
 /** PO 19.11.2026 (cost, 2nd step): expected use by recipes vs actual use in the warehouse, with a suggested rule. */
-export default function UsageCheckPanel({ data, canManage, today, months }: {
-  data: UsageCheck; canManage: boolean; today: string; months: { label: string; from: string; to: string }[];
+export default function UsageCheckPanel({ data, canManage, today, months, hideFilter = false }: {
+  data: UsageCheck; canManage: boolean; today: string; months: { label: string; from: string; to: string }[]; hideFilter?: boolean;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
@@ -27,6 +27,7 @@ export default function UsageCheckPanel({ data, canManage, today, months }: {
   return (
     <>
       <p className="small muted" style={{ marginTop: -6 }}>{t("check.hint")}</p>
+      {!hideFilter && (<>
       <section className="card report-filter">
         <form action="/internal/warehouse" className="report-form">
           <input type="hidden" name="tab" value="check" />
@@ -38,6 +39,7 @@ export default function UsageCheckPanel({ data, canManage, today, months }: {
           {months.map((m) => <Link key={m.from} className={`chip${data.from === m.from && data.to === m.to ? " active" : ""}`} href={`/internal/warehouse?tab=check&from=${m.from}&to=${m.to}`}>{m.label}</Link>)}
         </div>
       </section>
+      </>)}
       <div className="fin-totals">
         <div className="card"><div className="small muted">{t("check.copies")}</div><div className="fin-balance">{fq(data.copies)}</div><div className="small muted">{t("check.pages", { n: fq(data.pages) })}</div></div>
       </div>

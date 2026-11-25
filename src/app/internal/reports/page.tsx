@@ -5,18 +5,39 @@ import { monthEnd, monthName, normalizeRange, periodLabel, salesReport, todayYmd
 import { formatUZS } from "@/lib/money";
 import { t } from "@/i18n";
 import { DateField } from "@/components/DateField";
+import Icon from "@/components/Icon";
+import { hasPermission } from "@/lib/auth/permissions";
+import FinanceReportView from "@/app/internal/finance/FinanceReportView";
+import UsageCheckPanel from "@/app/internal/warehouse/UsageCheckPanel";
+import { financeReport } from "@/lib/services/finance";
+import { getPayroll } from "@/lib/services/payroll";
+import { usageCheck } from "@/lib/services/bookCost";
 
 export const dynamic = "force-dynamic";
-const qs = (from: string, to: string, group: Group) => `?from=${from}&to=${to}&group=${group}`;
+type View = "sales" | "finance" | "payroll" | "warehouse";
 
 /**
  * Sales reports with an interval (PO 14.11.2026): choose the dates; view by days, by months or by years;
  * quick links for each year and each month. All figures are computed from the database.
  */
-export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string; group?: string }> }) {
+export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string; group?: string; view?: string }> }) {
   const s = await requireInternal("reports.view");
   const sp = await searchParams;
   const range = normalizeRange(sp);
+  // PO 25.11.2026: one button per section; the dates above serve all of them
+  const views: { v: View; icon: string; ok: boolean }[] = [
+    { v: "sales", icon: "cart", ok: true },
+    { v: "finance", icon: "wallet", ok: hasPermission(s, "finance.view") },
+    { v: "payroll", icon: "users", ok: hasPermission(s, "payroll.view") },
+    { v: "warehouse", icon: "box", ok: hasPermission(s, "warehouse.view") },
+  ];
+  const view: View = views.find((x) => x.v === sp.view && x.ok)?.v ?? "sales";
+  const qs = (from: string, to: string, group: Group, v: View = view) => `?view=${v}&from=${from}&to=${to}&group=${group}`;
+  const ctx = { zone: "internal" as const, userId: s.userId };
+  const fin = view === "finance" ? await financeReport(ctx, range) : null;
+  const pay = view === "payroll" ? await getPayroll(ctx, range) : null;
+  const use = view === "warehouse" ? await usageCheck(ctx, range) : null;
+  const exportHref = view === "sales" ? `/api/v1/internal/export/reports?from=${range.from}&to=${range.to}&group=${range.group}` : null;
   const r = await salesReport({ zone: "internal", userId: s.userId }, range);
   const today = todayYmd();
   const year = Number(range.from.slice(0, 4));
@@ -29,12 +50,13 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const totalCopies = r.topBooks.reduce((a, b) => a + b.copies, 0);
   return (
     <>
-      <div className="page-head"><div><h1>{t("admin.reports.title")}</h1><div className="muted small">{t("admin.reports.rule")}</div></div>
-        <a className="btn secondary" href={`/api/v1/internal/export/reports${qs(range.from, range.to, range.group)}`}>{t("exportX.button")}</a></div>
+      <div className="page-head"><div><h1>{t("admin.reports.title")}</h1>{view === "sales" && <div className="muted small">{t("admin.reports.rule")}</div>}</div>
+        {exportHref && <a className="btn secondary" href={exportHref}>{t("exportX.button")}</a>}</div>
       <p className="small muted data-note">{r.isTest ? t("admin.dash.testData") : t("admin.dash.realData")}</p>
 
       <section className="card report-filter">
         <form action="/internal/reports" className="report-form">
+          <input type="hidden" name="view" value={view} />
           <div className="field"><label htmlFor="rf-from">{t("rep.from")}</label><DateField id="rf-from" name="from" defaultValue={range.from} max={today} /></div>
           <div className="field"><label htmlFor="rf-to">{t("rep.to")}</label><DateField id="rf-to" name="to" defaultValue={range.to} max={today} /></div>
           <div className="field"><label htmlFor="rf-group">{t("rep.groupBy")}</label>
@@ -59,6 +81,14 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         </div>
       </section>
 
+      <div className="staff-tabs report-tabs" role="tablist">
+        {views.filter((x) => x.ok).map((x) => (
+          <Link key={x.v} role="tab" aria-selected={view === x.v} className={`tab-btn${view === x.v ? " active" : ""}`} href={qs(range.from, range.to, range.group, x.v)}>
+            <Icon name={x.icon} size={18} />{t(`rep.view.${x.v}`)}</Link>
+        ))}
+      </div>
+
+      {view === "sales" && (<>
       <h2 className="report-title">{periodLabel(range.from)} — {periodLabel(range.to)} · {t(`rep.group.${range.group}`)}</h2>
       <section className="kpis kpis-4">
         <div className="kpi"><span className="kpi-label">{t("admin.dash.sales")}</span><span className="kpi-value sm">{formatUZS(r.totals.salesTiyin)}</span></div>
@@ -96,6 +126,36 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           <StatusBreakdown byStatus={r.byStatus} />
         </section>
       </div>
+      </>)}
+
+      {fin && <FinanceReportView r={fin} today={today} hideFilter />}
+
+      {pay && (<>
+        <h2 className="report-title">{periodLabel(range.from)} — {periodLabel(range.to)}</h2>
+        <section className="kpis kpis-4">
+          <div className="kpi"><span className="kpi-label">{t("pay.earnedPeriod")}</span><span className="kpi-value sm">{formatUZS(pay.people.reduce((a, p) => a + p.earnedTiyin, 0))}</span></div>
+          <div className="kpi"><span className="kpi-label">{t("rep.paidSalary")}</span><span className="kpi-value sm">{formatUZS(pay.payments.filter((p) => !p.voided).reduce((a, p) => a + p.amountTiyin, 0))}</span></div>
+          <div className="kpi"><span className="kpi-label">{t("pay.owedTotal")}</span><span className="kpi-value sm">{formatUZS(pay.people.reduce((a, p) => a + p.owedTiyin, 0))}</span></div>
+          <div className="kpi"><span className="kpi-label">{t("pay.people")}</span><span className="kpi-value">{pay.people.filter((p) => p.earnedTiyin > 0).length}</span></div>
+        </section>
+        <section className="card">
+          {pay.people.length === 0 ? <p className="muted">{t("pay.noPeople")}</p> : (
+            <div className="table-wrap"><table className="stack stack-title">
+              <thead><tr><th>{t("staff.colName")}</th><th className="num">{t("pay.earnedPeriod")}</th><th>{t("pay.byStage")}</th><th className="num">{t("pay.owed")}</th></tr></thead>
+              <tbody>{pay.people.map((p) => (
+                <tr key={p.userId}>
+                  <td data-label={t("staff.colName")}><strong>{p.name}</strong>{p.position && <div className="small muted">{p.position}</div>}</td>
+                  <td data-label={t("pay.earnedPeriod")} className="num"><strong>{formatUZS(p.earnedTiyin)}</strong></td>
+                  <td data-label={t("pay.byStage")} className="small muted">{Object.entries(p.byStage).map(([k, v]) => `${t(`pay.stage.${k}`)}: ${formatUZS(v ?? 0)}`).join(" · ") || "—"}</td>
+                  <td data-label={t("pay.owed")} className={`num${p.owedTiyin > 0 ? " owed" : ""}`}>{formatUZS(p.owedTiyin)}</td>
+                </tr>))}</tbody>
+            </table></div>
+          )}
+          <p className="small muted" style={{ marginBottom: 0 }}><Link href={`/internal/payroll?from=${range.from}&to=${range.to}`}>{t("rep.toPayroll")} →</Link></p>
+        </section>
+      </>)}
+
+      {use && <UsageCheckPanel data={use} canManage={false} today={today} months={[]} hideFilter />}
     </>
   );
 }
