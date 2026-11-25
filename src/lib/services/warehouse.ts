@@ -165,6 +165,8 @@ export const warehouseAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("addMaterial"), name: z.string().trim().min(2, "Kamida 2 belgi").max(120), unit: z.string().trim().min(1, "Birligini yozing").max(20), minQty: qty0 }),
   z.object({ action: z.literal("addBook"), bookId: z.string().uuid("Kitobni tanlang"), minQty: qty0 }),
   z.object({ action: z.literal("editItem"), id: z.string().uuid(), minQty: qty0, isActive: z.boolean(),
+    // PO 25.11.2026: a material's name and unit can be corrected (a typo like unit «500» instead of «varaq»)
+    name: z.string().trim().min(2, "Kamida 2 belgi").max(120).optional(), unit: z.string().trim().min(1, "Birligini yozing").max(20).optional(),
     // 025: usage rule for the cost price — "" = none
     usageBasis: z.enum(["PAGE", "BOOK", ""]).optional(), usageYield: z.union([z.string(), z.number()]).optional(),
     sheetsPerUnit: z.union([z.string(), z.number()]).optional() }),
@@ -232,6 +234,9 @@ export async function applyWarehouseAction(ctx: Ctx, a: WarehouseAction, opts: {
         case "editItem": {
           const it = await item(a.id);
           await db.query("update wh_items set min_qty = $2, is_active = $3 where id = $1", [a.id, a.minQty, a.isActive]);
+          if (it.kind === "MATERIAL" && (a.name !== undefined || a.unit !== undefined)) {
+            await db.query("update wh_items set name = coalesce($2, name), unit = coalesce($3, unit) where id = $1", [a.id, a.name ?? null, a.unit ?? null]);
+          }
           if (a.usageBasis !== undefined && it.kind === "MATERIAL") {
             let y: number | null = null;
             if (a.usageBasis) {
@@ -246,7 +251,7 @@ export async function applyWarehouseAction(ctx: Ctx, a: WarehouseAction, opts: {
             if (s !== "" && (!/^\d{1,7}(\.\d{1,3})?$/.test(s) || Number(s) <= 0)) throw new WarehouseError("invalid", "«Nechta varaq» sonini to‘g‘ri kiriting (masalan: 500)");
             await db.query("update wh_items set sheets_per_unit = $2 where id = $1", [a.id, s === "" ? null : Number(s)]);
           }
-          await log("item_edit", "wh_items", a.id, { min_qty: a.minQty, is_active: a.isActive, usage_basis: a.usageBasis ?? null });
+          await log("item_edit", "wh_items", a.id, { min_qty: a.minQty, is_active: a.isActive, usage_basis: a.usageBasis ?? null, name: a.name ?? null, unit: a.unit ?? null });
           break;
         }
         case "in": {

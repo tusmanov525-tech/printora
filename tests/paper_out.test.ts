@@ -99,6 +99,15 @@ describe("printing takes the paper", () => {
     expect(u.rows.find((x) => x.name === "Ofset qog‘oz")).toMatchObject({ isPaper: true, expected: 2.182, actual: 2, stock: 0 });
   });
 
+  it("a material's name and unit can be corrected (PO 25.11.2026: unit «500» → «varaq»)", async () => {
+    await wh({ action: "addMaterial", name: "DOUBLE A", unit: "500", minQty: "0" });
+    await wh({ action: "addMaterial", name: "Kley", unit: "kg", minQty: "0" });
+    const item = (await getWarehouse(I(), "MATERIAL")).items.find((i) => i.name === "DOUBLE A")!;
+    await wh({ action: "editItem", id: item.id, minQty: "0", isActive: true, name: "A4 DOUBLE A", unit: "varaq" });
+    expect((await getWarehouse(I(), "MATERIAL")).items.find((i) => i.id === item.id)).toMatchObject({ name: "A4 DOUBLE A", unit: "varaq" });
+    await expect(wh({ action: "editItem", id: item.id, minQty: "0", isActive: true, name: "kley" })).rejects.toMatchObject({ code: "name_taken" });
+  });
+
   it("no paper types: nothing happens; a paper type not linked to the warehouse: a warning", async () => {
     const o1 = await placeOrder(A(), f.orgA, orderInput.parse({ items: [{ bookId: f.book1, quantity: 1 }] }));
     expect(await toPrinting(o1.id)).toEqual({ status: "PRINTING", warnings: [] });

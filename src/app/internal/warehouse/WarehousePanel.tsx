@@ -28,7 +28,7 @@ export default function WarehousePanel({ data, canManage, canFinance, today }: {
     setAct(a); setMsg(null); setFin(false);
     if (!a) return;
     if (a.type === "add") setF({ name: "", unit: "", minQty: "0", bookId: "" });
-    else if (a.type === "edit") setF({ minQty: String(a.item.minQty), isActive: a.item.isActive ? "1" : "", basis: a.item.basis ?? "", yieldQty: a.item.yieldQty != null ? String(a.item.yieldQty) : "", sheets: a.item.sheetsPerUnit != null ? String(a.item.sheetsPerUnit) : "" });
+    else if (a.type === "edit") setF({ name: a.item.name, unit: a.item.unit, minQty: String(a.item.minQty), isActive: a.item.isActive ? "1" : "", basis: a.item.basis ?? "", yieldQty: a.item.yieldQty != null ? String(a.item.yieldQty) : "", sheets: a.item.sheetsPerUnit != null ? String(a.item.sheetsPerUnit) : "" });
     else setF({ qty: "", date: today, note: "", supplierId: "", newName: "", newPhone: "", cost: "", orderCode: "", counted: "", account: "CASH", categoryId: "" });
   };
   async function send(body: Record<string, unknown>, after?: () => void) {
@@ -47,7 +47,7 @@ export default function WarehousePanel({ data, canManage, canFinance, today }: {
       : send({ action: "addMaterial", name: f.name, unit: f.unit, minQty: f.minQty || "0" }, done);
     const id = act.item.id;
     if (act.type === "edit") return send({ action: "editItem", id, minQty: f.minQty || "0", isActive: !!f.isActive,
-      ...(books ? {} : { usageBasis: f.basis, usageYield: f.basis ? f.yieldQty : undefined, sheetsPerUnit: f.sheets ?? "" }) }, done);
+      ...(books ? {} : { name: f.name, unit: f.unit, usageBasis: f.basis, usageYield: f.basis ? f.yieldQty : undefined, sheetsPerUnit: f.sheets ?? "" }) }, done);
     if (act.type === "in") return send({ action: "in", itemId: id, qty: f.qty, date: f.date, note: f.note || undefined,
       supplierId: f.supplierId && f.supplierId !== "new" ? f.supplierId : undefined,
       newSupplier: f.supplierId === "new" ? { name: f.newName, phone: f.newPhone || undefined } : undefined,
@@ -66,7 +66,7 @@ export default function WarehousePanel({ data, canManage, canFinance, today }: {
       <h2>{act.type === "add" ? t(books ? "wh.addBook" : "wh.addMaterial") : `${t(`wh.act.${act.type}`)}: ${act.item.name}`}</h2>
       {act.type !== "add" && act.type !== "edit" && <p className="small muted" style={{ marginTop: 0 }}>{t("wh.nowInStock", { n: fq(act.item.stock), unit: unitOf(act.item) })}</p>}
       <div className="fin-form-row">
-        {act.type === "add" && !books && <>{field("name", t("wh.name"), { placeholder: t("wh.namePh"), maxLength: 120 })}{field("unit", t("wh.unit"), { placeholder: t("wh.unitPh"), maxLength: 20 })}</>}
+        {(act.type === "add" || act.type === "edit") && !books && <>{field("name", t("wh.name"), { placeholder: t("wh.namePh"), maxLength: 120 })}{field("unit", t("wh.unit"), { placeholder: t("wh.unitPh"), maxLength: 20 })}</>}
         {act.type === "add" && books && (
           <div className="field"><label htmlFor="wh-book">{t("wh.book")}</label>
             <select id="wh-book" value={f.bookId} onChange={(e) => set("bookId", e.target.value)}>
