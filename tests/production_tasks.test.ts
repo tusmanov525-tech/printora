@@ -112,14 +112,14 @@ describe("the head hands out the work", () => {
     expect(await err(getMyTasks(A()))).toBe("forbidden");
   });
 
-  it("032: «Ish taqsimlash» — the worker keeps «Bosmaga berish / Tayyor» but cannot give or approve work; heads can", async () => {
+  it("032: «Ish taqsimlash» — Rahbar and the production head (and the Owner) give and approve work; the worker keeps «Bosmaga berish / Tayyor»", async () => {
     const m = new pg.Client({ connectionString: migratorUrl() }); await m.connect();
     const rows = (await m.query("select name, permissions from staff_positions where not is_owner")).rows as { name: string; permissions: string[] }[];
     await m.end();
     const of = (n: string) => rows.find((r) => r.name === n)!.permissions;
     expect(of("Ishchi xodim")).toEqual(["production.view", "production.manage"]);
     expect(of("Ishlab chiqarish bo‘limi boshlig‘i")).toContain("production.assign");
-    expect(of("Rahbar")).toContain("production.assign");
+    expect(of("Rahbar")).toContain("production.assign"); // PO corrected: «Rahbar boshqalarga ish bo'lib beradigan bo'lsin»
     expect(permissionsOf({ isOwner: true, permissions: [] })).toContain("production.assign");
   });
 

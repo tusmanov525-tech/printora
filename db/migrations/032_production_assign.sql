@@ -1,7 +1,9 @@
 -- 032_production_assign — PO decision 25.11.2026: «Ha, qolsin (A)». Question was: should the «Ishchi xodim» keep the
 -- «Bosmaga berish» / «Tayyor» buttons (production.manage)? Yes — and giving out work, marking stages done and approving
 -- (which writes pay, 030/031) becomes its own right «production.assign» («Ish taqsimlash»).
---   * built-in positions that manage production get it, except «Ishchi xodim»; the Owner has every right anyway;
+--   * should «Rahbar» hand out work too? PO first «Yo'q, faqat boshliq», then corrected: «Rahbar boshqalarga ish bo'lib
+--     beradigan bo'lsin. Yuqorida men adashib ketdim....» → «Rahbar» and «Ishlab chiqarish bo‘limi boshlig‘i» get it,
+--     «Ishchi xodim» does not; the Owner has every right anyway. Anyone (Rahbar too) may be given work and get a share (030);
 --   * the Owner can switch it on or off for any position in «Lavozimlar».
 
 alter table staff_positions drop constraint staff_positions_permissions_check;
@@ -12,5 +14,5 @@ alter table staff_positions add constraint staff_positions_permissions_check che
 
 update staff_positions
    set permissions = array_append(permissions, 'production.assign'), updated_at = now()
- where not is_owner and 'production.manage' = any(permissions) and not 'production.assign' = any(permissions)
-   and not (code is null and name = 'Ishchi xodim');
+ where not is_owner and (code = 'MANAGER' or (code is null and name = 'Ishlab chiqarish bo‘limi boshlig‘i'))
+   and not 'production.assign' = any(permissions);
