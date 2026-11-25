@@ -61,8 +61,8 @@ export default async function ProductionPage() {
   const q = await getProductionQueue({ zone: "internal", userId: s.userId });
   const canManage = hasPermission(s, "production.manage") || hasPermission(s, "orders.manage");
   const canOpen = hasPermission(s, "orders.view"); // a production-only position sees no order page (amounts)
-  // PO 25.11.2026: printing orders show their four stages and who did them
-  const lw = await getLineWork({ zone: "internal", userId: s.userId }, q.printing.map((o) => o.id));
+  // PO 25.11.2026: orders show their four stages — given to whom (031) and who did them
+  const lw = await getLineWork({ zone: "internal", userId: s.userId }, [...q.printing, ...q.waiting].map((o) => o.id));
   const canMark = hasPermission(s, "production.manage") || hasPermission(s, "payroll.manage");
   const workOf = (id: string) => ({ lines: lw.lines.filter((l) => l.orderId === id), staff: lw.staff, canMark });
   return (
@@ -83,7 +83,7 @@ export default async function ProductionPage() {
           <h2>{t("prod.waiting")} <span className="badge st-conf">{q.waiting.length}</span></h2>
           {q.waiting.length === 0 ? <div className="card muted">{t("prod.emptyWaiting")}</div> : (<>
             <Totals rows={q.waitingTotals} />
-            {q.waiting.map((o) => <Card key={o.id} o={o} canManage={canManage} canOpen={canOpen} />)}
+            {q.waiting.map((o) => <Card key={o.id} o={o} canManage={canManage} canOpen={canOpen} work={workOf(o.id)} />)}
           </>)}
         </section>
       </div>

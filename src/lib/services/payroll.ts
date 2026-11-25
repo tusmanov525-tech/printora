@@ -28,6 +28,9 @@ export interface StaffMember { id: string; name: string; position: string | null
 export interface LineWork {
   orderItemId: string; orderId: string; orderCode: string; title: string; copies: number; pages: number | null; format: Fmt;
   done: Partial<Record<Stage, { id: string; worker: string; amountTiyin: number; date: string }>>;
+  /** 031: work given out and not approved yet (ASSIGNED / DONE = the worker said «Bajardim») */
+  tasks: Partial<Record<Stage, { id: string; workerId: string; worker: string; status: "ASSIGNED" | "DONE" }>>;
+  status: string;
 }
 export interface PersonPay { userId: string; name: string; position: string | null; earnedTiyin: number; byStage: Partial<Record<Stage | Share, number>>; owedTiyin: number; paidTiyin: number }
 export interface WorkRow { id: string; date: string; workerId: string; worker: string; stage: Stage | Share; orderCode: string; title: string; copies: number; pages: number; amountTiyin: number; voided: boolean; voidReason: string | null }
@@ -56,18 +59,22 @@ export async function getLineWork(ctx: Ctx, orderIds: string[]): Promise<{ lines
   if (!orderIds.length) return { lines: [], staff: [] };
   return withContext(ctx, async (db) => {
     const items = (await db.query(
-      `select i.id, i.order_id, g.order_prefix, o.org_number, i.title_snapshot, i.quantity, b.pages, coalesce(i.format_code, 'A4') as fmt
+      `select i.id, i.order_id, g.order_prefix, o.org_number, i.title_snapshot, i.quantity, b.pages, coalesce(i.format_code, 'A4') as fmt, o.status
          from order_items i join orders o on o.id = i.order_id join organizations g on g.id = o.org_id left join books b on b.id = i.book_id
         where i.order_id = any($1::uuid[]) order by i.title_snapshot`, [orderIds])).rows;
     const work = (await db.query(
       `select w.id, w.order_item_id, w.stage, u.full_name, w.amount_tiyin, to_char(w.work_date, 'YYYY-MM-DD') as d
          from production_work w join users u on u.id = w.worker_id
         where w.order_id = any($1::uuid[]) and w.voided_at is null and w.stage in ('PRINT', 'COVER', 'BIND', 'CUT')`, [orderIds])).rows;
+    const tasks = (await db.query(
+      `select k.id, k.order_item_id, k.stage, k.worker_id, u.full_name, k.status from production_tasks k join users u on u.id = k.worker_id
+        where k.order_id = any($1::uuid[]) and k.status in ('ASSIGNED', 'DONE')`, [orderIds])).rows;
     return {
       staff: await loadStaff(db),
       lines: items.map((i) => ({
         orderItemId: i.id, orderId: i.order_id, orderCode: orderCode(i.order_prefix, i.org_number), title: clean(i.title_snapshot), copies: i.quantity,
-        pages: i.pages ?? null, format: i.fmt,
+        pages: i.pages ?? null, format: i.fmt, status: i.status,
+        tasks: Object.fromEntries(tasks.filter((k) => k.order_item_id === i.id).map((k) => [k.stage, { id: String(k.id), workerId: k.worker_id, worker: k.full_name, status: k.status }])),
         done: Object.fromEntries(work.filter((w) => w.order_item_id === i.id).map((w) => [w.stage, { id: String(w.id), worker: w.full_name, amountTiyin: n(w.amount_tiyin), date: w.d }])),
       })),
     };
@@ -127,6 +134,13 @@ export const payrollAction = z.discriminatedUnion("action", [
     recipientId: z.union([z.literal(""), z.string().uuid()]).optional().transform((v) => (v ? v : null)) })).min(1).max(12) }),
   z.object({ action: z.literal("pay"), userId: z.string().uuid(), amount: som, date, account: z.enum(["CASH", "BANK", "CARD"]), note: z.string().trim().max(500).optional().transform((s) => s || null) }),
   z.object({ action: z.literal("voidPayment"), id: z.string().regex(/^\d{1,18}$/), reason: z.string().trim().min(3, "Sababini yozing").max(500) }),
+  // 031 (PO 25.11.2026): the head hands out the work; the worker says «Bajardim»; the head approves → the pay is written
+  z.object({ action: z.literal("assignTask"), orderItemId: z.string().uuid(), stage: z.enum(["PRINT", "COVER", "BIND", "CUT"]), workerId: z.string().uuid("Xodimni tanlang") }),
+  z.object({ action: z.literal("cancelTask"), taskId: z.string().regex(/^\d{1,18}$/) }),
+  z.object({ action: z.literal("returnTask"), taskId: z.string().regex(/^\d{1,18}$/) }),
+  z.object({ action: z.literal("approveTask"), taskId: z.string().regex(/^\d{1,18}$/) }),
+  z.object({ action: z.literal("taskDone"), taskId: z.string().regex(/^\d{1,18}$/) }),
+  z.object({ action: z.literal("taskUndo"), taskId: z.string().regex(/^\d{1,18}$/) }),
 ]);
 export type PayrollAction = z.infer<typeof payrollAction>;
 
@@ -134,49 +148,146 @@ const PG: Record<string, [PayrollError["code"], string]> = {
   production_work_staff_only: ["invalid", "Bu odam PRINTORA xodimi emas"],
   salary_payments_not_above_owed: ["too_much", "To‘lov hisoblangan ish haqidan ko‘p bo‘lmasin"],
   production_work_void_paid: ["invalid", "Bekor qilib bo‘lmaydi: bu ish haqi allaqachon to‘langan. Avval to‘lovni bekor qiling."],
+  production_tasks_staff_only: ["invalid", "Bu odam PRINTORA xodimi emas"],
+  production_tasks_closed: ["invalid", "Bu ish allaqachon tasdiqlangan yoki olib tashlangan"],
+  production_tasks_own_only: ["forbidden", "Faqat shu ish berilgan xodim «Bajardim» deya oladi"],
 };
+const TASK_MANAGE: string[] = ["assignTask", "cancelTask", "returnTask", "approveTask"];
 
 /** who may do what: marking stages — production.manage; rates and salary — payroll.manage (+ finance.manage for paying) */
 export async function applyPayrollAction(ctx: Ctx, a: PayrollAction, can: { production: boolean; payroll: boolean; finance: boolean }): Promise<void> {
   staffOnly(ctx);
   if ((a.action === "markStage" || a.action === "unmarkStage") && !can.production && !can.payroll) throw new PayrollError("forbidden", "Ruxsat yo‘q");
+  if (TASK_MANAGE.includes(a.action) && !can.production) throw new PayrollError("forbidden", "Ish berish va tasdiqlash — ishlab chiqarishni boshqarish huquqi kerak");
   if (a.action === "setRates" && !can.payroll) throw new PayrollError("forbidden", "Tariflarni faqat ish haqi huquqi bor xodim o‘zgartiradi");
   if ((a.action === "pay" || a.action === "voidPayment") && !(can.payroll && can.finance)) throw new PayrollError("forbidden", "Ish haqini to‘lash Moliyaga yoziladi — ish haqi va Moliya huquqlari kerak");
   const isTest = localTestMode();
   // PO 25.11.2026: the worker hears in Telegram when work is written to them or they are paid (sent after saving)
-  const notes: { userId: string; text: string }[] = [];
-  const say = (userId: string, key: string, p: Record<string, string>) => notes.push({ userId, text: t(`myPay.tg.${key}`, p) });
+  const notes: { userId: string; text: string; owed?: boolean; url?: string }[] = [];
+  const say = (userId: string, key: string, p: Record<string, string>) => notes.push({ userId, text: t(`myPay.tg.${key}`, p), owed: true });
+  const tell = (userId: string, key: string, p: Record<string, string>, url: string) => notes.push({ userId, text: t(`tasks.tg.${key}`, p), url });
   try {
     await withContext(ctx, async (db) => {
       const log = (action: string, entity: string, id: string, details: Record<string, unknown>) =>
         audit(db, { zone: ctx.zone, actorUserId: ctx.userId, action: `payroll.${action}`, entity, entityId: id, details });
+      const line = async (itemId: string) => {
+        const it = (await db.query(
+          `select i.id, i.order_id, i.quantity, b.pages, coalesce(i.format_code, 'A4') as fmt, o.status, g.is_test, g.order_prefix, o.org_number, i.title_snapshot
+             from order_items i join orders o on o.id = i.order_id join organizations g on g.id = o.org_id left join books b on b.id = i.book_id
+            where i.id = $1`, [itemId])).rows[0];
+        if (!it || it.is_test !== isTest) throw new PayrollError("not_found", "Buyurtma qatori topilmadi");
+        return it;
+      };
+      // writes the pay of one stage (and, with printing, the two shares); returns the stage's own record
+      const writeWork = async (itemId: string, stage: Stage, workerId: string, day: string): Promise<string> => {
+        const it = await line(itemId);
+        if (!["PRINTING", "READY", "DELIVERED"].includes(it.status)) throw new PayrollError("invalid", "Jarayonni faqat bosmaga berilgan buyurtmada belgilash mumkin");
+        if (stage === "PRINT" && !it.pages) throw new PayrollError("invalid", "Kitobning bet soni yo‘q — avval «Kitoblar»da bet sonini kiriting");
+        const pages = it.pages ?? 0;
+        const rates = new Map((await db.query("select stage, rate_tiyin, recipient_user_id from pay_rates where format_code = $1", [it.fmt])).rows.map((r) => [r.stage as string, r]));
+        const add = async (st: string, worker: string, rate: number, perPage: boolean) => {
+          const amount = perPage ? rate * pages * it.quantity : rate * it.quantity;
+          const id = String((await db.query(
+            `insert into production_work(order_item_id, order_id, stage, worker_id, format_code, pages, copies, rate_tiyin, amount_tiyin, work_date, is_test, created_by)
+             values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::date,$11,$12) returning id`,
+            [it.id, it.order_id, st, worker, it.fmt, pages, it.quantity, rate, amount, day, isTest, ctx.userId])).rows[0].id);
+          await log("work", "production_work", id, { stage: st, worker, amount_tiyin: amount });
+          if (amount > 0) say(worker, "work", { stage: t(`pay.stage.${st}`), order: `${orderCode(it.order_prefix, it.org_number)} · ${clean(it.title_snapshot)}`, amount: formatUZS(amount) });
+          return id;
+        };
+        const main = await add(stage, workerId, n(rates.get(stage)?.rate_tiyin), stage === "PRINT");
+        // with printing, the production head and the typography head earn their per-page shares
+        if (stage === "PRINT") for (const sh of ["HEAD", "TYPO"]) {
+          const r = rates.get(sh);
+          if (r?.recipient_user_id && n(r.rate_tiyin) > 0) await add(sh, r.recipient_user_id, n(r.rate_tiyin), true);
+        }
+        return main;
+      };
+      const task = async (id: string) => {
+        const x = (await db.query(
+          `select k.id, k.order_item_id, k.stage, k.worker_id, k.status, u.full_name, g.order_prefix, o.org_number, i.title_snapshot, i.quantity, b.pages
+             from production_tasks k join users u on u.id = k.worker_id join orders o on o.id = k.order_id join organizations g on g.id = o.org_id
+             join order_items i on i.id = k.order_item_id left join books b on b.id = i.book_id
+            where k.id = $1 and k.is_test = $2 for update of k`, [id, isTest])).rows[0];
+        if (!x) throw new PayrollError("not_found", "Ish topilmadi");
+        const what = `${t(`pay.stage.${x.stage}`)} — ${orderCode(x.order_prefix, x.org_number)} · ${clean(x.title_snapshot)} · ${x.quantity} × ${x.pages ?? "?"} ${t("wh.pages")}`;
+        return { ...x, what } as { id: string; order_item_id: string; stage: Stage; worker_id: string; status: string; full_name: string; what: string };
+      };
+      const base = (process.env.APP_BASE_URL ?? "http://localhost:3000").replace(/\/+$/, "");
+      const myTasks = `${base}/internal/my-tasks`;
       switch (a.action) {
-        case "markStage": {
-          const it = (await db.query(
-            `select i.id, i.order_id, i.quantity, b.pages, coalesce(i.format_code, 'A4') as fmt, o.status, g.is_test, g.order_prefix, o.org_number, i.title_snapshot
-               from order_items i join orders o on o.id = i.order_id join organizations g on g.id = o.org_id left join books b on b.id = i.book_id
-              where i.id = $1`, [a.orderItemId])).rows[0];
-          if (!it || it.is_test !== isTest) throw new PayrollError("not_found", "Buyurtma qatori topilmadi");
-          if (!["PRINTING", "READY", "DELIVERED"].includes(it.status)) throw new PayrollError("invalid", "Jarayonni faqat bosmaga berilgan buyurtmada belgilash mumkin");
-          if (a.stage === "PRINT" && !it.pages) throw new PayrollError("invalid", "Kitobning bet soni yo‘q — avval «Kitoblar»da bet sonini kiriting");
-          const pages = it.pages ?? 0;
-          const rates = new Map((await db.query("select stage, rate_tiyin, recipient_user_id from pay_rates where format_code = $1", [it.fmt])).rows.map((r) => [r.stage as string, r]));
-          const day = a.date ?? todayYmd();
-          const add = async (stage: string, worker: string, rate: number, perPage: boolean) => {
-            const amount = perPage ? rate * pages * it.quantity : rate * it.quantity;
-            const id = (await db.query(
-              `insert into production_work(order_item_id, order_id, stage, worker_id, format_code, pages, copies, rate_tiyin, amount_tiyin, work_date, is_test, created_by)
-               values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::date,$11,$12) returning id`,
-              [it.id, it.order_id, stage, worker, it.fmt, pages, it.quantity, rate, amount, day, isTest, ctx.userId])).rows[0].id;
-            await log("work", "production_work", String(id), { stage, worker, amount_tiyin: amount });
-            if (amount > 0) say(worker, "work", { stage: t(`pay.stage.${stage}`), order: `${orderCode(it.order_prefix, it.org_number)} · ${clean(it.title_snapshot)}`, amount: formatUZS(amount) });
-          };
-          await add(a.stage, a.workerId, n(rates.get(a.stage)?.rate_tiyin), a.stage === "PRINT");
-          // with printing, the production head and the typography head earn their per-page shares
-          if (a.stage === "PRINT") for (const s of ["HEAD", "TYPO"]) {
-            const r = rates.get(s);
-            if (r?.recipient_user_id && n(r.rate_tiyin) > 0) await add(s, r.recipient_user_id, n(r.rate_tiyin), true);
+        case "assignTask": {
+          const it = await line(a.orderItemId);
+          if (!["NEW", "CONFIRMED", "PRINTING", "READY"].includes(it.status)) throw new PayrollError("invalid", "Bu buyurtmaga ish berib bo‘lmaydi (yopilgan yoki bekor qilingan)");
+          if ((await db.query("select 1 from production_work where order_item_id = $1 and stage = $2 and voided_at is null", [a.orderItemId, a.stage])).rowCount)
+            throw new PayrollError("exists", "Bu jarayon allaqachon bajarilgan");
+          const old = (await db.query("select id, worker_id from production_tasks where order_item_id = $1 and stage = $2 and status <> 'CANCELLED' for update", [a.orderItemId, a.stage])).rows[0];
+          if (old) {
+            if (old.worker_id === a.workerId) throw new PayrollError("exists", "Bu ish allaqachon shu xodimga berilgan");
+            // given to someone else: the old task is closed, a new one starts (history kept)
+            await db.query("update production_tasks set status = 'CANCELLED', cancelled_by = $2, cancelled_at = now() where id = $1", [old.id, ctx.userId]);
           }
+          const id = String((await db.query(
+            "insert into production_tasks(order_item_id, order_id, stage, worker_id, assigned_by, is_test) values ($1, $2, $3, $4, $5, $6) returning id",
+            [a.orderItemId, it.order_id, a.stage, a.workerId, ctx.userId, isTest])).rows[0].id);
+          await log("task", "production_tasks", id, { stage: a.stage, worker: a.workerId, replaced: old ? String(old.id) : null });
+          const x = await task(id);
+          tell(a.workerId, "assigned", { what: x.what }, myTasks);
+          if (old) tell(old.worker_id, "taken", { what: x.what }, myTasks);
+          break;
+        }
+        case "cancelTask": {
+          const x = await task(a.taskId);
+          if (!["ASSIGNED", "DONE"].includes(x.status)) throw new PayrollError("invalid", "Bu ish allaqachon tasdiqlangan yoki olib tashlangan");
+          await db.query("update production_tasks set status = 'CANCELLED', cancelled_by = $2, cancelled_at = now() where id = $1", [a.taskId, ctx.userId]);
+          await log("task_cancel", "production_tasks", a.taskId, {});
+          tell(x.worker_id, "taken", { what: x.what }, myTasks);
+          break;
+        }
+        case "returnTask": {
+          const x = await task(a.taskId);
+          if (x.status !== "DONE") throw new PayrollError("invalid", "Faqat «Bajardim» deyilgan ishni qaytarish mumkin");
+          await db.query("update production_tasks set status = 'ASSIGNED', done_at = null where id = $1", [a.taskId]);
+          await log("task_return", "production_tasks", a.taskId, {});
+          tell(x.worker_id, "returned", { what: x.what }, myTasks);
+          break;
+        }
+        case "approveTask": {
+          const x = await task(a.taskId);
+          if (!["ASSIGNED", "DONE"].includes(x.status)) throw new PayrollError("invalid", "Bu ish allaqachon tasdiqlangan yoki olib tashlangan");
+          if (x.worker_id === ctx.userId && !can.payroll) throw new PayrollError("forbidden", "O‘z ishingizni o‘zingiz tasdiqlay olmaysiz — rahbar tasdiqlaydi");
+          const workId = await writeWork(x.order_item_id, x.stage, x.worker_id, todayYmd());
+          await db.query("update production_tasks set status = 'APPROVED', approved_by = $2, approved_at = now(), work_id = $3, done_at = coalesce(done_at, now()) where id = $1",
+            [a.taskId, ctx.userId, workId]);
+          await log("task_approve", "production_tasks", a.taskId, { work_id: workId });
+          break;
+        }
+        case "taskDone":
+        case "taskUndo": {
+          const x = await task(a.taskId);
+          if (x.worker_id !== ctx.userId) throw new PayrollError("forbidden", "Bu ish sizga berilmagan");
+          if (a.action === "taskDone") {
+            if (x.status !== "ASSIGNED") throw new PayrollError("invalid", x.status === "DONE" ? "Allaqachon «Bajardim» degansiz" : "Bu ish yopilgan");
+            await db.query("update production_tasks set status = 'DONE', done_at = now() where id = $1", [a.taskId]);
+            // the heads hear it: the Owner and those who manage production (not the worker themself)
+            const heads = (await db.query(
+              `select r.user_id from internal_roles r join users u on u.id = r.user_id left join staff_positions p on p.id = r.position_id
+                where u.status = 'ACTIVE' and r.user_id <> $1 and (p.is_owner or 'production.manage' = any(p.permissions))`,
+              [ctx.userId])).rows;
+            for (const h of heads) tell(h.user_id, "done", { who: x.full_name, what: x.what }, `${base}/internal/production`);
+          } else {
+            if (x.status !== "DONE") throw new PayrollError("invalid", "Bu ishni qaytarib bo‘lmaydi");
+            await db.query("update production_tasks set status = 'ASSIGNED', done_at = null where id = $1", [a.taskId]);
+          }
+          await log(a.action === "taskDone" ? "task_done" : "task_undo", "production_tasks", a.taskId, {});
+          break;
+        }
+        case "markStage": {
+          const workId = await writeWork(a.orderItemId, a.stage, a.workerId, a.date ?? todayYmd());
+          // a task given for this stage is closed by it (approved, with who really did it)
+          await db.query(
+            `update production_tasks set worker_id = $3, status = 'APPROVED', approved_by = $4, approved_at = now(), work_id = $5, done_at = coalesce(done_at, now())
+              where order_item_id = $1 and stage = $2 and status in ('ASSIGNED', 'DONE')`, [a.orderItemId, a.stage, a.workerId, ctx.userId, workId]);
           break;
         }
         case "unmarkStage": {
@@ -187,6 +298,9 @@ export async function applyPayrollAction(ctx: Ctx, a: PayrollAction, can: { prod
             "update production_work set voided_at = now(), voided_by = $3, void_reason = $4 where order_item_id = $1 and stage = any($2::text[]) and voided_at is null returning id, worker_id, stage, amount_tiyin",
             [w.order_item_id, stages, ctx.userId, a.reason]);
           await log("unmark", "production_work", a.workId, { stages, voided: r.rowCount, reason: a.reason });
+          // the task of that stage goes back to work
+          await db.query("update production_tasks set status = 'ASSIGNED', approved_by = null, approved_at = null, work_id = null, done_at = null where work_id = any($1::bigint[])",
+            [r.rows.map((x) => x.id)]);
           for (const x of r.rows) if (n(x.amount_tiyin) > 0) say(x.worker_id, "unwork", { stage: t(`pay.stage.${x.stage}`), amount: formatUZS(n(x.amount_tiyin)), reason: a.reason });
           break;
         }
@@ -228,9 +342,9 @@ export async function applyPayrollAction(ctx: Ctx, a: PayrollAction, can: { prod
         }
       }
       // what each person is owed after this change, for the end of their message
-      for (const u of new Set(notes.map((x) => x.userId))) {
+      for (const u of new Set(notes.filter((x) => x.owed).map((x) => x.userId))) {
         const owed = formatUZS(n((await db.query("select salary_owed($1, $2) as o", [u, isTest])).rows[0].o));
-        for (const x of notes) if (x.userId === u) x.text += t("myPay.tg.owed", { owed });
+        for (const x of notes) if (x.userId === u && x.owed) x.text += t("myPay.tg.owed", { owed });
       }
     });
   } catch (e) {
@@ -244,13 +358,13 @@ export async function applyPayrollAction(ctx: Ctx, a: PayrollAction, can: { prod
 }
 
 /** best effort: to each person's own linked Telegram (staff link); a problem here never undoes the saved change */
-async function notifyStaff(ctx: Ctx, notes: { userId: string; text: string }[]): Promise<void> {
+async function notifyStaff(ctx: Ctx, notes: { userId: string; text: string; url?: string }[]): Promise<void> {
   if (!notes.length || !telegramConfigured()) return;
   try {
     const chats = await withContext(ctx, async (db) => (await db.query(
       "select user_id, chat_id from telegram_links where org_id is null and user_id = any($1::uuid[])", [[...new Set(notes.map((x) => x.userId))]])).rows);
     const url = `${(process.env.APP_BASE_URL ?? "http://localhost:3000").replace(/\/+$/, "")}/internal/my-pay`;
-    await Promise.all(notes.flatMap((x) => chats.filter((c) => c.user_id === x.userId).map((c) => sendMessage(String(c.chat_id), `${x.text}\n${url}`))));
+    await Promise.all(notes.flatMap((x) => chats.filter((c) => c.user_id === x.userId).map((c) => sendMessage(String(c.chat_id), `${x.text}\n${x.url ?? url}`))));
   } catch (e) {
     console.warn("payroll telegram notify failed:", (e as Error).message);
   }
@@ -293,5 +407,31 @@ export async function getMyPay(ctx: Ctx, range: { from: string; to: string }): P
         copies: w.copies, pages: w.pages, amountTiyin: n(w.amount_tiyin), voided: !!w.voided_at, voidReason: w.void_reason ?? null })),
       payments: pays.map((p): SalaryPayment => ({ id: String(p.id), date: p.d, person: p.full_name, amountTiyin: n(p.amount_tiyin), note: p.note ?? null, by: p.by ?? null, voided: !!p.voided_at, voidReason: p.void_reason ?? null })),
     };
+  });
+}
+
+/** 031 (PO 25.11.2026): «Mening ishlarim» — only the work given to the signed-in person */
+export interface MyTask {
+  id: string; stage: Stage; status: "ASSIGNED" | "DONE" | "APPROVED"; orderCode: string; title: string; copies: number; pages: number | null; format: Fmt;
+  orderStatus: string; assignedBy: string | null; assignedAt: string; doneAt: string | null; approvedAt: string | null; amountTiyin: number | null;
+}
+export async function getMyTasks(ctx: Ctx): Promise<{ open: MyTask[]; approved: MyTask[] }> {
+  staffOnly(ctx);
+  const isTest = localTestMode();
+  return withContext(ctx, async (db) => {
+    const rows = (await db.query(
+      `select k.id, k.stage, k.status, g.order_prefix, o.org_number, i.title_snapshot, i.quantity, b.pages, coalesce(i.format_code, 'A4') as fmt, o.status as order_status,
+              a.full_name as assigned_by, k.assigned_at, k.done_at, k.approved_at, w.amount_tiyin
+         from production_tasks k join orders o on o.id = k.order_id join organizations g on g.id = o.org_id join order_items i on i.id = k.order_item_id
+         left join books b on b.id = i.book_id left join users a on a.id = k.assigned_by left join production_work w on w.id = k.work_id
+        where k.worker_id = $1 and k.is_test = $2
+          and (k.status in ('ASSIGNED', 'DONE') or (k.status = 'APPROVED' and k.approved_at > now() - interval '30 days'))
+        order by k.status = 'APPROVED', coalesce(k.approved_at, k.assigned_at) desc limit 300`, [ctx.userId, isTest])).rows;
+    const list = rows.map((r): MyTask => ({
+      id: String(r.id), stage: r.stage, status: r.status, orderCode: orderCode(r.order_prefix, r.org_number), title: clean(r.title_snapshot), copies: r.quantity,
+      pages: r.pages ?? null, format: r.fmt, orderStatus: r.order_status, assignedBy: r.assigned_by ?? null, assignedAt: new Date(r.assigned_at).toISOString(),
+      doneAt: r.done_at ? new Date(r.done_at).toISOString() : null, approvedAt: r.approved_at ? new Date(r.approved_at).toISOString() : null,
+      amountTiyin: r.amount_tiyin != null ? n(r.amount_tiyin) : null }));
+    return { open: list.filter((x) => x.status !== "APPROVED"), approved: list.filter((x) => x.status === "APPROVED") };
   });
 }

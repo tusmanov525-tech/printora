@@ -16,7 +16,10 @@ export default function AdminShell({ who, permissions, children }: { who: { name
   const groups: NavGroup[] = [
     { key: "home", label: t("nav.dashboard"), icon: "dashboard", items: [item("/internal", t("nav.dashboard"), "dashboard", "dashboard.view", { exact: true })] },
     // PO 25.11.2026: every staff member sees their own pay — no permission needed
-    { key: "me", label: t("myPay.nav"), icon: "wallet", items: [item("/internal/my-pay", t("myPay.nav"), "wallet", null)] },
+    { key: "me", label: t("tasks.nav"), icon: "check", items: [
+      item("/internal/my-tasks", t("tasks.nav"), "check", null),
+      item("/internal/my-pay", t("myPay.nav"), "wallet", null),
+    ] },
     { key: "sales", label: t("admin.sections.sales"), icon: "cart", items: [
       item("/internal/orders", t("nav.orders"), "orders", "orders.view"),
       item("/internal/customers", t("nav.customers"), "users", "customers.view"),

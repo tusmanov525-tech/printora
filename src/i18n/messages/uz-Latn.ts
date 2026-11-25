@@ -284,6 +284,20 @@ const uzLatn = {
       owed: "\nHozir sizga to‘lanishi kerak: {owed}",
     },
   },
+  tasks: {
+    nav: "Mening ishlarim", title: "Mening ishlarim", subtitle: "Sizga berilgan ishlar. Ishni tugatgach «Bajardim»ni bosing — rahbar tasdiqlagach, ish haqingizga yoziladi.",
+    open: "Bajarilishi kerak", approved: "Tasdiqlangan (oxirgi 30 kun)", none: "Hozircha sizga ish berilmagan.", noneApproved: "Hali tasdiqlangan ish yo‘q.",
+    done: "Bajardim", undo: "Qaytarib olish", waiting: "Rahbar tasdiqlashini kutyapti", notStarted: "Buyurtma hali bosmaga berilmagan",
+    givenBy: "Bergan: {who}", status: { ASSIGNED: "Berildi", DONE: "Bajardim — tasdiq kutilmoqda", APPROVED: "Tasdiqlandi" },
+    give: "Ish berish", giveTo: "Kimga beriladi?", change: "Boshqa xodimga berish", remove: "Olib tashlash", approve: "Tasdiqlash", sendBack: "Qaytarish",
+    assigned: "berildi", saidDone: "bajardi — tasdiqlang", markNow: "Bajarildi (hozir yozish)",
+    tg: {
+      assigned: "📌 Sizga yangi ish berildi:\n{what}",
+      taken: "↩️ Bu ish sizdan olindi:\n{what}",
+      returned: "↩️ Rahbar ishni qaytardi — qayta tekshiring:\n{what}",
+      done: "✅ {who} ishni bajardi — tasdiqlang:\n{what}",
+    },
+  },
   paperOut: {
     title: "Ombordan qog‘oz", sheets: "varaq", taken: "chiqim qilindi {n} {unit}", missing: "yetmadi {n} {unit}", done: "ombordan chiqim qilindi", short: "Omborda qog‘oz yetmadi",
   },

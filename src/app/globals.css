@@ -902,3 +902,12 @@ a.btn.tg-btn { background: #229ED9; color: #fff; }
 @media (max-width: 640px) { .kpis.kpis-3 { grid-template-columns: 1fr; } }
 .stack tr.voided td { color: var(--muted); }
 .stack tr.voided td strong { text-decoration: line-through; }
+/* 031 (PO 25.11.2026): work given out by the head; «Mening ishlarim» */
+.stage-btn.given { background: var(--primary-soft, #eef4ff); border-color: var(--primary); }
+.stage-btn.said-done { background: #fff6e0; border-color: #e0b44c; font-weight: 600; }
+.stage-btn.given .small, .stage-btn.said-done .small { font-weight: 400; color: var(--ink); }
+.stage-pop-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.task-list { display: grid; gap: 10px; margin-bottom: 18px; }
+.task-card { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0; }
+.task-card.said-done { border-color: #e0b44c; background: #fffaf0; }
+.task-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
