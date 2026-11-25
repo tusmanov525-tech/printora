@@ -893,3 +893,6 @@ a.btn.tg-btn { background: #229ED9; color: #fff; }
 .pay-detail-table .num { text-align: right; }
 .pay-detail-table tfoot td { font-weight: 700; border-bottom: 0; }
 @media (max-width: 640px) { .stack-title tr.pay-detail { display: block; } .pay-detail-table td, .pay-detail-table th { padding: 4px; } }
+.fin-types { display: grid; grid-template-columns: 1fr; gap: 16px; }
+@media (min-width: 1100px) { .fin-types { grid-template-columns: 1fr 1fr; align-items: start; } }
+.fin-types .fin-cats { margin-top: 0; }

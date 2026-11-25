@@ -325,7 +325,7 @@ const uzLatn = {
     emptyMaterials: "Hali mahsulot qo‘shilmagan — «Yangi mahsulot» tugmasini bosing.", emptyBooks: "Omborda hali kitob yo‘q — «Kitob qo‘shish» tugmasini bosing.",
   },
   fin: {
-    nav: "Moliya", title: "Moliya", tabCash: "Kassa", tabIncome: "Kirim", tabExpense: "Chiqim", tabReport: "Hisobot",
+    nav: "Moliya", title: "Moliya", tabCash: "Kassa", tabIncome: "Kirim", tabExpense: "Chiqim", tabReport: "Hisobot", tabTypes: "Turlar ro‘yxati", typesExpense: "Chiqim turlari", typesIncome: "Kirim turlari",
     profit: "Foyda", loss: "Zarar", profitRule: "Kirim − chiqim. Kassalar orasidagi o‘tkazma va boshlang‘ich qoldiq hisobga kirmaydi.",
     chartTitle: "Foyda", expenseByCategory: "Chiqim turlari bo‘yicha", incomeBySource: "Kirim qayerdan",
     acc: { CASH: "Naqd pul", BANK: "Bank hisobi", CARD: "Karta" },

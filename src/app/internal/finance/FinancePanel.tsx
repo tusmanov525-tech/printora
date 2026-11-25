@@ -11,7 +11,7 @@ import type { AccountCode, Entry, FinanceData } from "@/lib/services/finance";
 import FinanceTabs from "./FinanceTabs";
 import { DateField } from "@/components/DateField";
 
-type Tab = "cash" | "income" | "expense";
+type Tab = "cash" | "income" | "expense" | "types";
 const ACCOUNTS: AccountCode[] = ["CASH", "BANK", "CARD"];
 const accName = (c: AccountCode | null) => (c ? t(`fin.acc.${c}`) : "—");
 const money = (n: number) => formatUZS(n);
@@ -24,7 +24,7 @@ export default function FinancePanel({ data, tab, canManage, today }: { data: Fi
   const [form, setForm] = useState<null | "income" | "expense" | "transfer" | "opening">(null);
   const [f, setF] = useState({ account: "CASH" as AccountCode, toAccount: "BANK" as AccountCode, categoryId: "", amount: "", date: today, note: "" });
   const [voiding, setVoiding] = useState<{ id: string; reason: string } | null>(null);
-  const [newCat, setNewCat] = useState("");
+  const [newCat, setNewCat] = useState<Record<string, string>>({ INCOME: "", EXPENSE: "" });
 
   async function send(body: Record<string, unknown>, after?: () => void) {
     setBusy(true); setMsg(null);
@@ -94,24 +94,24 @@ export default function FinancePanel({ data, tab, canManage, today }: { data: Fi
     </form>
   );
 
-  const categoriesCard = (kind: "INCOME" | "EXPENSE") => canManage && (
-    <details className="card fin-cats">
-      <summary>{t("fin.categories")} ({cats(kind).filter((c) => c.isActive).length})</summary>
+  const categoriesCard = (kind: "INCOME" | "EXPENSE") => (
+    <section className="card fin-cats">
+      <h2 style={{ marginTop: 0 }}>{t(kind === "EXPENSE" ? "fin.typesExpense" : "fin.typesIncome")} <span className="tab-count">{cats(kind).filter((c) => c.isActive).length}</span></h2>
       <ul className="fin-cat-list">
         {cats(kind).map((c) => (
           <li key={c.id} className={c.isActive ? "" : "muted"}>
             <span>{c.name}</span>
-            <button type="button" className="btn small secondary" disabled={busy} onClick={() => send({ action: "toggleCategory", id: c.id, isActive: !c.isActive })}>
-              {c.isActive ? t("fin.hide") : t("fin.show")}</button>
+            {canManage && <button type="button" className="btn small secondary" disabled={busy} onClick={() => send({ action: "toggleCategory", id: c.id, isActive: !c.isActive })}>
+              {c.isActive ? t("fin.hide") : t("fin.show")}</button>}
           </li>
         ))}
       </ul>
-      <div className="fin-cat-add">
-        <input type="text" maxLength={60} placeholder={t("fin.newCategory")} value={newCat} onChange={(e) => setNewCat(e.target.value)} />
-        <button type="button" className="btn small" disabled={busy || newCat.trim().length < 2} onClick={() => send({ action: "addCategory", kind, name: newCat }, () => setNewCat(""))}>{t("fin.add")}</button>
-      </div>
+      {canManage && <div className="fin-cat-add">
+        <input type="text" maxLength={60} placeholder={t("fin.newCategory")} value={newCat[kind]} onChange={(e) => setNewCat({ ...newCat, [kind]: e.target.value })} />
+        <button type="button" className="btn small" disabled={busy || newCat[kind].trim().length < 2} onClick={() => send({ action: "addCategory", kind, name: newCat[kind] }, () => setNewCat({ ...newCat, [kind]: "" }))}>{t("fin.add")}</button>
+      </div>}
       <p className="small muted" style={{ marginBottom: 0 }}>{t("fin.categoriesHint")}</p>
-    </details>
+    </section>
   );
 
   const totalCash = data.accounts.reduce((s, a) => s + a.balanceTiyin, 0);
@@ -190,7 +190,6 @@ export default function FinancePanel({ data, tab, canManage, today }: { data: Fi
               </tr>))}</tbody>
           </table></div>
         )}
-        {categoriesCard("INCOME")}
       </>)}
 
       {tab === "expense" && (<>
@@ -220,8 +219,9 @@ export default function FinancePanel({ data, tab, canManage, today }: { data: Fi
               </tr>))}</tbody>
           </table></div>
         )}
-        {categoriesCard("EXPENSE")}
       </>)}
+
+      {tab === "types" && <div className="fin-types">{categoriesCard("EXPENSE")}{categoriesCard("INCOME")}</div>}
     </>
   );
 }

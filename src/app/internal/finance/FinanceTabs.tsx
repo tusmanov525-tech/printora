@@ -2,7 +2,7 @@ import Link from "next/link";
 import Icon from "@/components/Icon";
 import { t } from "@/i18n";
 
-export type FinTab = "cash" | "income" | "expense" | "report";
+export type FinTab = "cash" | "income" | "expense" | "report" | "types";
 /** PO 18.11.2026: the four buttons of «Moliya». The chosen dates go along to the next tab. */
 export default function FinanceTabs({ tab, from, to }: { tab: FinTab; from: string; to: string }) {
   const href = (x: FinTab) => `/internal/finance?${new URLSearchParams({ ...(x === "cash" ? {} : { tab: x }), from, to })}`;
@@ -15,6 +15,7 @@ export default function FinanceTabs({ tab, from, to }: { tab: FinTab; from: stri
       {b("income", t("fin.tabIncome"), <Icon name="plus" size={18} />)}
       {b("expense", t("fin.tabExpense"), <span aria-hidden>−</span>, " accent")}
       {b("report", t("fin.tabReport"), <Icon name="chart" size={18} />)}
+      {b("types", t("fin.tabTypes"), <Icon name="grid" size={18} />)}
     </div>
   );
 }

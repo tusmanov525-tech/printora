@@ -19,7 +19,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
     const r = await financeReport(ctx, normalizeRange(sp));
     return <>{head}<FinanceTabs tab="report" from={r.range.from} to={r.range.to} /><FinanceReportView r={r} today={todayYmd()} /></>;
   }
-  const tab = sp.tab === "income" || sp.tab === "expense" ? sp.tab : "cash";
+  const tab = sp.tab === "income" || sp.tab === "expense" || sp.tab === "types" ? sp.tab : "cash";
   const data = await getFinance(ctx, financeRange(sp));
   return <>{head}<FinancePanel data={data} tab={tab} canManage={hasPermission(s, "finance.manage")} today={todayYmd()} /></>;
 }
