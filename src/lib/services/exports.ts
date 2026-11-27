@@ -1,3 +1,4 @@
+import { getPayrollSheet, ALL_RATES } from "@/lib/services/payroll";
 import type { Ctx } from "@/lib/db";
 import type { Sheet } from "@/lib/xlsx";
 import { listOrders, paymentState, type OrderStatus } from "@/lib/services/orders";
@@ -62,6 +63,21 @@ export async function reportsSheets(ctx: Ctx, range: ReportRange): Promise<Sheet
 }
 
 /** PO 18.11.2026 (Moliya, 2nd step): income, expenses, profit for the interval + every record of that interval. */
+/** PO 27.11.2026: «Ish haqi vedomosti» — the sheet and the work behind it */
+export async function payrollSheets(ctx: Ctx, range: { from: string; to: string }): Promise<Sheet[]> {
+  staffOnly(ctx);
+  const d = await getPayrollSheet(ctx, range);
+  const st = (k: string, b: Partial<Record<string, number>>) => som(b[k] ?? 0);
+  const stages = ALL_RATES;
+  return [
+    { name: "Vedomost", header: ["Ism-familiya", "Lavozim", ...stages.map((s) => `${t(`pay.stage.${s}`)} (so‘m)`), "Hisoblangan (so‘m)", "Shu davrda to‘langan (so‘m)", "Hozir qarz (so‘m)", "Imzo"],
+      rows: [...d.rows.map((r) => [r.name, r.position ?? "", ...stages.map((s) => st(s, r.byStage)), som(r.earnedTiyin), som(r.paidTiyin), som(r.owedTiyin), ""]),
+        ["JAMI", "", ...stages.map((s) => st(s, d.totals.byStage)), som(d.totals.earnedTiyin), som(d.totals.paidTiyin), som(d.totals.owedTiyin), ""]] },
+    { name: "Ishlar", header: ["Sana", "Xodim", "Jarayon", "Buyurtma", "Kitob", "Nusxa", "Bet", "Summa (so‘m)"],
+      rows: d.work.map((w) => [formatDate(w.date), w.worker, t(`pay.stage.${w.stage}`), w.orderCode, w.title, w.copies, w.pages, som(w.amountTiyin)]) },
+  ];
+}
+
 export async function financeSheets(ctx: Ctx, range: ReportRange): Promise<Sheet[]> {
   staffOnly(ctx);
   const r = await financeReport(ctx, range);

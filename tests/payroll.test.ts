@@ -6,7 +6,8 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import pg from "pg";
 import { closePool, withContext } from "@/lib/db";
 import { changeOrderStatus, orderInput, placeOrder, statusInput } from "@/lib/services/orders";
-import { applyPayrollAction, getLineWork, getMyPay, getPayroll, payrollAction, PayrollError } from "@/lib/services/payroll";
+import { applyPayrollAction, getLineWork, getMyPay, getPayroll, getPayrollSheet, payrollAction, PayrollError } from "@/lib/services/payroll";
+import { payrollSheets } from "@/lib/services/exports";
 import { getFinance, todayYmd } from "@/lib/services/finance";
 import { expectPgError, fixtures, migratorUrl, resetDb } from "./helpers";
 
@@ -142,6 +143,28 @@ describe("Telegram to the worker (PO 25.11.2026)", () => {
       await act({ action: "pay", userId: worker, amount: "1000", date: today, account: "CASH" });
       expect((await getMyPay({ zone: "internal", userId: worker }, month)).paidTiyin).toBe(100_000);
     } finally { vi.unstubAllGlobals(); }
+  });
+});
+
+describe("salary sheet (PO 27.11.2026)", () => {
+  it("one row per person: earned by stage, paid in the period, owed now; totals; the same in Excel", async () => {
+    await setRates();
+    const { item } = await printingOrder(4);
+    await act({ action: "markStage", orderItemId: item, stage: "PRINT", workerId: worker });  // worker 8 112 + 3 120; admin head 1 248
+    await act({ action: "markStage", orderItemId: item, stage: "COVER", workerId: f.admin }); // admin 600
+    await act({ action: "pay", userId: worker, amount: "10000", date: today, account: "CASH" });
+    const d = await getPayrollSheet(I(), month);
+    expect(d.rows.map((r) => [r.name, r.earnedTiyin, r.paidTiyin, r.owedTiyin])).toEqual([
+      ["Admin", 184_800, 0, 184_800],
+      ["Ravshanboy", 1_123_200, 1_000_000, 123_200],
+    ]);
+    expect(d.totals).toMatchObject({ earnedTiyin: 1_308_000, paidTiyin: 1_000_000, owedTiyin: 308_000, byStage: { PRINT: 811_200, TYPO: 312_000, HEAD: 124_800, COVER: 60_000 } });
+    const x = await payrollSheets(I(), month);
+    expect(x[0].header.at(-1)).toBe("Imzo");
+    expect(x[0].rows.at(-1)!.slice(-4)).toEqual([13_080, 10_000, 3_080, ""]);
+    expect(x[1].rows).toHaveLength(4);
+    // a period with nothing: no rows
+    expect((await getPayrollSheet(I(), { from: "2026-01-01", to: "2026-01-31" })).rows.filter((r) => r.earnedTiyin || r.paidTiyin)).toHaveLength(0);
   });
 });
 

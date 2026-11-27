@@ -310,6 +310,13 @@ const uzLatn = {
       done: "✅ {who} ishni bajardi — tasdiqlang:\n{what}",
     },
   },
+  sheet: {
+    open: "VEDOMOST", title: "Ish haqi vedomosti", subtitle: "Chop eting, pul berilganda xodim imzo qo‘yadi. Excel’ga ham yuklab olish mumkin.",
+    paperTitle: "Ish haqi vedomosti", period: "Davr: {from} — {to}", back: "Ish haqi bo‘limiga", print: "Chop etish",
+    earned: "Hisoblangan", paid: "Shu davrda to‘langan", owed: "Hozir qarz", sign: "Imzo", empty: "Bu davrda hech kimga ish haqi hisoblanmagan.",
+    note: "«Hisoblangan» — shu davrda bajarilgan ishlar. «Hozir qarz» — bugungi kunda xodimga to‘lanishi kerak bo‘lgan jami summa (oldingi oylar bilan).",
+    made: "Tuzdi", checked: "Tekshirdi", date: "Sana",
+  },
   paperOut: {
     title: "Ombordan qog‘oz", sheets: "varaq", taken: "chiqim qilindi {n} {unit}", missing: "yetmadi {n} {unit}", done: "ombordan chiqim qilindi", short: "Omborda qog‘oz yetmadi",
   },

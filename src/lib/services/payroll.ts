@@ -508,3 +508,31 @@ export async function getReadyUnassigned(ctx: Ctx): Promise<{ orders: { id: stri
     orders: orders.filter((o) => keep.has(o.id)).map((o) => ({ id: o.id, code: orderCode(o.order_prefix, o.org_number), orgName: clean(o.org_name), status: o.status, readyAt: new Date(o.ready_at).toISOString() })),
   };
 }
+
+/**
+ * PO 27.11.2026: the monthly salary sheet (vedomost) — per person: earned in the period by stage, paid in the period,
+ * owed now; a place to sign on paper. Also the Excel download.
+ */
+export interface SheetRow { userId: string; name: string; position: string | null; byStage: Partial<Record<Stage | Share, number>>; earnedTiyin: number; paidTiyin: number; owedTiyin: number }
+export interface PayrollSheet { range: { from: string; to: string }; rows: SheetRow[]; totals: { earnedTiyin: number; paidTiyin: number; owedTiyin: number; byStage: Partial<Record<Stage | Share, number>> }; work: WorkRow[] }
+export async function getPayrollSheet(ctx: Ctx, range: { from: string; to: string }): Promise<PayrollSheet> {
+  staffOnly(ctx);
+  const isTest = localTestMode();
+  const p = await getPayroll(ctx, range);
+  return withContext(ctx, async (db) => {
+    const paid = new Map((await db.query(
+      `select user_id, sum(amount_tiyin) as s from salary_payments
+        where is_test = $1 and voided_at is null and pay_date between $2::date and $3::date group by user_id`, [isTest, range.from, range.to])).rows
+      .map((r) => [r.user_id as string, n(r.s)]));
+    const rows: SheetRow[] = p.people
+      .map((x) => ({ userId: x.userId, name: x.name, position: x.position, byStage: x.byStage, earnedTiyin: x.earnedTiyin, paidTiyin: paid.get(x.userId) ?? 0, owedTiyin: x.owedTiyin }))
+      .filter((x) => x.earnedTiyin || x.paidTiyin || x.owedTiyin)
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const byStage: Partial<Record<Stage | Share, number>> = {};
+    for (const r of rows) for (const [k, v] of Object.entries(r.byStage)) byStage[k as Stage | Share] = (byStage[k as Stage | Share] ?? 0) + (v ?? 0);
+    return {
+      range, rows, work: p.work.filter((w) => !w.voided),
+      totals: { byStage, earnedTiyin: rows.reduce((s, r) => s + r.earnedTiyin, 0), paidTiyin: rows.reduce((s, r) => s + r.paidTiyin, 0), owedTiyin: rows.reduce((s, r) => s + r.owedTiyin, 0) },
+    };
+  });
+}

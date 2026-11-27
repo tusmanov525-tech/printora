@@ -921,3 +921,20 @@ a.btn.tg-btn { background: #229ED9; color: #fff; }
 .ready-ask { margin: 8px 0 0; }
 .ready-ask ul { margin: 6px 0; padding-left: 18px; }
 .tab-count.warn { background: #fff1d6; color: #b26a00; }
+/* PO 27.11.2026: «Ish haqi vedomosti» */
+.pay-sheet-head { display: flex; align-items: center; gap: 16px; margin-bottom: 12px; }
+.pay-sheet-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.pay-sheet-table th, .pay-sheet-table td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+.pay-sheet-table .num { text-align: right; white-space: nowrap; }
+.pay-sheet-table .sign { min-width: 110px; }
+.pay-sheet-table td:nth-child(2), .pay-sheet-table th:nth-child(2) { min-width: 150px; }
+.pay-sheet-table thead th { font-size: 12px; line-height: 1.25; }
+.pay-sheet-table tfoot td { font-weight: 700; background: var(--bg); }
+.pay-sheet-foot { display: flex; flex-wrap: wrap; gap: 24px; justify-content: space-between; margin-top: 22px; }
+@media print {
+  .pay-sheet { border: 0 !important; box-shadow: none !important; padding: 0 !important; }
+  .pay-sheet-table { font-size: 9pt; }
+  .pay-sheet-table th, .pay-sheet-table td { border-color: #555; padding: 4px 6px; }
+  .pay-sheet-table .sign { min-width: 32mm; }
+  .pay-sheet-table tr { break-inside: avoid; }
+}
