@@ -70,6 +70,10 @@
     {
       "path": "/api/v1/cron/telegram?h=22",
       "schedule": "0 17 * * *"
+    },
+    {
+      "path": "/api/v1/cron/backup",
+      "schedule": "0 22 * * *"
     }
   ]
 }

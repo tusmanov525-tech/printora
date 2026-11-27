@@ -310,6 +310,15 @@ const uzLatn = {
       done: "✅ {who} ishni bajardi — tasdiqlang:\n{what}",
     },
   },
+  backup: {
+    nav: "Zaxira nusxa", title: "Zaxira nusxa (Back Up)", subtitle: "Dasturdagi barcha ma’lumotlar bitta shifrlangan faylda. Biror narsa buzilsa, shu fayldan hammasi tiklanadi.",
+    noPassword: "Zaxira paroli serverda sozlanmagan — zaxira olinmaydi. Dasturchiga ayting.",
+    nowTitle: "Hozir zaxira olish", nowHint: "Fayl kompyuteringizga yuklanadi. U parol bilan shifrlangan — begona odam ocha olmaydi.", now: "Hozir zaxira olish",
+    nightTitle: "Har kecha avtomatik (03:00)", nightHint: "Har kecha shifrlangan fayl Owner’ning Telegramiga yuboriladi (Telegram ulangan bo‘lishi kerak). Telegram chatingizda har kunlik nusxalar to‘planib boradi.",
+    noRuns: "Hali avtomatik zaxira olinmagan.", size: "Hajmi", result: "Natija", sent: "Telegramga yuborildi", failed: "Yuborishda xato", noChat: "Owner’ning Telegrami ulanmagan",
+    restoreTitle: "Qanday tiklanadi?", restoreHint: "Zaxira faylni dasturchiga bering: u toza bazaga «node scripts/backup-restore.mjs fayl.prbk» bilan tiklaydi. Parol kompyuterdagi maxfiy faylda va serverda saqlanadi. Kirish kodlari va sessiyalar zaxiraga kirmaydi — tiklangandan keyin hamma qaytadan kod bilan kiradi.",
+    tgCaption: "🗄 PRINTORA zaxira nusxasi — {date} ({rows} qator). Shifrlangan fayl, saqlab qo‘ying.",
+  },
   ownerReport: {
     title: "📊 PRINTORA — kunlik hisobot, {date}",
     orders: "🆕 Bugungi buyurtmalar: {n} ta — {sum}",

@@ -48,6 +48,23 @@ export async function unlink(ctx: Ctx): Promise<void> {
   });
 }
 
+/** 034: sends one file (the nightly backup) to a chat; returns false on any problem (never throws). */
+export async function sendDocument(chatId: number | string, filename: string, file: Buffer, caption?: string): Promise<boolean> {
+  if (!process.env.TELEGRAM_BOT_TOKEN) return false;
+  try {
+    const form = new FormData();
+    form.append("chat_id", String(chatId));
+    if (caption) form.append("caption", caption);
+    form.append("document", new Blob([new Uint8Array(file)], { type: "application/octet-stream" }), filename);
+    const r = await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendDocument`, {
+      method: "POST", body: form, signal: AbortSignal.timeout(30_000),
+    });
+    return r.ok;
+  } catch {
+    return false;
+  }
+}
+
 /** Sends one message; returns false on any problem (never throws). */
 export async function sendMessage(chatId: number | string, text: string, replyMarkup?: unknown): Promise<boolean> {
   if (!process.env.TELEGRAM_BOT_TOKEN) return false;

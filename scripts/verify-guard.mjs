@@ -38,6 +38,7 @@ export const TABLE_CHECKS = {
   price_items: null, price_item_prices: null, price_rules: null, // PRINTORA tariffs (configuration)
   telegram_auto_messages: null, telegram_broadcasts: null, // bot message settings and send log (texts written by PRINTORA)
   owner_report_settings: null, owner_report_runs: null, // 033: the Owner's daily report — setting and send log (no customer data)
+  backup_runs: null, // 034: nightly backup log (dates and sizes only)
   staff_archive: "select count(*) from staff_archive a join users u on u.id = a.user_id where not u.is_test",
   staff_positions: null, // positions and their rights (configuration)
   finance_entries: "select count(*) from finance_entries where not is_test",
