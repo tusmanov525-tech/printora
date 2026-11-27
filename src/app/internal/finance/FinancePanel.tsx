@@ -18,7 +18,7 @@ const money = (n: number) => formatUZS(n);
 
 /** PO 18.11.2026 (022): «Moliya» — Kassa (balances, transfers, starting balance), Kirim, Chiqim. */
 type StaffOwed = { id: string; name: string; position: string | null; owedTiyin: number };
-export default function FinancePanel({ data, tab, canManage, today, staff = [], canPay = false }: { data: FinanceData; tab: Tab; canManage: boolean; today: string; staff?: StaffOwed[]; canPay?: boolean }) {
+export default function FinancePanel({ data, tab, canManage, canDelete = canManage, today, staff = [], canPay = false }: { data: FinanceData; tab: Tab; canManage: boolean; canDelete?: boolean; today: string; staff?: StaffOwed[]; canPay?: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -92,7 +92,7 @@ export default function FinancePanel({ data, tab, canManage, today, staff = [], 
 
   const voidCell = (e: Entry) => e.voidedAt
     ? <span className="small muted" title={e.voidReason ?? ""}>{t("fin.voided")}: {e.voidReason}</span>
-    : canManage && (voiding?.id === e.id
+    : canDelete && (voiding?.id === e.id
       ? <span className="fin-void">
           <input type="text" autoFocus maxLength={500} placeholder={t("fin.voidReason")} value={voiding.reason} onChange={(ev) => setVoiding({ id: e.id, reason: ev.target.value })} />
           <button type="button" className="btn small danger" disabled={busy || voiding.reason.trim().length < 3} onClick={() => send({ action: "void", id: e.id, reason: voiding.reason }, () => setVoiding(null))}>{t("fin.voidYes")}</button>

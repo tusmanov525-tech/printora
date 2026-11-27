@@ -181,16 +181,20 @@ const PG: Record<string, [PayrollError["code"], string]> = {
   production_tasks_closed: ["invalid", "Bu ish allaqachon tasdiqlangan yoki olib tashlangan"],
   production_tasks_own_only: ["forbidden", "Faqat shu ish berilgan xodim «Bajardim» deya oladi"],
 };
-const TASK_MANAGE: string[] = ["assignTask", "cancelTask", "returnTask", "approveTask"];
+const TASK_MANAGE: string[] = ["assignTask", "returnTask", "approveTask"];
 
 /** who may do what (can.production = «Ish taqsimlash», production.assign, 032): giving, marking and approving work; rates and salary — payroll.manage (+ finance.manage for paying) */
-export async function applyPayrollAction(ctx: Ctx, a: PayrollAction, can: { production: boolean; payroll: boolean; finance: boolean }): Promise<void> {
+export async function applyPayrollAction(ctx: Ctx, a: PayrollAction, can: { production: boolean; payroll: boolean; finance: boolean; unassign?: boolean; payrollDelete?: boolean }): Promise<void> {
   staffOnly(ctx);
-  if ((a.action === "markStage" || a.action === "unmarkStage") && !can.production && !can.payroll) throw new PayrollError("forbidden", "Ruxsat yo‘q");
-  if (["setSalaries", "voidAccrual", "addAccrual"].includes(a.action) && !can.payroll) throw new PayrollError("forbidden", "Oylik maoshni faqat ish haqi huquqi bor xodim belgilaydi");
+  // 036 (PO 27.11.2026): undoing is its own right — taking work back / undoing a stage, voiding salary records
+  const undoWork = can.unassign ?? can.production, undoPay = can.payrollDelete ?? can.payroll;
+  if ((a.action === "unmarkStage" || a.action === "cancelTask") && !undoWork) throw new PayrollError("forbidden", "Ishni bekor qilishga ruxsat yo‘q");
+  if ((a.action === "voidPayment" || a.action === "voidAccrual") && !(undoPay && (a.action === "voidAccrual" || can.finance))) throw new PayrollError("forbidden", "Bekor qilishga ruxsat yo‘q");
+  if (a.action === "markStage" && !can.production && !can.payroll) throw new PayrollError("forbidden", "Ruxsat yo‘q");
+  if (["setSalaries", "addAccrual"].includes(a.action) && !can.payroll) throw new PayrollError("forbidden", "Oylik maoshni faqat ish haqi huquqi bor xodim belgilaydi");
   if (TASK_MANAGE.includes(a.action) && !can.production) throw new PayrollError("forbidden", "Ish berish va tasdiqlash uchun «Ish taqsimlash» huquqi kerak");
   if (a.action === "setRates" && !can.payroll) throw new PayrollError("forbidden", "Tariflarni faqat ish haqi huquqi bor xodim o‘zgartiradi");
-  if ((a.action === "pay" || a.action === "voidPayment") && !(can.payroll && can.finance)) throw new PayrollError("forbidden", "Ish haqini to‘lash Moliyaga yoziladi — ish haqi va Moliya huquqlari kerak");
+  if (a.action === "pay" && !(can.payroll && can.finance)) throw new PayrollError("forbidden", "Ish haqini to‘lash Moliyaga yoziladi — ish haqi va Moliya huquqlari kerak");
   const isTest = localTestMode();
   // PO 25.11.2026: the worker hears in Telegram when work is written to them or they are paid (sent after saving)
   const notes: { userId: string; text: string; owed?: boolean; url?: string }[] = [];

@@ -14,7 +14,8 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
   return (
     <>
       <div className="page-head"><div><h1 className="staff-h1"><Icon name="wallet" size={26} />{t("pay.title")}</h1><div className="muted small">{t("pay.subtitle")}</div></div></div>
-      <PayrollPanel data={data} canManage={hasPermission(s, "payroll.manage")} canPay={hasPermission(s, "payroll.manage") && hasPermission(s, "finance.manage")} today={todayYmd()} />
+      <PayrollPanel data={data} canManage={hasPermission(s, "payroll.manage")} canPay={hasPermission(s, "payroll.manage") && hasPermission(s, "finance.manage")}
+        canDelete={hasPermission(s, "payroll.delete")} canVoidPay={hasPermission(s, "payroll.delete") && hasPermission(s, "finance.manage")} today={todayYmd()} />
     </>
   );
 }

@@ -9,16 +9,17 @@ export type InternalRole = "PLATFORM_OWNER" | "PRINTORA_ADMIN" | "STAFF";
 /** Rights an Owner can switch on or off for a position — the same list as the CHECK in 018_staff_positions.sql. */
 export const GRANTABLE_PERMISSIONS = [
   "dashboard.view",
-  "orders.view", "orders.manage",
-  "production.view", "production.manage", "production.assign", // 032 (PO 25.11.2026): «Ish taqsimlash»
+  "orders.view", "orders.manage", "orders.delete",
+  "production.view", "production.manage", "production.assign", "production.unassign", // 032 (PO 25.11.2026): «Ish taqsimlash»
   "books.view", "books.manage",
   "customers.view", "customers.register",
-  "payments.manage", "debts.view", "reports.view",
+  "payments.manage", "payments.delete", "debts.view", "reports.view",
   "prices.view", "prices.manage",
   "messages.manage",
-  "finance.view", "finance.manage", // 022 (PO 18.11.2026): «Moliya»
-  "warehouse.view", "warehouse.manage", // 023 (PO 18.11.2026): «Ombor»
-  "payroll.view", "payroll.manage", // 030 (PO 25.11.2026): «Ish haqi»
+  "finance.view", "finance.manage", "finance.delete", // 022 (PO 18.11.2026): «Moliya»
+  "warehouse.view", "warehouse.manage", "warehouse.delete", // 023 (PO 18.11.2026): «Ombor»
+  "payroll.view", "payroll.manage", "payroll.delete", // 030 (PO 25.11.2026): «Ish haqi»
+  // 036 (PO 27.11.2026): «*.delete» / production.unassign — cancelling or voiding is its own right («O‘chirish»)
 ] as const;
 export type GrantablePermission = (typeof GRANTABLE_PERMISSIONS)[number];
 export type Permission = GrantablePermission | "staff.manage";

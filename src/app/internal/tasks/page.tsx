@@ -53,7 +53,7 @@ export default async function TaskBoardPage({ searchParams }: { searchParams: Pr
             <div><Link href={`/internal/orders/${o.id}`} className="code-link"><strong>{o.code}</strong></Link><div className="small muted">{o.orgName}</div></div>
             <div className="prod-meta"><span className="small muted">{t(`orders.statusLabels.${o.status}`)} · {formatDate(o.readyAt.slice(0, 10))}</span></div>
           </div>
-          <StageBoxes lines={ready.lines.filter((l) => l.orderId === o.id)} staff={ready.staff} canMark />
+          <StageBoxes lines={ready.lines.filter((l) => l.orderId === o.id)} staff={ready.staff} canMark canUndo={hasPermission(s, "production.unassign")} />
         </article>
       ))}
     </>

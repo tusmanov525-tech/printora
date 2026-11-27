@@ -13,9 +13,9 @@ const FMTS = ["A4", "A5"] as const;
 const som = (tiyin: number) => String(tiyin / 100);
 
 /** PO 25.11.2026 (030): the owner's pay rates per stage and format, what each person earned and is owed, paying it. */
-export default function PayrollPanel({ data, canManage, canPay, today }: {
+export default function PayrollPanel({ data, canManage, canPay, canDelete = canManage, canVoidPay = canPay, today }: {
   data: { range: { from: string; to: string }; staff: StaffMember[]; rates: Rate[]; people: PersonPay[]; work: WorkRow[]; payments: SalaryPayment[]; salaries: { userId: string; amountTiyin: number }[] };
-  canManage: boolean; canPay: boolean; today: string;
+  canManage: boolean; canPay: boolean; /** 036 */ canDelete?: boolean; canVoidPay?: boolean; today: string;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -143,7 +143,7 @@ export default function PayrollPanel({ data, canManage, canPay, today }: {
                         <td className="nowrap">{formatDate(w.date)}</td>
                         <td>{t(`pay.stage.${w.stage}`)}</td>
                         <td className="small">{w.stage === "MONTHLY" ? w.title : `${w.orderCode} · ${w.title} · ${w.copies} × ${w.pages} ${t("wh.pages")}`}{w.voided && w.voidReason ? ` · ${t("fin.voided")}: ${w.voidReason}` : ""}
-                          {canManage && w.stage === "MONTHLY" && !w.voided && (accVoid?.id === w.id
+                          {canDelete && w.stage === "MONTHLY" && !w.voided && (accVoid?.id === w.id
                             ? <span className="fin-void" style={{ marginTop: 4 }}>
                                 <input type="text" autoFocus maxLength={500} placeholder={t("fin.voidReason")} value={accVoid.reason} onChange={(e) => setAccVoid({ id: w.id, reason: e.target.value })} />
                                 <button type="button" className="btn small danger" disabled={busy || accVoid.reason.trim().length < 3} onClick={() => send({ action: "voidAccrual", id: w.id, reason: accVoid.reason }, () => setAccVoid(null))}>{t("fin.voidYes")}</button>
@@ -181,7 +181,7 @@ export default function PayrollPanel({ data, canManage, canPay, today }: {
               <td data-label={t("fin.date")} className="nowrap">{formatDate(p.date)}</td>
               <td data-label={t("fin.amount")} className="num"><strong>{formatUZS(p.amountTiyin)}</strong></td>
               <td data-label={t("fin.by")} className="small muted">{p.by}</td>
-              <td className="col-actions">{p.voided ? <span className="small muted">{t("fin.voided")}: {p.voidReason}</span> : canPay && (voiding?.id === p.id
+              <td className="col-actions">{p.voided ? <span className="small muted">{t("fin.voided")}: {p.voidReason}</span> : canVoidPay && (voiding?.id === p.id
                 ? <span className="fin-void">
                     <input type="text" autoFocus maxLength={500} placeholder={t("fin.voidReason")} value={voiding.reason} onChange={(e) => setVoiding({ id: p.id, reason: e.target.value })} />
                     <button type="button" className="btn small danger" disabled={busy || voiding.reason.trim().length < 3} onClick={() => send({ action: "voidPayment", id: p.id, reason: voiding.reason }, () => setVoiding(null))}>{t("fin.voidYes")}</button>

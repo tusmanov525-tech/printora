@@ -37,7 +37,7 @@ export default async function InternalOrderPage({ params, searchParams }: { para
     </div>
   );
   const actions = (hasPermission(s, "orders.manage") || paperBox) ? <>
-    {hasPermission(s, "orders.manage") && <OrderStatusActions key={order.status} orderId={order.id} status={order.status} next={STATUS_FLOW[order.status]} />}
+    {hasPermission(s, "orders.manage") && <OrderStatusActions key={order.status} orderId={order.id} status={order.status} next={STATUS_FLOW[order.status].filter((x) => x !== "CANCELLED" || hasPermission(s, "orders.delete"))} />}
     {paperBox}
   </> : undefined;
   return (
@@ -45,6 +45,6 @@ export default async function InternalOrderPage({ params, searchParams }: { para
       deliveryEditor={<DeliveryEditor key={order.updatedAt.toString()} orderId={order.id} delivery={order.delivery}
         canEdit={hasPermission(s, "orders.manage") && !DELIVERY_FINAL.includes(order.status)} />}
       payments={<PaymentsPanel orderId={order.id} status={order.status} totalTiyin={order.totalTiyin} {...balance} payments={payments}
-        canManage={hasPermission(s, "payments.manage")} />} />
+        canManage={hasPermission(s, "payments.manage")} canVoid={hasPermission(s, "payments.delete")} />} />
   );
 }

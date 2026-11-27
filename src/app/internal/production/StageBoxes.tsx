@@ -13,7 +13,7 @@ const PRINTED = ["PRINTING", "READY", "DELIVERED"];
  * «Bajardim» on their own page; the head approves — then the pay is written from the owner's rates. The head can
  * still mark a stage done right away («Kim bajardi?»), change the worker or take the work back before approval.
  */
-export default function StageBoxes({ lines, staff, canMark }: { lines: LineWork[]; staff: StaffMember[]; canMark: boolean }) {
+export default function StageBoxes({ lines, staff, canMark, canUndo = canMark }: { lines: LineWork[]; staff: StaffMember[]; canMark: boolean; /** 036: take back / undo */ canUndo?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState<{ item: string; stage: Stage } | null>(null);
   const [worker, setWorker] = useState("");
@@ -47,7 +47,7 @@ export default function StageBoxes({ lines, staff, canMark }: { lines: LineWork[
                 return (
                   <div key={s} className={`stage${d ? " done" : k ? (k.status === "DONE" ? " said-done" : " given") : ""}`}>
                     {d ? (
-                      <button type="button" className="stage-btn done" title={t("pay.undo")} disabled={!canMark || busy}
+                      <button type="button" className="stage-btn done" title={t("pay.undo")} disabled={!canUndo || busy}
                         onClick={() => { setOpen(null); setUndo(undo?.id === d.id ? null : { id: d.id, reason: "" }); }}>
                         ✓ {t(`pay.stage.${s}`)}<span className="small">{d.worker}</span>
                       </button>
@@ -79,7 +79,7 @@ export default function StageBoxes({ lines, staff, canMark }: { lines: LineWork[
                             <button type="button" className="btn small secondary" disabled={busy || !worker}
                               onClick={() => send({ action: "markStage", orderItemId: l.orderItemId, stage: s, workerId: worker }, close)}>{t("tasks.markNow")}</button>
                           )}
-                          {k && <button type="button" className="btn small danger" disabled={busy} onClick={() => send({ action: "cancelTask", taskId: k.id }, close)}>{t("tasks.remove")}</button>}
+                          {k && canUndo && <button type="button" className="btn small danger" disabled={busy} onClick={() => send({ action: "cancelTask", taskId: k.id }, close)}>{t("tasks.remove")}</button>}
                         </div>
                       </div>
                     )}

@@ -117,7 +117,7 @@ describe("the head hands out the work", () => {
     const rows = (await m.query("select name, permissions from staff_positions where not is_owner")).rows as { name: string; permissions: string[] }[];
     await m.end();
     const of = (n: string) => rows.find((r) => r.name === n)!.permissions;
-    expect(of("Ishchi xodim")).toEqual(["production.view", "production.manage"]);
+    expect([...of("Ishchi xodim")].sort()).toEqual(["production.manage", "production.view"]);
     expect(of("Ishlab chiqarish bo‘limi boshlig‘i")).toContain("production.assign");
     expect(of("Rahbar")).toContain("production.assign"); // PO corrected: «Rahbar boshqalarga ish bo'lib beradigan bo'lsin»
     expect(permissionsOf({ isOwner: true, permissions: [] })).toContain("production.assign");

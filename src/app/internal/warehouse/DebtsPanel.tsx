@@ -13,7 +13,7 @@ type Form = { type: "pay"; s: Supplier } | { type: "add" } | { type: "edit"; s: 
 const som = (tiyin: number) => (tiyin / 100).toLocaleString("ru-RU").replace(/ /g, " ");
 
 /** PO 18.11.2026 (024): «Mahsulotdan qarzlar» — what PRINTORA owes suppliers; pay in full or in part (goes to «Moliya»). */
-export default function DebtsPanel({ data, canManage, canFinance, today }: { data: Data; canManage: boolean; canFinance: boolean; today: string }) {
+export default function DebtsPanel({ data, canManage, canFinance, today, canDelete = canManage }: { data: Data; canManage: boolean; canFinance: boolean; today: string; canDelete?: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -117,7 +117,7 @@ export default function DebtsPanel({ data, canManage, canFinance, today }: { dat
               <td data-label={t("fin.by")} className="small muted">{r.by}</td>
               <td className="col-actions">{r.voidedAt ? <span className="small muted">{t("fin.voided")}: {r.voidReason}</span>
                 : r.type === "CREDIT" ? <span className="small muted">{t("wh.voidInWarehouse")}</span>
-                : canManage && canFinance && (voiding?.id === r.id
+                : canDelete && canFinance && (voiding?.id === r.id
                   ? <span className="fin-void">
                       <input type="text" autoFocus maxLength={500} placeholder={t("fin.voidReason")} value={voiding.reason} onChange={(e) => setVoiding({ id: r.id, reason: e.target.value })} />
                       <button type="button" className="btn small danger" disabled={busy || voiding.reason.trim().length < 3} onClick={() => send({ action: "voidPayment", id: r.id, reason: voiding.reason }, () => setVoiding(null))}>{t("fin.voidYes")}</button>

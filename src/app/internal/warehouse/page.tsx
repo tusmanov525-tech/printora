@@ -36,9 +36,9 @@ export default async function WarehousePage({ searchParams }: { searchParams: Pr
   if (tab === "debts") {
     const d = await getSupplierDebts(ctx);
     return <>{head}<WarehouseTabs tab="debts" low={d.lowCount} debtTiyin={d.debtTotalTiyin} />
-      <DebtsPanel data={d} canManage={canManage} canFinance={canFinance} today={todayYmd()} /></>;
+      <DebtsPanel data={d} canManage={canManage} canDelete={hasPermission(s, "warehouse.delete")} canFinance={canFinance} today={todayYmd()} /></>;
   }
   const data = await getWarehouse(ctx, tab === "books" ? "BOOK" : "MATERIAL");
   return <>{head}<WarehouseTabs tab={tab === "books" ? "books" : "materials"} low={data.lowCount} debtTiyin={data.debtTotalTiyin} />
-    <WarehousePanel data={data} canManage={canManage} canFinance={canFinance} today={todayYmd()} /></>;
+    <WarehousePanel data={data} canManage={canManage} canDelete={hasPermission(s, "warehouse.delete")} canFinance={canFinance} today={todayYmd()} /></>;
 }

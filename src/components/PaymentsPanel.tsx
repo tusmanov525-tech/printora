@@ -18,8 +18,8 @@ const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tashkent"
  * Step 4 (D-41): payments of one order with paid / remaining. PRINTORA staff with payments.manage can add a payment
  * (never above the remaining amount) and void a wrong one with a reason; customers see the same figures read-only.
  */
-export default function PaymentsPanel({ orderId, status, totalTiyin, inDebt, paidTiyin, remainingTiyin, payments, canManage }: {
-  orderId: string; status: string; totalTiyin: number; inDebt: boolean; paidTiyin: number; remainingTiyin: number; payments: P[]; canManage: boolean;
+export default function PaymentsPanel({ orderId, status, totalTiyin, inDebt, paidTiyin, remainingTiyin, payments, canManage, canVoid = canManage }: {
+  orderId: string; status: string; totalTiyin: number; inDebt: boolean; paidTiyin: number; remainingTiyin: number; payments: P[]; canManage: boolean; /** 036: voiding is the «O‘chirish» right */ canVoid?: boolean;
 }) {
   const router = useRouter();
   const [form, setForm] = useState({ amount: "", method: "CASH", paidOn: today(), note: "" });
@@ -67,7 +67,7 @@ export default function PaymentsPanel({ orderId, status, totalTiyin, inDebt, pai
               <div className="pay-row">
                 <strong>{formatUZS(p.amountTiyin)}</strong>
                 <span className="small muted">{formatDate(p.paidOn)} · {t(`payments.methods.${p.method}`)}</span>
-                {canManage && !p.voidedAt && voiding !== p.id && (
+                {canVoid && !p.voidedAt && voiding !== p.id && (
                   <button type="button" className="btn ghost small-btn" disabled={busy} onClick={() => { setVoiding(p.id); setReason(""); setError(null); }}>{t("payments.void")}</button>
                 )}
               </div>

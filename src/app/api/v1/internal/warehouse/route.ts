@@ -10,6 +10,7 @@ export async function POST(req: NextRequest) {
   if ("error" in g) return g.error;
   const parsed = await readJson(req, warehouseAction);
   if ("error" in parsed) return parsed.error;
+  if ((parsed.data.action === "void" || parsed.data.action === "voidPayment") && !hasPermission(g.session, "warehouse.delete")) return apiError(403, "forbidden", "Bekor qilishga ruxsat yo‘q"); // 036
   try {
     await applyWarehouseAction({ zone: "internal", userId: g.session.userId }, parsed.data, { canFinance: hasPermission(g.session, "finance.manage") });
     return NextResponse.json({ ok: true });

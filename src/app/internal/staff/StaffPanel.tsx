@@ -13,37 +13,54 @@ import type { ArchivedStaff, Position, StaffMember } from "@/lib/services/staff"
  * ("Yangi", "Lavozimlar"), below it one clean table — name, position, phone, edit and remove icons.
  * Positions and their rights are a second view behind the "Lavozimlar" button.
  */
-const RIGHT_GROUPS: { title: string; perms: string[] }[] = [
-  { title: "orders", perms: ["orders.view", "orders.manage"] },
-  { title: "production", perms: ["production.view", "production.manage", "production.assign"] },
-  { title: "books", perms: ["books.view", "books.manage"] },
-  { title: "customers", perms: ["customers.view", "customers.register"] },
-  { title: "money", perms: ["dashboard.view", "payments.manage", "debts.view", "reports.view"] },
-  { title: "finance", perms: ["finance.view", "finance.manage"] },
-  { title: "warehouse", perms: ["warehouse.view", "warehouse.manage"] },
-  { title: "payroll", perms: ["payroll.view", "payroll.manage"] },
-  { title: "prices", perms: ["prices.view", "prices.manage"] },
-  { title: "messages", perms: ["messages.manage"] },
+/**
+ * 036 (PO 27.11.2026): «faqat ko'rish, tahrirlash, o'chira olish huquqlari bo'lishi kerak» — one row per section,
+ * three columns. «O‘chirish» = cancel / void with a reason (records are never deleted). «—» = the section has no such action.
+ */
+type RightRow = { key: string; view?: string; edit?: string; del?: string };
+const RIGHT_ROWS: RightRow[] = [
+  { key: "dashboard", view: "dashboard.view" },
+  { key: "orders", view: "orders.view", edit: "orders.manage", del: "orders.delete" },
+  { key: "payments", edit: "payments.manage", del: "payments.delete" },
+  { key: "debts", view: "debts.view" },
+  { key: "customers", view: "customers.view", edit: "customers.register" },
+  { key: "production", view: "production.view", edit: "production.manage" },
+  { key: "assign", edit: "production.assign", del: "production.unassign" },
+  { key: "books", view: "books.view", edit: "books.manage" },
+  { key: "finance", view: "finance.view", edit: "finance.manage", del: "finance.delete" },
+  { key: "reports", view: "reports.view" },
+  { key: "warehouse", view: "warehouse.view", edit: "warehouse.manage", del: "warehouse.delete" },
+  { key: "payroll", view: "payroll.view", edit: "payroll.manage", del: "payroll.delete" },
+  { key: "prices", view: "prices.view", edit: "prices.manage" },
+  { key: "messages", edit: "messages.manage" },
 ];
+const COLS = ["view", "edit", "del"] as const;
 const DOTS = ["#18794e", "#0679b3", "#e80675", "#b4532a", "#6b21a8", "#5b6577", "#8a6a00"];
 const dot = (id: string) => { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return DOTS[h % DOTS.length]; };
 
 function Rights({ value, onChange, idp }: { value: string[]; onChange: (v: string[]) => void; idp: string }) {
+  // editing or cancelling without seeing makes no sense: ticking them ticks «Ko‘rish» too; unticking «Ko‘rish» unticks the rest
+  const toggle = (r: RightRow, col: (typeof COLS)[number], on: boolean) => {
+    const p = r[col]!;
+    let next = on ? [...value, p] : value.filter((x) => x !== p);
+    if (on && col !== "view" && r.view && !next.includes(r.view)) next.push(r.view);
+    if (!on && col === "view") next = next.filter((x) => x !== r.edit && x !== r.del);
+    onChange([...new Set(next)]);
+  };
   return (
-    <div className="rights-groups">
-      {RIGHT_GROUPS.map((g) => (
-        <fieldset key={g.title} className="rights-group">
-          <legend>{t(`staff.group.${g.title}`)}</legend>
-          {g.perms.map((perm) => (
-            <label className="check" key={perm} htmlFor={`${idp}-${perm}`}>
-              <input id={`${idp}-${perm}`} type="checkbox" checked={value.includes(perm)}
-                onChange={(e) => onChange(e.target.checked ? [...value, perm] : value.filter((x) => x !== perm))} />
-              <span>{t(`staff.perm.${perm.replace(".", "_")}`)}</span>
-            </label>
-          ))}
-        </fieldset>
-      ))}
-    </div>
+    <div className="table-wrap"><table className="rights-table">
+      <thead><tr><th>{t("staff.rightsSection")}</th>{COLS.map((c) => <th key={c} className="rights-col">{t(`staff.col.${c}`)}</th>)}</tr></thead>
+      <tbody>{RIGHT_ROWS.map((r) => (
+        <tr key={r.key}>
+          <th scope="row"><span>{t(`staff.row.${r.key}`)}</span><div className="small muted">{t(`staff.rowHint.${r.key}`)}</div></th>
+          {COLS.map((col) => {
+            const p = r[col];
+            return <td key={col} className="rights-col">{p
+              ? <input id={`${idp}-${p}`} type="checkbox" aria-label={`${t(`staff.row.${r.key}`)}: ${t(`staff.col.${col}`)}`} checked={value.includes(p)} onChange={(e) => toggle(r, col, e.target.checked)} />
+              : <span className="muted" aria-hidden>—</span>}</td>;
+          })}
+        </tr>))}</tbody>
+    </table></div>
   );
 }
 
@@ -176,7 +193,7 @@ export default function StaffPanel({ positions, staff, archive }: { positions: P
                   <td data-label={t("staff.rights")} className="small">
                     {p.isOwner ? <span className="badge ok">{t("staff.allRights")}</span>
                       : p.permissions.length === 0 ? <span className="muted">{t("staff.noRights")}</span>
-                      : RIGHT_GROUPS.filter((g) => g.perms.some((x) => p.permissions.includes(x))).map((g) => t(`staff.group.${g.title}`)).join(" · ")}
+                      : RIGHT_ROWS.filter((r) => [r.view, r.edit, r.del].some((x) => x && p.permissions.includes(x))).map((r) => t(`staff.row.${r.key}`)).join(" · ")}
                   </td>
                   <td data-label="" className="col-actions">
                     {p.isOwner ? <span className="small muted">{t("staff.fixed")}</span> : (<>

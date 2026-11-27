@@ -36,7 +36,7 @@ function unassignedOf(lines: LineWork[]): string[] {
   });
 }
 
-function Card({ o, canManage, canOpen, work }: { o: QueueOrder; canManage: boolean; canOpen: boolean; work?: { lines: LineWork[]; staff: StaffMember[]; canMark: boolean } }) {
+function Card({ o, canManage, canOpen, work }: { o: QueueOrder; canManage: boolean; canOpen: boolean; work?: { lines: LineWork[]; staff: StaffMember[]; canMark: boolean; canUndo: boolean } }) {
   const days = waitDays(o.since);
   return (
     <article className="card prod-card">
@@ -55,7 +55,7 @@ function Card({ o, canManage, canOpen, work }: { o: QueueOrder; canManage: boole
       </ul>
       {o.note && <p className="small muted note-text prod-note">{o.note}</p>}
       {o.paperShort.length > 0 && <p className="small owed prod-note">{t("paperOut.short")}: {o.paperShort.join(", ")}</p>}
-      {work && work.lines.length > 0 && <StageBoxes lines={work.lines} staff={work.staff} canMark={work.canMark} />}
+      {work && work.lines.length > 0 && <StageBoxes lines={work.lines} staff={work.staff} canMark={work.canMark} canUndo={work.canUndo} />}
       {canManage && (o.status === "CONFIRMED"
         ? <QueueAction orderId={o.id} from="CONFIRMED" to="PRINTING" label={t("orders.statusActions.PRINTING")} />
         : <QueueAction orderId={o.id} from="PRINTING" to="READY" label={t("orders.statusActions.READY")} unassigned={work ? unassignedOf(work.lines) : []} />)}
@@ -72,7 +72,8 @@ export default async function ProductionPage() {
   // PO 25.11.2026: orders show their four stages — given to whom (031) and who did them
   const lw = await getLineWork({ zone: "internal", userId: s.userId }, [...q.printing, ...q.waiting].map((o) => o.id));
   const canMark = hasPermission(s, "production.assign") || hasPermission(s, "payroll.manage"); // 032
-  const workOf = (id: string) => ({ lines: lw.lines.filter((l) => l.orderId === id), staff: lw.staff, canMark });
+  const canUndo = hasPermission(s, "production.unassign") || hasPermission(s, "payroll.manage"); // 036
+  const workOf = (id: string) => ({ lines: lw.lines.filter((l) => l.orderId === id), staff: lw.staff, canMark, canUndo });
   return (
     <>
       <div className="page-head">

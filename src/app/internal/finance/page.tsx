@@ -25,5 +25,5 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   // PO 27.11.2026: «Ish haqi» in Chiqim asks whom it was paid to — staff with what is owed to each
   const canPay = hasPermission(s, "finance.manage") && hasPermission(s, "payroll.manage");
   const staff = tab === "expense" && hasPermission(s, "finance.manage") ? await staffWithOwed(ctx) : [];
-  return <>{head}<FinancePanel data={data} tab={tab} canManage={hasPermission(s, "finance.manage")} today={todayYmd()} staff={staff} canPay={canPay} /></>;
+  return <>{head}<FinancePanel data={data} tab={tab} canManage={hasPermission(s, "finance.manage")} canDelete={hasPermission(s, "finance.delete")} today={todayYmd()} staff={staff} canPay={canPay} /></>;
 }

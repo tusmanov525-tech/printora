@@ -16,6 +16,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!z.string().uuid().safeParse(id).success) return apiError(404, "not_found", "Buyurtma topilmadi");
   const parsed = await readJson(req, statusInput);
   if ("error" in parsed) return parsed.error;
+  // 036 (PO 27.11.2026): cancelling an order is the «O‘chirish» right
+  if (parsed.data.to === "CANCELLED" && !hasPermission(g.session, "orders.delete")) return apiError(403, "forbidden", "Buyurtmani bekor qilishga ruxsat yo‘q");
   // 018: a production-only position moves an order through printing only (to PRINTING, to READY)
   if (!hasPermission(g.session, "orders.manage") && !PRODUCTION_STEPS.some(([from, to]) => from === parsed.data.from && to === parsed.data.to)) {
     return apiError(403, "forbidden", "Bu amal uchun ruxsat yo‘q");
