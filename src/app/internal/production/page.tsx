@@ -1,7 +1,7 @@
 import Link from "next/link";
 import QueueAction from "./QueueAction";
 import StageBoxes from "./StageBoxes";
-import { getLineWork, type LineWork, type StaffMember } from "@/lib/services/payroll";
+import { getLineWork, STAGES, type LineWork, type StaffMember } from "@/lib/services/payroll";
 import PrintButton from "@/app/invoice/[id]/PrintButton";
 import { requireInternal } from "@/lib/auth/server";
 import { hasPermission } from "@/lib/auth/permissions";
@@ -28,6 +28,14 @@ function Totals({ rows }: { rows: BookTotal[] }) {
   );
 }
 
+/** PO 27.11.2026: stages of each book nobody was given or marked — listed before «Tayyor» */
+function unassignedOf(lines: LineWork[]): string[] {
+  return lines.flatMap((l) => {
+    const left = STAGES.filter((s) => !l.done[s] && !l.tasks[s]);
+    return left.length ? [`${l.title}: ${left.map((s) => t(`pay.stage.${s}`)).join(", ")}`] : [];
+  });
+}
+
 function Card({ o, canManage, canOpen, work }: { o: QueueOrder; canManage: boolean; canOpen: boolean; work?: { lines: LineWork[]; staff: StaffMember[]; canMark: boolean } }) {
   const days = waitDays(o.since);
   return (
@@ -50,7 +58,7 @@ function Card({ o, canManage, canOpen, work }: { o: QueueOrder; canManage: boole
       {work && work.lines.length > 0 && <StageBoxes lines={work.lines} staff={work.staff} canMark={work.canMark} />}
       {canManage && (o.status === "CONFIRMED"
         ? <QueueAction orderId={o.id} from="CONFIRMED" to="PRINTING" label={t("orders.statusActions.PRINTING")} />
-        : <QueueAction orderId={o.id} from="PRINTING" to="READY" label={t("orders.statusActions.READY")} />)}
+        : <QueueAction orderId={o.id} from="PRINTING" to="READY" label={t("orders.statusActions.READY")} unassigned={work ? unassignedOf(work.lines) : []} />)}
     </article>
   );
 }

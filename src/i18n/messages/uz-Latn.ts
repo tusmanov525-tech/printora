@@ -291,10 +291,16 @@ const uzLatn = {
     givenBy: "Bergan: {who}", status: { ASSIGNED: "Berildi", DONE: "Bajardim — tasdiq kutilmoqda", APPROVED: "Tasdiqlandi" },
     give: "Ish berish", giveTo: "Kimga beriladi?", change: "Boshqa xodimga berish", remove: "Olib tashlash", approve: "Tasdiqlash", sendBack: "Qaytarish",
     assigned: "berildi", saidDone: "bajardi — tasdiqlang", markNow: "Bajarildi (hozir yozish)",
+    readyAsk: {
+      title: "Bu jarayonlar hech kimga berilmagan:", hint: "Tayyor qilsangiz, ular «Ish taqsimoti» sahifasida «Tayyor, lekin ish haqi yozilmagan» ro‘yxatida turadi — keyin ham berish mumkin.",
+      yes: "Baribir tayyor qilish", no: "Bekor qilish",
+    },
     board: {
       nav: "Ish taqsimoti", title: "Ish taqsimoti", subtitle: "Kimga qaysi ish berilgan, kim tasdiq kutyapti, qaysi ish kechikyapti. Ish berish — «Navbat» sahifasida.",
       waiting: "Tasdiq kutyapti", open: "Bajarilmoqda", late: "{n} kundan oshgan", approvedToday: "Bugun tasdiqlangan", people: "Xodimlar bo‘yicha",
       lateN: "{n} kun", given: "berilgan: {d}", saidAt: "bajardim: {d}", empty: "Hozir hech kimda ochiq ish yo‘q.", toQueue: "Navbatga o‘tish",
+      readyTitle: "Tayyor, lekin ish haqi yozilmagan", readyHint: "Oxirgi {n} kunda «Tayyor» bo‘lgan buyurtmalar: hech kimga berilmagan jarayonlar. Xodimga bering yoki «Bajarildi» deb kim qilganini belgilang.",
+      readyEmpty: "Hammasi joyida — tayyor buyurtmalarda yozilmagan ish yo‘q.",
       openN: "{n} ta ishda", waitingN: "{n} ta tasdiq kutyapti", lateTag: "kechikyapti", all: "Hammasi", filterLate: "Faqat kechikkanlar",
     },
     tg: {

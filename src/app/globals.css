@@ -918,3 +918,6 @@ a.btn.tg-btn { background: #229ED9; color: #fff; }
 .board-table tr.said-done td { background: #fffaf0; }
 .board-table tr.late td:first-child { box-shadow: inset 3px 0 0 var(--danger); }
 .kpi-value.warn, .warn-text { color: #b26a00; }
+.ready-ask { margin: 8px 0 0; }
+.ready-ask ul { margin: 6px 0; padding-left: 18px; }
+.tab-count.warn { background: #fff1d6; color: #b26a00; }

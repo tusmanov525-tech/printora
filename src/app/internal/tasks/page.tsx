@@ -2,7 +2,9 @@ import Link from "next/link";
 import Icon from "@/components/Icon";
 import { requireInternal } from "@/lib/auth/server";
 import { hasPermission } from "@/lib/auth/permissions";
-import { getTaskBoard, LATE_DAYS } from "@/lib/services/payroll";
+import { getReadyUnassigned, getTaskBoard, LATE_DAYS } from "@/lib/services/payroll";
+import StageBoxes from "@/app/internal/production/StageBoxes";
+import { formatDate } from "@/lib/date";
 import { t } from "@/i18n";
 import TaskBoardList from "./TaskBoardList";
 
@@ -12,6 +14,7 @@ export default async function TaskBoardPage({ searchParams }: { searchParams: Pr
   const s = await requireInternal("production.assign");
   const sp = await searchParams;
   const d = await getTaskBoard({ zone: "internal", userId: s.userId });
+  const ready = await getReadyUnassigned({ zone: "internal", userId: s.userId });
   const waiting = d.tasks.filter((x) => x.status === "DONE").length;
   const late = d.tasks.filter((x) => x.late).length;
   const shown = d.tasks.filter((x) => (!sp.who || x.workerId === sp.who) && (!sp.late || x.late));
@@ -40,6 +43,19 @@ export default async function TaskBoardPage({ searchParams }: { searchParams: Pr
         </div>
       )}
       <TaskBoardList tasks={shown} canApproveOwn={hasPermission(s, "payroll.manage")} me={s.userId} empty={d.tasks.length === 0} />
+
+      {/* PO 27.11.2026: made «Tayyor» with stages nobody was given — give them or mark who did them, so no pay is lost */}
+      <h2 style={{ marginTop: 22 }}>{t("tasks.board.readyTitle")} <span className={`tab-count${ready.orders.length ? " warn" : ""}`}>{ready.orders.length}</span></h2>
+      <p className="small muted" style={{ marginTop: -6 }}>{t("tasks.board.readyHint", { n: 30 })}</p>
+      {ready.orders.length === 0 ? <div className="card muted">{t("tasks.board.readyEmpty")}</div> : ready.orders.map((o) => (
+        <article key={o.id} className="card prod-card">
+          <div className="prod-head">
+            <div><Link href={`/internal/orders/${o.id}`} className="code-link"><strong>{o.code}</strong></Link><div className="small muted">{o.orgName}</div></div>
+            <div className="prod-meta"><span className="small muted">{t(`orders.statusLabels.${o.status}`)} · {formatDate(o.readyAt.slice(0, 10))}</span></div>
+          </div>
+          <StageBoxes lines={ready.lines.filter((l) => l.orderId === o.id)} staff={ready.staff} canMark />
+        </article>
+      ))}
     </>
   );
 }

@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import pg from "pg";
 import { closePool } from "@/lib/db";
 import { changeOrderStatus, orderInput, placeOrder, statusInput } from "@/lib/services/orders";
-import { applyPayrollAction, getLineWork, getMyPay, getMyTasks, getTaskBoard, payrollAction, PayrollError } from "@/lib/services/payroll";
+import { applyPayrollAction, getLineWork, getMyPay, getMyTasks, getReadyUnassigned, getTaskBoard, payrollAction, PayrollError } from "@/lib/services/payroll";
 import { todayYmd } from "@/lib/services/finance";
 import { fixtures, migratorUrl, resetDb } from "./helpers";
 import { permissionsOf } from "@/lib/auth/permissions";
@@ -147,6 +147,26 @@ describe("the head hands out the work", () => {
     expect(b.tasks).toHaveLength(2);
     expect(b.approvedToday).toBe(1);
     expect(await err(getTaskBoard(A()))).toBe("forbidden");
+  });
+
+  it("PO 27.11.2026: an order made «Tayyor» with stages nobody was given stays on the board until each stage has someone", async () => {
+    const o = await newOrder(2);
+    await toPrinting(o.id);
+    await act(I(), { action: "assignTask", orderItemId: o.item, stage: "COVER", workerId: ali });
+    expect((await getReadyUnassigned(I())).orders).toHaveLength(0); // still printing — it is in the queue
+    await changeOrderStatus(I(), o.id, statusInput.parse({ from: "PRINTING", to: "READY" }));
+    let r = await getReadyUnassigned(I());
+    expect(r.orders.map((x) => x.id)).toEqual([o.id]);
+    expect(r.lines[0].tasks.COVER?.worker).toBe("Ali");
+    // the head marks who did printing and binding, gives cutting after the order was delivered
+    await act(I(), { action: "markStage", orderItemId: o.item, stage: "PRINT", workerId: vali }, OWNER);
+    await act(I(), { action: "markStage", orderItemId: o.item, stage: "BIND", workerId: vali }, OWNER);
+    await changeOrderStatus(I(), o.id, statusInput.parse({ from: "READY", to: "DELIVERED", note: "mijoz oldi" }));
+    expect((await getReadyUnassigned(I())).orders).toHaveLength(1);
+    await act(I(), { action: "assignTask", orderItemId: o.item, stage: "CUT", workerId: ali });
+    r = await getReadyUnassigned(I());
+    expect(r.orders).toHaveLength(0);
+    expect((await getMyTasks(W(ali))).open.map((x) => x.stage).sort()).toEqual(["COVER", "CUT"]);
   });
 
   it("the Owner may approve their own work; a cancelled order takes no new work", async () => {

@@ -218,7 +218,7 @@ export async function applyPayrollAction(ctx: Ctx, a: PayrollAction, can: { prod
       switch (a.action) {
         case "assignTask": {
           const it = await line(a.orderItemId);
-          if (!["NEW", "CONFIRMED", "PRINTING", "READY"].includes(it.status)) throw new PayrollError("invalid", "Bu buyurtmaga ish berib bo‘lmaydi (yopilgan yoki bekor qilingan)");
+          if (!["NEW", "CONFIRMED", "PRINTING", "READY", "DELIVERED"].includes(it.status)) throw new PayrollError("invalid", "Bu buyurtmaga ish berib bo‘lmaydi (bekor qilingan)");
           if ((await db.query("select 1 from production_work where order_item_id = $1 and stage = $2 and voided_at is null", [a.orderItemId, a.stage])).rowCount)
             throw new PayrollError("exists", "Bu jarayon allaqachon bajarilgan");
           const old = (await db.query("select id, worker_id from production_tasks where order_item_id = $1 and stage = $2 and status <> 'CANCELLED' for update", [a.orderItemId, a.stage])).rows[0];
@@ -481,4 +481,30 @@ export async function getTaskBoard(ctx: Ctx): Promise<TaskBoard> {
       people: [...byPerson.values()].sort((a, b) => b.late - a.late || b.waiting - a.waiting || a.name.localeCompare(b.name)),
     };
   });
+}
+
+/**
+ * PO 27.11.2026: an order made «Tayyor» leaves the queue — its stages that nobody was given or marked must not be lost.
+ * Ready / delivered orders of the last 30 days with such a stage, for the «Ish taqsimoti» page.
+ */
+export const UNPAID_READY_DAYS = 30;
+/** pay per stage exists since 030 (25.11.2026, Tashkent) — orders finished before that are not asked about */
+export const PAY_START = "2026-11-25T00:00:00+05:00";
+export async function getReadyUnassigned(ctx: Ctx): Promise<{ orders: { id: string; code: string; orgName: string; status: string; readyAt: string }[]; lines: LineWork[]; staff: StaffMember[] }> {
+  staffOnly(ctx);
+  const isTest = localTestMode();
+  const orders = await withContext(ctx, async (db) => (await db.query(
+    `select o.id, g.order_prefix, o.org_number, g.name as org_name, o.status, r.ready_at
+       from orders o join organizations g on g.id = o.org_id
+       join lateral (select max(e.changed_at) as ready_at from order_status_events e where e.order_id = o.id and e.to_status = 'READY') r on true
+      where g.is_test = $1 and o.status in ('READY', 'DELIVERED') and r.ready_at > now() - make_interval(days => $2) and r.ready_at >= $3::timestamptz
+      order by r.ready_at desc limit 200`, [isTest, UNPAID_READY_DAYS, PAY_START])).rows);
+  if (!orders.length) return { orders: [], lines: [], staff: [] };
+  const lw = await getLineWork(ctx, orders.map((o) => o.id));
+  const lines = lw.lines.filter((l) => STAGES.some((s) => !l.done[s] && !l.tasks[s]));
+  const keep = new Set(lines.map((l) => l.orderId));
+  return {
+    staff: lw.staff, lines,
+    orders: orders.filter((o) => keep.has(o.id)).map((o) => ({ id: o.id, code: orderCode(o.order_prefix, o.org_number), orgName: clean(o.org_name), status: o.status, readyAt: new Date(o.ready_at).toISOString() })),
+  };
 }
