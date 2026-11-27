@@ -2,6 +2,8 @@ import MessagesPanel from "./MessagesPanel";
 import { requireInternal } from "@/lib/auth/server";
 import { hasPermission } from "@/lib/auth/permissions";
 import { getMessagesAdmin } from "@/lib/services/messages";
+import { getOwnerReportSettings } from "@/lib/services/ownerReport";
+import OwnerReportCard from "./OwnerReportCard";
 import { formatDateTime } from "@/lib/date";
 import { t } from "@/i18n";
 
@@ -10,10 +12,12 @@ export const dynamic = "force-dynamic";
 export default async function MessagesPage() {
   const s = await requireInternal("messages.manage");
   const m = await getMessagesAdmin({ zone: "internal", userId: s.userId });
+  const owner = hasPermission(s, "staff.manage") ? await getOwnerReportSettings({ zone: "internal", userId: s.userId }) : null;
   return (
     <>
       <div className="page-head"><div><h1>{t("msg.title")}</h1><div className="muted small">{t("msg.subtitle")}</div></div></div>
       {!m.configured && <div className="alert info">{t("msg.notConfigured")}</div>}
+      {owner && <OwnerReportCard s={owner} />}
       {hasPermission(s, "messages.manage")
         ? <MessagesPanel auto={m.auto} customers={m.customers} />
         : <div className="alert info">{t("common.denied")}</div>}

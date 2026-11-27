@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { runDailyMessages } from "@/lib/services/messages";
+import { runOwnerReport } from "@/lib/services/ownerReport";
 
 /**
  * Scheduler entry (PO 14.11.2026; 021: every 15 minutes): sends automatic Telegram messages whose time has come. Called by the
@@ -18,5 +19,6 @@ export async function GET(req: NextRequest) {
   const want = Buffer.from(`Bearer ${secret}`);
   if (got.length !== want.length || !timingSafeEqual(got, want)) return new NextResponse(null, { status: 401 });
   const sent = await runDailyMessages();
-  return NextResponse.json({ ok: true, sent });
+  const ownerReport = await runOwnerReport(); // 033 (PO 27.11.2026): the Owner's evening report
+  return NextResponse.json({ ok: true, sent, ownerReport });
 }

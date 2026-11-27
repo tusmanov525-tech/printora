@@ -1,0 +1,131 @@
+import { z } from "zod";
+import { withContext, type Ctx } from "@/lib/db";
+import { audit } from "@/lib/audit";
+import { localTestMode } from "@/lib/testMode";
+import { formatUZS } from "@/lib/money";
+import { formatDate } from "@/lib/date";
+import { t } from "@/i18n";
+import { getFinance } from "@/lib/services/finance";
+import { listDebts } from "@/lib/services/payments";
+import { getProductionQueue } from "@/lib/services/production";
+import { getTaskBoard, getPayroll } from "@/lib/services/payroll";
+import { getWarehouse } from "@/lib/services/warehouse";
+import { isLinked, sendMessage, telegramConfigured } from "@/lib/services/telegram";
+import { nowTashkent, todayTashkent } from "@/lib/services/messages";
+
+/**
+ * PO 27.11.2026 (033): every evening (default 21:00) the Owner gets one Telegram message with the day and the overall
+ * state — orders, money, cash, debts, production, work waiting for approval, low stock, salary owed. The numbers are
+ * read with the Owner's own rights, so the report shows exactly what the Owner sees in the app.
+ */
+export interface OwnerReport {
+  date: string;
+  newOrders: number; newOrdersTiyin: number;
+  paymentsTiyin: number; otherIncomeTiyin: number; expenseTiyin: number;
+  cashTiyin: number; debtTiyin: number; debtOrgs: number;
+  waiting: number; printing: number; readyToday: number;
+  tasksWaiting: number; tasksLate: number;
+  lowStock: string[]; salaryOwedTiyin: number;
+}
+
+export async function buildOwnerReport(ctx: Ctx, date: string): Promise<OwnerReport> {
+  if (ctx.zone !== "internal" || !ctx.userId) throw new Error("staff only");
+  const isTest = localTestMode();
+  const day = { from: date, to: date };
+  const [fin, debts, queue, board, wh, pay] = await Promise.all([
+    getFinance(ctx, day, 1), listDebts(ctx, { onlyOpen: true }), getProductionQueue(ctx), getTaskBoard(ctx), getWarehouse(ctx, "MATERIAL"), getPayroll(ctx, day),
+  ]);
+  const counts = await withContext(ctx, async (db) => (await db.query(
+    `select
+       (select count(*) from orders o join organizations g on g.id = o.org_id
+         where g.is_test = $1 and o.status <> 'CANCELLED' and (o.created_at at time zone 'Asia/Tashkent')::date = $2::date) as n,
+       (select coalesce(sum(o.total_tiyin), 0) from orders o join organizations g on g.id = o.org_id
+         where g.is_test = $1 and o.status <> 'CANCELLED' and (o.created_at at time zone 'Asia/Tashkent')::date = $2::date) as s,
+       (select count(distinct e.order_id) from order_status_events e join orders o on o.id = e.order_id join organizations g on g.id = o.org_id
+         where g.is_test = $1 and e.to_status = 'READY' and (e.changed_at at time zone 'Asia/Tashkent')::date = $2::date) as ready`,
+    [isTest, date])).rows[0]);
+  return {
+    date,
+    newOrders: Number(counts.n), newOrdersTiyin: Number(counts.s),
+    paymentsTiyin: fin.totals.paymentsTiyin, otherIncomeTiyin: fin.totals.incomeTiyin - fin.totals.paymentsTiyin, expenseTiyin: fin.totals.expenseTiyin,
+    cashTiyin: fin.accounts.reduce((s, a) => s + a.balanceTiyin, 0),
+    debtTiyin: debts.reduce((s, d) => s + Math.max(0, d.remainingTiyin), 0), debtOrgs: debts.filter((d) => d.remainingTiyin > 0).length,
+    waiting: queue.waiting.length, printing: queue.printing.length, readyToday: Number(counts.ready),
+    tasksWaiting: board.tasks.filter((x) => x.status === "DONE").length, tasksLate: board.tasks.filter((x) => x.late).length,
+    lowStock: wh.items.filter((i) => i.low).map((i) => `${i.name} (${i.stock} ${i.unit})`),
+    salaryOwedTiyin: pay.people.reduce((s, p) => s + Math.max(0, p.owedTiyin), 0),
+  };
+}
+
+const base = () => (process.env.APP_BASE_URL ?? "http://localhost:3000").replace(/\/+$/, "");
+export function ownerReportText(r: OwnerReport): string {
+  const L = (key: string, p: Record<string, string | number> = {}) => t(`ownerReport.${key}`, p);
+  const lines = [
+    L("title", { date: formatDate(r.date) }),
+    "",
+    L("orders", { n: r.newOrders, sum: formatUZS(r.newOrdersTiyin) }),
+    L("money", { in: formatUZS(r.paymentsTiyin + r.otherIncomeTiyin), out: formatUZS(r.expenseTiyin) }),
+    ...(r.otherIncomeTiyin ? [L("otherIncome", { sum: formatUZS(r.otherIncomeTiyin) })] : []),
+    "",
+    L("cash", { sum: formatUZS(r.cashTiyin) }),
+    L("debts", { sum: formatUZS(r.debtTiyin), n: r.debtOrgs }),
+    L("salary", { sum: formatUZS(r.salaryOwedTiyin) }),
+    "",
+    L("production", { waiting: r.waiting, printing: r.printing, ready: r.readyToday }),
+    L("tasks", { waiting: r.tasksWaiting, late: r.tasksLate }),
+    r.lowStock.length ? L("lowStock", { list: r.lowStock.slice(0, 5).join(", ") + (r.lowStock.length > 5 ? " …" : "") }) : L("stockOk"),
+    "",
+    `${base()}/internal`,
+  ];
+  return lines.join("\n");
+}
+
+/** the scheduled run (called with the other daily messages): once a day at the Owner's hour */
+export async function runOwnerReport(at: { date: string; time: string } = { date: todayTashkent(), time: nowTashkent() }): Promise<{ recipients: number; failed: number } | null> {
+  if (!telegramConfigured()) return null;
+  const cron = { zone: "cron" as const };
+  const owners = await withContext(cron, async (db) =>
+    (await db.query("select user_id, chat_id from owner_report_start($1::date, $2::time)", [at.date, at.time])).rows as { user_id: string; chat_id: string }[]);
+  if (!owners.length) return null;
+  let failed = 0;
+  for (const o of owners) {
+    try {
+      const text = ownerReportText(await buildOwnerReport({ zone: "internal", userId: o.user_id }, at.date));
+      if (!(await sendMessage(String(o.chat_id), text))) failed++;
+    } catch (e) {
+      failed++;
+      console.warn("owner report failed:", (e as Error).message);
+    }
+  }
+  await withContext(cron, (db) => db.query("select owner_report_finish($1::date, $2, $3)", [at.date, owners.length, failed]));
+  return { recipients: owners.length, failed };
+}
+
+// ---- the setting (Owner only) ----
+export interface OwnerReportSettings { isEnabled: boolean; hour: number; lastSent: string | null; linked: boolean; configured: boolean }
+export async function getOwnerReportSettings(ctx: Ctx): Promise<OwnerReportSettings> {
+  if (ctx.zone !== "internal" || !ctx.userId) throw new Error("staff only");
+  const tg = telegramConfigured();
+  const r = await withContext(ctx, async (db) => (await db.query(
+    "select s.is_enabled, extract(hour from s.send_time)::int as h, (select max(run_date)::text from owner_report_runs) as last from owner_report_settings s where id = 1")).rows[0]);
+  return { isEnabled: r?.is_enabled ?? true, hour: r?.h ?? 21, lastSent: r?.last ?? null, linked: tg ? await isLinked(ctx) : false, configured: tg };
+}
+export const ownerReportInput = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("save"), isEnabled: z.boolean(), hour: z.number().int().min(6, "06:00 dan").max(22, "22:00 gacha") }),
+  z.object({ action: z.literal("sendNow") }),
+]);
+export async function applyOwnerReport(ctx: Ctx, a: z.infer<typeof ownerReportInput>): Promise<{ sent?: boolean }> {
+  if (ctx.zone !== "internal" || !ctx.userId) throw new Error("staff only");
+  if (a.action === "save") {
+    await withContext(ctx, async (db) => {
+      await db.query("update owner_report_settings set is_enabled = $1, send_time = make_time($2, 0, 0), updated_by = $3, updated_at = now() where id = 1",
+        [a.isEnabled, a.hour, ctx.userId]);
+      await audit(db, { zone: "internal", actorUserId: ctx.userId, action: "owner_report.settings", entity: "owner_report_settings", entityId: "1", details: { is_enabled: a.isEnabled, hour: a.hour } });
+    });
+    return {};
+  }
+  // «Hozir sinab ko‘rish»: today's report to the person's own chat now (the evening one still goes as usual)
+  const chat = await withContext(ctx, async (db) => (await db.query("select chat_id from telegram_links where user_id = $1 and org_id is null", [ctx.userId])).rows[0]?.chat_id);
+  if (!chat) return { sent: false };
+  return { sent: await sendMessage(String(chat), ownerReportText(await buildOwnerReport(ctx, todayTashkent()))) };
+}

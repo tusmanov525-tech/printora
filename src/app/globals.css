@@ -938,3 +938,8 @@ a.btn.tg-btn { background: #229ED9; color: #fff; }
   .pay-sheet-table .sign { min-width: 32mm; }
   .pay-sheet-table tr { break-inside: avoid; }
 }
+/* 033 (PO 27.11.2026): the Owner's daily report setting */
+.owner-report { margin-bottom: 18px; }
+.owner-report-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 6px; }
+.owner-report-row .field-inline { display: inline-flex; align-items: center; gap: 6px; }
+.owner-report-row select { min-height: 34px; }

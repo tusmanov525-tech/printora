@@ -86,6 +86,13 @@ describe("automatic messages", () => {
     expect(await runDailyMessages(at("2026-11-20"))).toEqual([]); // next Friday, switched off
   });
 
+  it("033 fix: a message set to 21:00 or 22:00 is sent (the time window no longer wraps past midnight)", async () => {
+    await link(A(), 101);
+    await saveAutoMessage(I(), autoInput.parse({ kind: "FRIDAY", isEnabled: true, body: "Juma ayyomingiz muborak!", weekdays: [5], sendTime: "22:00" }));
+    expect(await runDailyMessages({ date: FRI, time: "21:45" })).toEqual([]);
+    expect(await runDailyMessages({ date: FRI, time: "22:00" })).toEqual([{ kind: "FRIDAY", recipients: 1, failed: 0 }]);
+  });
+
   it("weekly reminder on the chosen weekday; a person linked to two organisations gets it once", async () => {
     await link(A(), 101); await link(B(), 101); // the same chat for both organisations
     await enable("WEEKLY", "PRINTORA: {havola}", [3]);
@@ -127,7 +134,7 @@ describe("scheduler endpoint", () => {
     expect((await call("Bearer wrong-secret-for-tests!!")).status).toBe(401);
     const ok = await call("Bearer cron-secret-for-tests-only");
     expect(ok.status).toBe(200);
-    expect(await ok.json()).toEqual({ ok: true, sent: [] }); // everything is switched off
+    expect(await ok.json()).toEqual({ ok: true, sent: [], ownerReport: null }); // everything is switched off
   });
 });
 
