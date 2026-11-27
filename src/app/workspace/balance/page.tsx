@@ -11,7 +11,7 @@ export default async function BalancePage() {
   const s = await requireWorkspace();
   const ctx = { zone: "workspace" as const, userId: s.userId, orgId: s.activeOrgId };
   const [mine] = (await listDebts(ctx)).filter((d) => d.orgId === s.activeOrgId);
-  const open = (await listOrders(ctx)).filter((o) => o.remainingTiyin > 0);
+  const open = await listOrders(ctx, { orgId: s.activeOrgId, onlyOpen: true, limit: 5000 }); // review 27.11.2026: every unpaid order, not only the newest 200
   return (
     <>
       <div className="page-head"><div><h1>{t("debts.myTitle")}</h1><div className="muted small">{t("debts.rule")}</div></div></div>

@@ -240,7 +240,37 @@ export function paymentState(o: Pick<OrderRow, "status" | "paidTiyin" | "remaini
   return o.paidTiyin > 0 ? "PARTIAL" : "UNPAID";
 }
 
-export async function listOrders(ctx: Ctx, filter: { orgId?: string; status?: OrderStatus; /** rows to return (pages: 200; Excel export: more) */ limit?: number } = {}): Promise<OrderRow[]> {
+export interface OrderFilter {
+  orgId?: string; status?: OrderStatus;
+  /** review 27.11.2026: searched in the database (order number, customer name, phone digits), not only in the loaded rows */
+  q?: string;
+  /** only orders that still owe money */
+  onlyOpen?: boolean;
+  /** rows to return (pages: 200; Excel export: more) */ limit?: number; offset?: number;
+}
+const ORDER_WHERE = `where ($1::uuid is null or o.org_id = $1)
+          and ($2::text is null or o.status = $2)
+          and ($3::text is null or (g.order_prefix || '-' || lpad(o.org_number::text, 6, '0')) ilike '%' || $3 || '%' or g.name ilike '%' || $3 || '%'
+               or (length($4::text) >= 3 and regexp_replace(coalesce(g.contact_phone, ''), '\\D', '', 'g') like '%' || $4 || '%'))
+          and (not $5::boolean or (o.status = any($6::text[]) and o.total_tiyin > (select coalesce(sum(p.amount_tiyin), 0) from payments p where p.order_id = o.id and p.voided_at is null)))`;
+const orderArgs = (f: OrderFilter) => {
+  const q = (f.q ?? "").trim().slice(0, 100);
+  const like = q.replace(/[\\%_]/g, (c) => "\\" + c);
+  return [f.orgId ?? null, f.status ?? null, q ? like : null, q.replace(/\D/g, ""), !!f.onlyOpen, [...DEBT_STATUSES]];
+};
+
+/** review 27.11.2026: one page of orders and how many there are in all (lists never stop at the newest 200) */
+export const ORDERS_PER_PAGE = 50;
+export async function pageOrders(ctx: Ctx, filter: Omit<OrderFilter, "limit" | "offset"> & { page?: number }, perPage = ORDERS_PER_PAGE): Promise<{ rows: OrderRow[]; total: number; page: number; pages: number }> {
+  const total = await withContext(ctx, async (db) => Number((await db.query(
+    `select count(*) as n from orders o join organizations g on g.id = o.org_id ${ORDER_WHERE}`, orderArgs(filter))).rows[0].n));
+  const pages = Math.max(1, Math.ceil(total / perPage));
+  const page = Math.min(Math.max(Math.floor(filter.page ?? 1), 1), pages);
+  const rows = await listOrders(ctx, { ...filter, limit: perPage, offset: (page - 1) * perPage });
+  return { rows, total, page, pages };
+}
+
+export async function listOrders(ctx: Ctx, filter: OrderFilter = {}): Promise<OrderRow[]> {
   return withContext(ctx, async (db) => {
     const r = await db.query(
       `select o.id, o.org_number, g.order_prefix, o.status, o.total_tiyin, o.created_at, o.placed_via, o.org_id, g.name as org_name, g.contact_phone,
@@ -248,12 +278,11 @@ export async function listOrders(ctx: Ctx, filter: { orgId?: string; status?: Or
               (select coalesce(sum(p.amount_tiyin), 0) from payments p where p.order_id = o.id and p.voided_at is null) as paid
          from orders o join organizations g on g.id = o.org_id
          left join order_items i on i.order_id = o.id
-        where ($1::uuid is null or o.org_id = $1)
-          and ($2::text is null or o.status = $2)
+        ${ORDER_WHERE}
         group by o.id, g.name, g.order_prefix, g.contact_phone
-        order by o.created_at desc
-        limit $3`,
-      [filter.orgId ?? null, filter.status ?? null, Math.min(Math.max(filter.limit ?? 200, 1), 5000)],
+        order by o.created_at desc, o.id
+        limit $7 offset $8`,
+      [...orderArgs(filter), Math.min(Math.max(filter.limit ?? 200, 1), 5000), Math.max(filter.offset ?? 0, 0)],
     );
     return r.rows.map((x) => ({
       id: x.id, code: orderCode(x.order_prefix, x.org_number), orgNumber: x.org_number, status: x.status, totalTiyin: Number(x.total_tiyin), createdAt: x.created_at,

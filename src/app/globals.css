@@ -946,3 +946,9 @@ a.btn.tg-btn { background: #229ED9; color: #fff; }
 /* review 27.11.2026: Uzbek error / not-found pages */
 .err-page { min-height: 70vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; padding: 24px 16px; }
 .err-page h1 { margin: 8px 0 0; }
+/* review 27.11.2026: page switcher */
+.pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin: 16px 0 8px; }
+.pager-num, .pager-btn { min-width: 36px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); text-align: center; font-size: 14px; }
+.pager-num.active { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+.pager-btn.disabled { opacity: .45; }
+.pager-gap { padding: 0 4px; color: var(--muted); }

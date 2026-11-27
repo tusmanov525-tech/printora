@@ -19,9 +19,7 @@ export const EXPORT_MAX_ORDERS = 5000;
 
 export async function ordersSheets(ctx: Ctx, filter: { status?: OrderStatus; q?: string } = {}): Promise<Sheet[]> {
   staffOnly(ctx);
-  let rows = await listOrders(ctx, { status: filter.status, limit: EXPORT_MAX_ORDERS });
-  const q = (filter.q ?? "").trim().toLowerCase(); const digits = q.replace(/\D/g, "");
-  if (q) rows = rows.filter((o) => o.code.toLowerCase().includes(q) || o.orgName.toLowerCase().includes(q) || (digits.length >= 3 && (o.orgPhone ?? "").includes(digits)));
+  const rows = await listOrders(ctx, { status: filter.status, q: filter.q, limit: EXPORT_MAX_ORDERS }); // the same search as the list
   return [{
     name: "Buyurtmalar",
     header: ["Buyurtma №", "Sana", "Mijoz", "Telefon", "Kitob turi", "Nusxa", "Jami (so‘m)", "To‘langan (so‘m)", "Qoldiq (so‘m)", "To‘lov holati", "Holati", "Kim kiritdi"],

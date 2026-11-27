@@ -4,7 +4,8 @@ import { z } from "zod";
 import OrdersTable from "@/components/OrdersTable";
 import { requireInternal } from "@/lib/auth/server";
 import { getCustomer } from "@/lib/services/customers";
-import { listOrders } from "@/lib/services/orders";
+import { listOrders, pageOrders } from "@/lib/services/orders";
+import Pager from "@/components/Pager";
 import { formatUZS } from "@/lib/money";
 import { formatDate } from "@/lib/date";
 import { formatPhone } from "@/lib/phone";
@@ -12,15 +13,17 @@ import { t } from "@/i18n";
 
 export const dynamic = "force-dynamic";
 /** Presentation demo (PO 10.11.2026): customer profile with order history. */
-export default async function CustomerPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function CustomerPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ page?: string }> }) {
   const s = await requireInternal("customers.view");
   const { id } = await params;
   if (!z.string().uuid().safeParse(id).success) notFound();
   const ctx = { zone: "internal" as const, userId: s.userId };
   const c = await getCustomer(ctx, id);
   if (!c) notFound();
-  const orders = await listOrders(ctx, { orgId: id });
-  const debt = orders.reduce((a, o) => a + o.remainingTiyin, 0);
+  // review 27.11.2026: history 50 to a page; the debt counts every unpaid order, not only the newest
+  const pg = await pageOrders(ctx, { orgId: id, page: Number((await searchParams).page) || 1 });
+  const orders = pg.rows;
+  const debt = (await listOrders(ctx, { orgId: id, onlyOpen: true, limit: 5000 })).reduce((a, o) => a + o.remainingTiyin, 0);
   return (
     <>
       <p className="small back-link"><Link href="/internal/customers">← {t("admin.customers.back")}</Link></p>
@@ -37,6 +40,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
         <div>
           <h2>{t("admin.customers.history")}</h2>
           <OrdersTable rows={orders} base="/internal/orders" showOrg />
+          <Pager page={pg.page} pages={pg.pages} href={(n) => `/internal/customers/${id}${n > 1 ? `?page=${n}` : ""}`} />
         </div>
         <div className="card">
           <h2>{t("admin.customers.profile")}</h2>

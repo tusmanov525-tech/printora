@@ -3,25 +3,24 @@ import OrdersTable from "@/components/OrdersTable";
 import Icon from "@/components/Icon";
 import { requireInternal } from "@/lib/auth/server";
 import { hasPermission } from "@/lib/auth/permissions";
-import { listOrders, ORDER_STATUSES, type OrderStatus } from "@/lib/services/orders";
+import { ORDER_STATUSES, pageOrders, type OrderStatus } from "@/lib/services/orders";
+import Pager from "@/components/Pager";
 import { t } from "@/i18n";
 
 export const dynamic = "force-dynamic";
-export default async function InternalOrdersPage({ searchParams }: { searchParams: Promise<{ status?: string; q?: string }> }) {
+export default async function InternalOrdersPage({ searchParams }: { searchParams: Promise<{ status?: string; q?: string; page?: string }> }) {
   const s = await requireInternal("orders.view");
   const sp = await searchParams;
   const status = (ORDER_STATUSES as readonly string[]).includes(sp.status ?? "") ? (sp.status as OrderStatus) : undefined;
   const q = (sp.q ?? "").trim().slice(0, 100);
-  const all = await listOrders({ zone: "internal", userId: s.userId }, { status });
-  // demo: search by order number, customer name or phone (in the loaded list)
-  const needle = q.toLowerCase();
-  const digits = q.replace(/\D/g, "");
-  const rows = !q ? all : all.filter((o) => o.code.toLowerCase().includes(needle) || o.orgName.toLowerCase().includes(needle) || (digits.length >= 3 && (o.orgPhone ?? "").includes(digits)));
-  const href = (st?: string) => { const p = new URLSearchParams(); if (st) p.set("status", st); if (q) p.set("q", q); const x = p.toString(); return "/internal/orders" + (x ? "?" + x : ""); };
+  // review 27.11.2026: searched in the database, shown 50 to a page
+  const pg = await pageOrders({ zone: "internal", userId: s.userId }, { status, q, page: Number(sp.page) || 1 });
+  const rows = pg.rows;
+  const href = (st?: string, page?: number) => { const p = new URLSearchParams(); if (st) p.set("status", st); if (q) p.set("q", q); if (page && page > 1) p.set("page", String(page)); const x = p.toString(); return "/internal/orders" + (x ? "?" + x : ""); };
   return (
     <>
       <div className="page-head">
-        <div><h1>{t("orders.title")}</h1><div className="muted small">{t("admin.orders.found", { n: rows.length })}</div></div>
+        <div><h1>{t("orders.title")}</h1><div className="muted small">{t("admin.orders.found", { n: pg.total })}</div></div>
         <div className="head-actions">
           <a className="btn secondary" href={"/api/v1/internal/export/orders" + href(status).replace("/internal/orders", "")}>{t("exportX.button")}</a>
           {hasPermission(s, "orders.manage") && <Link className="btn" href="/internal/orders/new"><Icon name="plus" size={18} />{t("orders.new")}</Link>}
@@ -41,7 +40,7 @@ export default async function InternalOrdersPage({ searchParams }: { searchParam
           <Link key={st} className={`chip${status === st ? " active" : ""}`} href={href(st)}>{t(`orders.statusLabels.${st}`)}</Link>
         ))}
       </nav>
-      {(status || q) && !rows.length ? <div className="card muted">{t("orders.filterEmpty")}</div> : <OrdersTable rows={rows} base="/internal/orders" showOrg />}
+      {(status || q) && !rows.length ? <div className="card muted">{t("orders.filterEmpty")}</div> : <><OrdersTable rows={rows} base="/internal/orders" showOrg /><Pager page={pg.page} pages={pg.pages} href={(n) => href(status, n)} /></>}
     </>
   );
 }

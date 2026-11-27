@@ -214,6 +214,7 @@ const uzLatn = {
     },
   },
   exportX: { button: "Excel’ga yuklash" },
+  pager: { label: "Sahifalar", prev: "Oldingi", next: "Keyingi" },
   errors: {
     title: "Nimadir noto‘g‘ri ketdi", text: "Sahifani ochib bo‘lmadi. Qayta urinib ko‘ring; takrorlansa, pastdagi kodni dasturchiga ayting.",
     retry: "Qayta urinish", home: "Bosh sahifaga", code: "Xato kodi",
