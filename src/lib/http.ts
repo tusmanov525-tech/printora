@@ -27,10 +27,15 @@ export function sameOrigin(req: NextRequest): boolean {
   }
 }
 
+export const MAX_JSON_BYTES = 256 * 1024;
 export async function readJson<S extends ZodTypeAny>(req: NextRequest, schema: S): Promise<{ data: zInfer<S> } | { error: NextResponse }> {
   let body: unknown;
   try {
-    body = await req.json();
+    // review 27.11.2026: no form sends more than a few KB; a huge body is refused before validation
+    // (zod 3 advisory GHSA-mrhx-c7xc-m3w5: oversized arrays could exhaust memory while being checked)
+    const text = await req.text();
+    if (text.length > MAX_JSON_BYTES) return { error: apiError(413, "too_large", "So‘rov juda katta") };
+    body = JSON.parse(text);
   } catch {
     return { error: apiError(400, "bad_json", "So‘rov formati noto‘g‘ri") };
   }

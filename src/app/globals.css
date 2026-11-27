@@ -943,3 +943,6 @@ a.btn.tg-btn { background: #229ED9; color: #fff; }
 .owner-report-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 6px; }
 .owner-report-row .field-inline { display: inline-flex; align-items: center; gap: 6px; }
 .owner-report-row select { min-height: 34px; }
+/* review 27.11.2026: Uzbek error / not-found pages */
+.err-page { min-height: 70vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; padding: 24px 16px; }
+.err-page h1 { margin: 8px 0 0; }

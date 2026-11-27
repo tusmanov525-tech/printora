@@ -214,6 +214,11 @@ const uzLatn = {
     },
   },
   exportX: { button: "Excel’ga yuklash" },
+  errors: {
+    title: "Nimadir noto‘g‘ri ketdi", text: "Sahifani ochib bo‘lmadi. Qayta urinib ko‘ring; takrorlansa, pastdagi kodni dasturchiga ayting.",
+    retry: "Qayta urinish", home: "Bosh sahifaga", code: "Xato kodi",
+    notFoundTitle: "Sahifa topilmadi", notFoundText: "Bunday manzil yo‘q yoki o‘chirilgan. Bosh sahifadan davom eting.",
+  },
   staff: {
     title: "Xodimlar va lavozimlar", nav: "Xodimlar", subtitle: "Faqat Owner uchun: xodim qo‘shish, lavozimini o‘zgartirish va har bir lavozim nimani ko‘rishi va qila olishini belgilash.",
     people: "Xodimlar", name: "Ism-familiya", position: "Lavozim", you: "siz", remove: "Ishdan chiqarish", removeYes: "Ha, kirishini to‘xtatish",
