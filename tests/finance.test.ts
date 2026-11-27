@@ -73,6 +73,16 @@ describe("cash boxes", () => {
 });
 
 describe("rules", () => {
+  it("PO 27.11.2026: «Ish haqi» cannot be written by hand without the person — it goes through «Ish haqi» (salary payment)", async () => {
+    const m = new pg.Client({ connectionString: migratorUrl() }); await m.connect();
+    const salary = (await m.query("insert into finance_categories(kind, name) values ('EXPENSE', 'Ish haqi') on conflict do nothing returning id")).rows[0]?.id
+      ?? (await m.query("select id from finance_categories where kind = 'EXPENSE' and name = 'Ish haqi'")).rows[0].id;
+    await m.query("update finance_categories set is_active = true where id = $1", [salary]);
+    await m.end();
+    expect(await err(act({ action: "expense", account: "CASH", categoryId: salary, amount: "1000" }))).toBe("invalid");
+    expect((await getFinance(I(), { from: today, to: today })).entries).toHaveLength(0);
+  });
+
   it("a wrong entry is voided with a reason, never edited or deleted; voiding twice is refused", async () => {
     await act({ action: "expense", account: "CASH", categoryId: expenseCat, amount: "1000" });
     const e = (await data()).entries[0];
@@ -111,9 +121,11 @@ describe("rules", () => {
       expect((await withContext(A(), (db) => db.query(`select * from ${tbl}`))).rowCount).toBe(0);
     }
     await expectPgError(withContext(A(), (db) => db.query("insert into finance_categories(kind, name) values ('EXPENSE','Hack')")), PG.rls);
-    await applyFinanceAction(I(), financeAction.parse({ action: "addCategory", kind: "EXPENSE", name: "Reklama" }));
-    expect(await err(applyFinanceAction(I(), financeAction.parse({ action: "addCategory", kind: "EXPENSE", name: " reklama " })))).toBe("name_taken");
-    const id = (await data()).categories.find((c) => c.name === "Reklama")!.id;
+    // categories are never deleted, so the name is new on every run (the test can run again on the same database)
+    const nm = `Reklama ${Date.now()}`;
+    await applyFinanceAction(I(), financeAction.parse({ action: "addCategory", kind: "EXPENSE", name: nm }));
+    expect(await err(applyFinanceAction(I(), financeAction.parse({ action: "addCategory", kind: "EXPENSE", name: ` ${nm.toLowerCase()} ` })))).toBe("name_taken");
+    const id = (await data()).categories.find((c) => c.name === nm)!.id;
     await applyFinanceAction(I(), financeAction.parse({ action: "toggleCategory", id, isActive: false }));
     expect((await data()).categories.find((c) => c.id === id)?.isActive).toBe(false);
     await expectPgError(withContext(I(), (db) => db.query("delete from finance_categories where id = $1", [id])), PG.denied);

@@ -28,6 +28,9 @@ export interface FinanceData {
   range: { from: string; to: string };
 }
 
+/** PO 27.11.2026: the expense type that salary payments use (030 creates it); paid through «Ish haqi», never by hand */
+export const SALARY_CATEGORY = "Ish haqi";
+
 export class FinanceError extends Error {
   constructor(public code: "forbidden" | "not_found" | "invalid" | "opening_exists" | "name_taken", message: string) { super(message); }
 }
@@ -148,8 +151,10 @@ export async function applyFinanceAction(ctx: Ctx, a: FinanceAction): Promise<vo
       };
       switch (a.action) {
         case "income": case "expense": {
-          const c = await db.query("select kind, is_active from finance_categories where id = $1", [a.categoryId]);
+          const c = await db.query("select kind, is_active, name from finance_categories where id = $1", [a.categoryId]);
           if (!c.rowCount || c.rows[0].kind !== a.action.toUpperCase() || !c.rows[0].is_active) throw new FinanceError("invalid", "Turini tanlang");
+          // PO 27.11.2026: a salary payment must say whom it was paid to — it goes through «Ish haqi» (salary_payments)
+          if (a.action === "expense" && c.rows[0].name === SALARY_CATEGORY) throw new FinanceError("invalid", "Ish haqi to‘lovida kimga to‘langanini tanlang");
           await add(a.action.toUpperCase(), a.account, null, a.categoryId, a.amount, a.date, a.note);
           break;
         }

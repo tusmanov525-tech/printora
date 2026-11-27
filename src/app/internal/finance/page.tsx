@@ -5,6 +5,7 @@ import Icon from "@/components/Icon";
 import { requireInternal } from "@/lib/auth/server";
 import { hasPermission } from "@/lib/auth/permissions";
 import { financeRange, financeReport, getFinance, todayYmd } from "@/lib/services/finance";
+import { staffWithOwed } from "@/lib/services/payroll";
 import { normalizeRange } from "@/lib/services/salesReport";
 import { t } from "@/i18n";
 
@@ -21,5 +22,8 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   }
   const tab = sp.tab === "income" || sp.tab === "expense" || sp.tab === "types" ? sp.tab : "cash";
   const data = await getFinance(ctx, financeRange(sp));
-  return <>{head}<FinancePanel data={data} tab={tab} canManage={hasPermission(s, "finance.manage")} today={todayYmd()} /></>;
+  // PO 27.11.2026: «Ish haqi» in Chiqim asks whom it was paid to — staff with what is owed to each
+  const canPay = hasPermission(s, "finance.manage") && hasPermission(s, "payroll.manage");
+  const staff = tab === "expense" && hasPermission(s, "finance.manage") ? await staffWithOwed(ctx) : [];
+  return <>{head}<FinancePanel data={data} tab={tab} canManage={hasPermission(s, "finance.manage")} today={todayYmd()} staff={staff} canPay={canPay} /></>;
 }

@@ -536,3 +536,14 @@ export async function getPayrollSheet(ctx: Ctx, range: { from: string; to: strin
     };
   });
 }
+
+/** PO 27.11.2026: for «Moliya → Chiqim → Ish haqi»: whom to pay — active staff with what is owed to each now */
+export async function staffWithOwed(ctx: Ctx): Promise<{ id: string; name: string; position: string | null; owedTiyin: number }[]> {
+  staffOnly(ctx);
+  const isTest = localTestMode();
+  return withContext(ctx, async (db) => {
+    const staff = await loadStaff(db);
+    const owed = new Map((await db.query("select u, salary_owed(u, $2) as o from unnest($1::uuid[]) u", [staff.map((s) => s.id), isTest])).rows.map((r) => [r.u as string, n(r.o)]));
+    return staff.map((s) => ({ ...s, owedTiyin: owed.get(s.id) ?? 0 }));
+  });
+}

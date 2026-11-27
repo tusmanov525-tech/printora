@@ -17,27 +17,33 @@ const accName = (c: AccountCode | null) => (c ? t(`fin.acc.${c}`) : "—");
 const money = (n: number) => formatUZS(n);
 
 /** PO 18.11.2026 (022): «Moliya» — Kassa (balances, transfers, starting balance), Kirim, Chiqim. */
-export default function FinancePanel({ data, tab, canManage, today }: { data: FinanceData; tab: Tab; canManage: boolean; today: string }) {
+type StaffOwed = { id: string; name: string; position: string | null; owedTiyin: number };
+export default function FinancePanel({ data, tab, canManage, today, staff = [], canPay = false }: { data: FinanceData; tab: Tab; canManage: boolean; today: string; staff?: StaffOwed[]; canPay?: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [form, setForm] = useState<null | "income" | "expense" | "transfer" | "opening">(null);
-  const [f, setF] = useState({ account: "CASH" as AccountCode, toAccount: "BANK" as AccountCode, categoryId: "", amount: "", date: today, note: "" });
+  const [f, setF] = useState({ account: "CASH" as AccountCode, toAccount: "BANK" as AccountCode, categoryId: "", amount: "", date: today, note: "", userId: "" });
   const [voiding, setVoiding] = useState<{ id: string; reason: string } | null>(null);
   const [newCat, setNewCat] = useState<Record<string, string>>({ INCOME: "", EXPENSE: "" });
 
-  async function send(body: Record<string, unknown>, after?: () => void) {
+  async function send(body: Record<string, unknown>, after?: () => void, url = "/api/v1/internal/finance") {
     setBusy(true); setMsg(null);
-    const r = await callApi("/api/v1/internal/finance", body);
+    const r = await callApi(url, body);
     setBusy(false);
     if (!r.ok) return setMsg({ kind: "error", text: [r.error.message, ...Object.values(r.error.details ?? {}).flat()].join(" · ") });
     setMsg({ kind: "ok", text: t("books.saved") });
     after?.();
     router.refresh();
   }
-  const openForm = (k: typeof form, patch: Partial<typeof f> = {}) => { setForm(k); setMsg(null); setF({ account: "CASH", toAccount: "BANK", categoryId: "", amount: "", date: today, note: "", ...patch }); };
-  const submit = () => send({ action: form, ...f, note: f.note || undefined }, () => setForm(null));
+  const openForm = (k: typeof form, patch: Partial<typeof f> = {}) => { setForm(k); setMsg(null); setF({ account: "CASH", toAccount: "BANK", categoryId: "", amount: "", date: today, note: "", userId: "", ...patch }); };
   const cats = (kind: "INCOME" | "EXPENSE") => data.categories.filter((c) => c.kind === kind);
+  // PO 27.11.2026: a salary payment says whom it was paid to — it is recorded in «Ish haqi» (and here, as an expense)
+  const salary = form === "expense" && data.categories.find((c) => c.id === f.categoryId)?.name === "Ish haqi";
+  const person = staff.find((x) => x.id === f.userId);
+  const submit = () => salary
+    ? send({ action: "pay", userId: f.userId, amount: f.amount, date: f.date, account: f.account, note: f.note || undefined }, () => setForm(null), "/api/v1/internal/payroll")
+    : send({ action: form, account: f.account, toAccount: f.toAccount, categoryId: f.categoryId, amount: f.amount, date: f.date, note: f.note || undefined }, () => setForm(null));
 
   const formCard = form && (
     <section className="card fin-form">
@@ -60,6 +66,13 @@ export default function FinancePanel({ data, tab, canManage, today }: { data: Fi
               {cats(form === "income" ? "INCOME" : "EXPENSE").filter((c) => c.isActive).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select></div>
         )}
+        {salary && (
+          <div className="field"><label htmlFor="fin-who">{t("fin.salaryWho")}</label>
+            <select id="fin-who" value={f.userId} onChange={(e) => { const p = staff.find((x) => x.id === e.target.value); setF({ ...f, userId: e.target.value, amount: f.amount || (p && p.owedTiyin > 0 ? String(p.owedTiyin / 100) : "") }); }}>
+              <option value="">{t("fin.salaryChoose")}</option>
+              {staff.map((x) => <option key={x.id} value={x.id}>{x.name}{x.position ? ` · ${x.position}` : ""} — {t("fin.salaryOwed", { sum: formatUZS(x.owedTiyin) })}</option>)}
+            </select></div>
+        )}
         <div className="field"><label htmlFor="fin-sum">{t("fin.amount")}</label>
           <input id="fin-sum" type="text" inputMode="decimal" placeholder="0" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></div>
         <div className="field"><label htmlFor="fin-date">{t("fin.date")}</label>
@@ -68,8 +81,10 @@ export default function FinancePanel({ data, tab, canManage, today }: { data: Fi
       <div className="field"><label htmlFor="fin-note">{t("fin.note")}</label>
         <input id="fin-note" type="text" maxLength={500} placeholder={t(`fin.notePh.${form}`)} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></div>
       {form === "opening" && <p className="small muted" style={{ marginTop: 0 }}>{t("fin.openingHint")}</p>}
+      {salary && <p className="small muted" style={{ marginTop: 0 }}>{person ? t("fin.salaryHint", { sum: formatUZS(person.owedTiyin) }) : t("fin.salaryHint0")}</p>}
+      {salary && !canPay && <div className="alert dev">{t("fin.salaryNoRight")}</div>}
       <div className="status-buttons">
-        <button type="button" className="btn" disabled={busy || !f.amount.trim() || ((form === "income" || form === "expense") && !f.categoryId)} onClick={submit}>{busy ? "…" : t("books.save")}</button>
+        <button type="button" className="btn" disabled={busy || !f.amount.trim() || ((form === "income" || form === "expense") && !f.categoryId) || (salary && (!f.userId || !canPay))} onClick={submit}>{busy ? "…" : t("books.save")}</button>
         <button type="button" className="btn secondary" onClick={() => setForm(null)}>{t("orders.cancelBack")}</button>
       </div>
     </section>

@@ -406,7 +406,9 @@ const uzLatn = {
     emptyMaterials: "Hali mahsulot qo‘shilmagan — «Yangi mahsulot» tugmasini bosing.", emptyBooks: "Omborda hali kitob yo‘q — «Kitob qo‘shish» tugmasini bosing.",
   },
   fin: {
-    nav: "Moliya", title: "Moliya", tabCash: "Kassa", tabIncome: "Kirim", tabExpense: "Chiqim", tabReport: "Hisobot", tabTypes: "Turlar ro‘yxati", typesExpense: "Chiqim turlari", typesIncome: "Kirim turlari",
+    nav: "Moliya", title: "Moliya", tabCash: "Kassa", tabIncome: "Kirim", tabExpense: "Chiqim", tabReport: "Hisobot", salaryWho: "Kimga to‘landi?", salaryChoose: "Xodimni tanlang", salaryOwed: "qarz {sum}",
+    salaryHint: "Bu xodimga hozir {sum} to‘lanishi kerak. To‘lov uning «Ish haqi» hisobiga ham yoziladi.", salaryHint0: "Ish haqi to‘lovi kimga berilganini tanlang — u xodimning ish haqi hisobiga ham yoziladi.",
+    salaryNoRight: "Ish haqini to‘lash uchun «Ish haqi» va «Moliya» huquqlari kerak.", tabTypes: "Turlar ro‘yxati", typesExpense: "Chiqim turlari", typesIncome: "Kirim turlari",
     profit: "Foyda", loss: "Zarar", profitRule: "Kirim − chiqim. Kassalar orasidagi o‘tkazma va boshlang‘ich qoldiq hisobga kirmaydi.",
     chartTitle: "Foyda", expenseByCategory: "Chiqim turlari bo‘yicha", incomeBySource: "Kirim qayerdan",
     acc: { CASH: "Naqd pul", BANK: "Bank hisobi", CARD: "Karta" },
