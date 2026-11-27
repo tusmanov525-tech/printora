@@ -335,7 +335,8 @@ const uzLatn = {
   },
   lp: {
     contacts: "Aloqa",
-    menu: "Sahifa bo‘limlari", nav: { catalog: "Katalog", subjects: "Fanlar", how: "Qanday ishlaydi", who: "Kimlar uchun" },
+    menu: "Sahifa bo‘limlari", nav: { catalog: "Katalog", subjects: "Fanlar", calc: "Narx hisoblash", how: "Qanday ishlaydi", who: "Kimlar uchun" },
+    calcTitle: "Kitobingiz narxini hisoblang", calcHint: "O‘z kitobingizni chop ettirmoqchimisiz? Bet sonini, nusxa sonini, format va qog‘ozni tanlang — narx darhol chiqadi. Ro‘yxatdan o‘tish shart emas.",
     signIn: "Kirish", telegram: "Telegram bot",
     heroTitle: "Darsliklar va kitoblarni o‘zimiz chop etib beramiz",
     heroLead: "Maktablar, o‘quv markazlari va repetitorlar uchun: katalogdan tanlang yoki o‘z kitobingizni yuboring — chop etamiz, muqovalaymiz va tayyor bo‘lganda xabar beramiz.",

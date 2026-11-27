@@ -2,7 +2,10 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import pg from "pg";
 import { closePool } from "@/lib/db";
-import { getSiteSettings, publicCatalog, publicSite, saveSiteSettings, siteInput } from "@/lib/services/landing";
+import { getSiteSettings, publicCatalog, publicSite, publicTariff, saveSiteSettings, siteInput } from "@/lib/services/landing";
+import { getTariff } from "@/lib/services/pricing";
+import { listPaperTypes } from "@/lib/services/paper";
+import { calculatePrice } from "@/lib/pricing";
 import { fixtures, migratorUrl, resetDb } from "./helpers";
 
 let f: Awaited<ReturnType<typeof fixtures>>;
@@ -47,6 +50,21 @@ describe("landing page catalog", () => {
         instagramUrl: before.instagramUrl ?? "", heroTitle: before.heroTitle ?? "", heroLead: before.heroLead ?? "" }));
     }
     await expect(saveSiteSettings({ zone: "workspace", orgId: f.orgA, userId: f.userA } as never, siteInput.parse({ showPrices: true }))).rejects.toThrow(/staff only/);
+  });
+
+  it("039: the visitors' calculator gets exactly what a customer's calculator gets — the same price", async () => {
+    const A = { zone: "workspace" as const, orgId: f.orgA, userId: f.userA };
+    const pub = await publicTariff();
+    const mine = await getTariff(A);
+    expect(pub.items).toEqual(mine.items.filter((i) => i.priceTiyin != null));
+    expect(pub.rules).toEqual(mine.rules);
+    const papers = (await listPaperTypes(A)).filter((p) => p.isActive).map((p) => p.id).sort();
+    expect(pub.papers.map((p) => p.id).sort()).toEqual(papers);
+    const page = pub.items.find((i) => i.kind === "PAGE");
+    if (page) {
+      const input = { pages: { [page.id]: 100 }, chosen: [], copies: 50, paper: null };
+      expect(calculatePrice(pub.items, pub.rules, input)).toEqual(calculatePrice(mine.items, mine.rules, input));
+    }
   });
 
   it("real mode shows no test books", async () => {

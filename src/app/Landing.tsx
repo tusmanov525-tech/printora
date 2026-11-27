@@ -3,14 +3,17 @@ import Cover from "@/components/Cover";
 import Icon from "@/components/Icon";
 import { formatUZS } from "@/lib/money";
 import { t } from "@/i18n";
-import type { PublicBook, SiteSettings } from "@/lib/services/landing";
+import type { PublicBook, PublicTariff, SiteSettings } from "@/lib/services/landing";
+import PriceCalculator from "@/components/PriceCalculator";
 
 /**
  * PO 27.11.2026: «Saytga bitta landing page qilishimiz kerak.» Layout ideas taken from the PO's sample (a book shop
  * landing: hero with books on a shelf, featured books, a catalog grid, subjects, steps) — in PRINTORA's own brand
  * and words, with the real catalog. Visitors order after signing in (phone + code) or through the Telegram bot.
  */
-export default function Landing({ books, all, q, bot, site }: { books: PublicBook[]; all: PublicBook[]; q: string; bot: string | null; site: SiteSettings }) {
+export default function Landing({ books, all, q, bot, site, tariff }: { books: PublicBook[]; all: PublicBook[]; q: string; bot: string | null; site: SiteSettings; tariff: PublicTariff }) {
+  // 039: the calculator — only when prices are shown and there is something to count
+  const calc = site.showPrices && tariff.items.some((i) => i.kind === "PAGE");
   const tel = site.phone ? `tel:${site.phone.replace(/[^+\d]/g, "")}` : null;
   const order = "/login";
   const tg = bot ? `https://t.me/${bot}` : null;
@@ -29,6 +32,7 @@ export default function Landing({ books, all, q, bot, site }: { books: PublicBoo
           <nav className="lp-nav" aria-label={t("lp.menu")}>
             <a href="#katalog">{t("lp.nav.catalog")}</a>
             <a href="#fanlar">{t("lp.nav.subjects")}</a>
+            {calc && <a href="#narx">{t("lp.nav.calc")}</a>}
             <a href="#qanday">{t("lp.nav.how")}</a>
             <a href="#kimlar">{t("lp.nav.who")}</a>
             {(site.phone || site.address) && <a href="#aloqa">{t("lp.contacts")}</a>}
@@ -128,7 +132,18 @@ export default function Landing({ books, all, q, bot, site }: { books: PublicBoo
         </section>
       )}
 
-      <section className="lp-sec lp-alt" id="qanday">
+      {calc && (
+        <section className="lp-sec lp-alt" id="narx">
+          <div className="lp-wrap">
+            <div className="lp-sec-head"><div><h2>{t("lp.calcTitle")}</h2><p className="small muted" style={{ margin: "6px 0 0" }}>{t("lp.calcHint")}</p></div></div>
+            <div className="card lp-calc"><PriceCalculator items={tariff.items} rules={tariff.rules} papers={tariff.papers} formats={tariff.formats} /></div>
+            <div className="lp-hero-cta"><Link className="btn lp-big" href={order}>{t("lp.orderNow")}</Link>
+              {tg && <a className="btn secondary lp-big" href={tg} target="_blank" rel="noopener">{t("lp.orderTelegram")}</a>}</div>
+          </div>
+        </section>
+      )}
+
+      <section className="lp-sec" id="qanday">
         <div className="lp-wrap">
           <div className="lp-sec-head"><h2>{t("lp.howTitle")}</h2></div>
           <ol className="lp-steps">

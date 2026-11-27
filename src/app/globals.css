@@ -1062,3 +1062,4 @@ a.btn.tg-btn { background: #229ED9; color: #fff; }
 .lp-contact { display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; color: var(--ink); background: #fff; }
 a.lp-contact:hover { border-color: var(--primary); }
 .site-form .fin-form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 14px; }
+.lp-calc { margin-bottom: 18px; }

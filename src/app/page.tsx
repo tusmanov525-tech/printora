@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { currentSession } from "@/lib/auth/server";
 import { homeFor } from "@/lib/auth/session";
-import { publicCatalog, publicSite } from "@/lib/services/landing";
+import { publicCatalog, publicSite, publicTariff } from "@/lib/services/landing";
 import { telegramConfigured } from "@/lib/services/telegram";
 import Landing from "./Landing";
 
@@ -12,6 +12,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ q
   const s = await currentSession();
   if (s && sp.preview !== "1") redirect(homeFor(s)); // 038: «Saytni ochish» lets a signed-in person look at it
   const q = (sp.q ?? "").slice(0, 80);
-  const [{ books, all }, site] = await Promise.all([publicCatalog(q), publicSite()]);
-  return <Landing books={books} all={all} q={q} site={site} bot={telegramConfigured() ? process.env.TELEGRAM_BOT_USERNAME ?? null : null} />;
+  const [{ books, all }, site, tariff] = await Promise.all([publicCatalog(q), publicSite(), publicTariff()]);
+  return <Landing books={books} all={all} q={q} site={site} tariff={tariff} bot={telegramConfigured() ? process.env.TELEGRAM_BOT_USERNAME ?? null : null} />;
 }

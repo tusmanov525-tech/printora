@@ -1,3 +1,6 @@
+import type { TariffItem, TariffRule, PriceKind } from "@/lib/pricing";
+import type { CalcFormat, CalcPaper } from "@/components/PriceCalculator";
+import { todayTashkent } from "@/lib/services/messages";
 import { z } from "zod";
 import { audit } from "@/lib/audit";
 import type { Ctx } from "@/lib/db";
@@ -47,4 +50,18 @@ export async function saveSiteSettings(ctx: Ctx, a: z.infer<typeof siteInput>): 
       [a.phone, a.address, a.hours, a.telegramUrl, a.instagramUrl, a.heroTitle, a.heroLead, a.showPrices, ctx.userId]);
     await audit(db, { zone: "internal", actorUserId: ctx.userId, action: "site.settings", entity: "site_settings", entityId: "1", details: { ...a } });
   });
+}
+
+// ---- 039 (PO 27.11.2026): the price calculator for visitors — the same data a customer's calculator gets ----
+
+export interface PublicTariff { items: TariffItem[]; rules: TariffRule[]; formats: CalcFormat[]; papers: CalcPaper[] }
+export async function publicTariff(): Promise<PublicTariff> {
+  const j = await withContext({ zone: "auth" }, async (db) => (await db.query("select public_tariff($1::date) as t", [todayTashkent()])).rows[0].t);
+  type R = Record<string, unknown>;
+  return {
+    items: (j.items as R[]).map((x) => ({ id: String(x.id), kind: x.kind as PriceKind, name: String(x.name), priceTiyin: Number(x.price_tiyin) })),
+    rules: (j.rules as R[]).map((x) => ({ id: String(x.id), minCopies: Number(x.min_copies), discountPercent: Number(x.discount_percent), note: (x.note as string) ?? null })),
+    formats: (j.formats as R[]).map((x) => ({ id: String(x.id), code: String(x.code), coverItemId: (x.cover_item_id as string) ?? null, isDefault: x.is_default === true })),
+    papers: (j.papers as R[]).map((x) => ({ id: String(x.id), name: String(x.name), perPageTiyin: Number(x.per_page_tiyin), isDefault: x.is_default === true, formatId: String(x.format_id) })),
+  };
 }
