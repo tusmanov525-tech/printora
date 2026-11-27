@@ -2,7 +2,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import pg from "pg";
 import { closePool } from "@/lib/db";
-import { publicCatalog } from "@/lib/services/landing";
+import { getSiteSettings, publicCatalog, publicSite, saveSiteSettings, siteInput } from "@/lib/services/landing";
 import { fixtures, migratorUrl, resetDb } from "./helpers";
 
 let f: Awaited<ReturnType<typeof fixtures>>;
@@ -30,6 +30,23 @@ describe("landing page catalog", () => {
     const one = all.find((b) => b.id === f.book1)!;
     expect((await publicCatalog(one.subject.toUpperCase())).books.map((b) => b.id)).toContain(f.book1);
     expect((await publicCatalog("yo‘q-bunday-kitob")).books).toHaveLength(0);
+  });
+
+  it("038: the Owner edits contacts and texts; visitors read them; a bad link is refused; prices can be hidden", async () => {
+    expect(await publicSite()).toMatchObject({ phone: "+998 95 165 000 05", address: "Namangan sh., I.Karimov ko‘chasi", hours: "Du–Sha, 9:00–18:00", telegramUrl: "https://t.me/printora", showPrices: true });
+    const I = { zone: "internal" as const, userId: f.admin };
+    const before = await getSiteSettings(I);
+    try {
+      await saveSiteSettings(I, siteInput.parse({ phone: "+998 90 000 00 00", address: "Namangan", hours: "", telegramUrl: "https://t.me/printora", instagramUrl: "",
+        heroTitle: "Kitoblaringizni chop etamiz", heroLead: "", showPrices: false }));
+      expect(await publicSite()).toMatchObject({ phone: "+998 90 000 00 00", hours: null, heroTitle: "Kitoblaringizni chop etamiz", heroLead: null, showPrices: false });
+      expect(siteInput.safeParse({ telegramUrl: "http://evil.example", showPrices: true }).success).toBe(false);
+      expect(siteInput.safeParse({ instagramUrl: "javascript:alert(1)", showPrices: true }).success).toBe(false);
+    } finally {
+      await saveSiteSettings(I, siteInput.parse({ ...before, phone: before.phone ?? "", address: before.address ?? "", hours: before.hours ?? "", telegramUrl: before.telegramUrl ?? "",
+        instagramUrl: before.instagramUrl ?? "", heroTitle: before.heroTitle ?? "", heroLead: before.heroLead ?? "" }));
+    }
+    await expect(saveSiteSettings({ zone: "workspace", orgId: f.orgA, userId: f.userA } as never, siteInput.parse({ showPrices: true }))).rejects.toThrow(/staff only/);
   });
 
   it("real mode shows no test books", async () => {

@@ -39,6 +39,7 @@ export const TABLE_CHECKS = {
   telegram_auto_messages: null, telegram_broadcasts: null, // bot message settings and send log (texts written by PRINTORA)
   owner_report_settings: null, owner_report_runs: null, // 033: the Owner's daily report — setting and send log (no customer data)
   backup_runs: null, // 034: nightly backup log (dates and sizes only)
+  site_settings: null, // 038: landing page contacts and texts (PRINTORA's own, no customer data)
   monthly_salaries: "select count(*) from monthly_salaries where not is_test",
   salary_accruals: "select count(*) from salary_accruals where not is_test",
   staff_archive: "select count(*) from staff_archive a join users u on u.id = a.user_id where not u.is_test",

@@ -49,6 +49,7 @@ export default function AdminShell({ who, permissions, children }: { who: { name
       item("/internal/payroll", t("pay.nav"), "wallet", "payroll.view"),
       item("/internal/messages", t("msg.nav"), "send", "messages.manage"),
       item("/internal/backup", t("backup.nav"), "inbox", "staff.manage"), // 034 (PO 27.11.2026): the Owner only
+      item("/internal/site", t("site.nav"), "home", "staff.manage"), // 038 (PO 27.11.2026): the landing page, the Owner only
     ] },
   ].map((g) => ({ ...g, items: g.items.filter((i) => i.perm === null || permissions.includes(i.perm)).map(({ perm: _perm, ...i }) => i) })).filter((g) => g.items.length > 0);
   return (

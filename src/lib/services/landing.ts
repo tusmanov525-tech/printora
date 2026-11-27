@@ -1,3 +1,6 @@
+import { z } from "zod";
+import { audit } from "@/lib/audit";
+import type { Ctx } from "@/lib/db";
 import { withContext } from "@/lib/db";
 import { localTestMode } from "@/lib/testMode";
 
@@ -10,4 +13,38 @@ export async function publicCatalog(q = ""): Promise<{ books: PublicBook[]; all:
   const all: PublicBook[] = rows.map((r) => ({ id: r.id, title: r.title, subject: r.subject, level: r.level ?? null, pages: r.pages ?? null, priceTiyin: Number(r.price_tiyin) }));
   const needle = q.trim().toLowerCase().slice(0, 80);
   return { all, books: needle ? all.filter((b) => b.title.toLowerCase().includes(needle) || b.subject.toLowerCase().includes(needle)) : all };
+}
+
+// ---- 038 (PO 27.11.2026): contacts and texts of the landing page, edited by the Owner ----
+
+export interface SiteSettings { phone: string | null; address: string | null; hours: string | null; telegramUrl: string | null; instagramUrl: string | null; heroTitle: string | null; heroLead: string | null; showPrices: boolean }
+const toSite = (r: Record<string, unknown> | undefined): SiteSettings => ({
+  phone: (r?.phone as string) ?? null, address: (r?.address as string) ?? null, hours: (r?.hours as string) ?? null,
+  telegramUrl: (r?.telegram_url as string) ?? null, instagramUrl: (r?.instagram_url as string) ?? null,
+  heroTitle: (r?.hero_title as string) ?? null, heroLead: (r?.hero_lead as string) ?? null, showPrices: r?.show_prices !== false });
+
+export async function publicSite(): Promise<SiteSettings> {
+  return withContext({ zone: "auth" }, async (db) => toSite((await db.query("select * from public_site()")).rows[0]));
+}
+const opt = (max: number) => z.string().trim().max(max).optional().transform((x) => (x ? x : null));
+export const siteInput = z.object({
+  phone: opt(40), address: opt(200), hours: opt(100),
+  telegramUrl: opt(80).refine((x) => !x || /^https:\/\/t\.me\/[A-Za-z0-9_+/-]{1,64}$/.test(x), "Telegram manzili https://t.me/... ko‘rinishida bo‘lsin"),
+  instagramUrl: opt(100).refine((x) => !x || /^https:\/\/(www\.)?instagram\.com\/[A-Za-z0-9_.]{1,64}\/?$/.test(x), "Instagram manzili https://instagram.com/... ko‘rinishida bo‘lsin"),
+  heroTitle: opt(120).refine((x) => !x || x.length >= 5, "Sarlavha kamida 5 belgi"),
+  heroLead: opt(400).refine((x) => !x || x.length >= 10, "Matn kamida 10 belgi"),
+  showPrices: z.boolean(),
+});
+export async function getSiteSettings(ctx: Ctx): Promise<SiteSettings> {
+  return withContext(ctx, async (db) => toSite((await db.query("select * from site_settings where id = 1")).rows[0]));
+}
+export async function saveSiteSettings(ctx: Ctx, a: z.infer<typeof siteInput>): Promise<void> {
+  if (ctx.zone !== "internal" || !ctx.userId) throw new Error("staff only");
+  await withContext(ctx, async (db) => {
+    await db.query(
+      `update site_settings set phone = $1, address = $2, hours = $3, telegram_url = $4, instagram_url = $5, hero_title = $6, hero_lead = $7, show_prices = $8,
+         updated_by = $9, updated_at = now() where id = 1`,
+      [a.phone, a.address, a.hours, a.telegramUrl, a.instagramUrl, a.heroTitle, a.heroLead, a.showPrices, ctx.userId]);
+    await audit(db, { zone: "internal", actorUserId: ctx.userId, action: "site.settings", entity: "site_settings", entityId: "1", details: { ...a } });
+  });
 }

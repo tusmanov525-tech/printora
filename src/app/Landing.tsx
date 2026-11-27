@@ -3,14 +3,15 @@ import Cover from "@/components/Cover";
 import Icon from "@/components/Icon";
 import { formatUZS } from "@/lib/money";
 import { t } from "@/i18n";
-import type { PublicBook } from "@/lib/services/landing";
+import type { PublicBook, SiteSettings } from "@/lib/services/landing";
 
 /**
  * PO 27.11.2026: «Saytga bitta landing page qilishimiz kerak.» Layout ideas taken from the PO's sample (a book shop
  * landing: hero with books on a shelf, featured books, a catalog grid, subjects, steps) — in PRINTORA's own brand
  * and words, with the real catalog. Visitors order after signing in (phone + code) or through the Telegram bot.
  */
-export default function Landing({ books, all, q, bot }: { books: PublicBook[]; all: PublicBook[]; q: string; bot: string | null }) {
+export default function Landing({ books, all, q, bot, site }: { books: PublicBook[]; all: PublicBook[]; q: string; bot: string | null; site: SiteSettings }) {
+  const tel = site.phone ? `tel:${site.phone.replace(/[^+\d]/g, "")}` : null;
   const order = "/login";
   const tg = bot ? `https://t.me/${bot}` : null;
   // three books of different subjects look like a real shelf
@@ -19,7 +20,7 @@ export default function Landing({ books, all, q, bot }: { books: PublicBook[]; a
   const subjects = [...all.reduce((m, b) => m.set(b.subject, [...(m.get(b.subject) ?? []), b]), new Map<string, PublicBook[]>())]
     .sort((a, b) => b[1].length - a[1].length).slice(0, 6);
   const year = new Date().getFullYear();
-  const price = (b: PublicBook) => t("lp.priceFrom", { sum: formatUZS(b.priceTiyin) });
+  const price = (b: PublicBook) => (site.showPrices ? t("lp.priceFrom", { sum: formatUZS(b.priceTiyin) }) : "");
   return (
     <div className="lp">
       <header className="lp-top">
@@ -30,8 +31,10 @@ export default function Landing({ books, all, q, bot }: { books: PublicBook[]; a
             <a href="#fanlar">{t("lp.nav.subjects")}</a>
             <a href="#qanday">{t("lp.nav.how")}</a>
             <a href="#kimlar">{t("lp.nav.who")}</a>
+            {(site.phone || site.address) && <a href="#aloqa">{t("lp.contacts")}</a>}
           </nav>
           <div className="lp-top-actions">
+            {tel && <a className="lp-phone lp-hide-sm" href={tel}>{site.phone}</a>}
             {tg && <a className="btn secondary lp-hide-sm" href={tg} target="_blank" rel="noopener">{t("lp.telegram")}</a>}
             <Link className="btn" href={order}>{t("lp.signIn")}</Link>
           </div>
@@ -42,8 +45,8 @@ export default function Landing({ books, all, q, bot }: { books: PublicBook[]; a
         <div className="lp-wrap lp-hero-in">
           <div className="lp-hero-text">
             <div className="lp-eyebrow">{t("app.tagline")}</div>
-            <h1>{t("lp.heroTitle")}</h1>
-            <p className="lp-lead">{t("lp.heroLead")}</p>
+            <h1>{site.heroTitle ?? t("lp.heroTitle")}</h1>
+            <p className="lp-lead">{site.heroLead ?? t("lp.heroLead")}</p>
             <form action="/#katalog" className="lp-search" role="search">
               <Icon name="search" size={18} />
               <input type="search" name="q" defaultValue={q} placeholder={t("lp.searchPh")} aria-label={t("lp.searchPh")} />
@@ -157,6 +160,21 @@ export default function Landing({ books, all, q, bot }: { books: PublicBook[]; a
         </div>
       </section>
 
+      {(site.phone || site.address || site.hours || site.telegramUrl || site.instagramUrl) && (
+        <section className="lp-sec" id="aloqa">
+          <div className="lp-wrap">
+            <div className="lp-sec-head"><h2>{t("lp.contacts")}</h2></div>
+            <div className="lp-contacts">
+              {site.phone && <a className="lp-contact" href={tel!}><span className="small muted">{t("site.phone")}</span><strong>{site.phone}</strong></a>}
+              {site.address && <div className="lp-contact"><span className="small muted">{t("site.address")}</span><strong>{site.address}</strong></div>}
+              {site.hours && <div className="lp-contact"><span className="small muted">{t("site.hours")}</span><strong>{site.hours}</strong></div>}
+              {site.telegramUrl && <a className="lp-contact" href={site.telegramUrl} target="_blank" rel="noopener"><span className="small muted">Telegram</span><strong>{site.telegramUrl.replace("https://", "")}</strong></a>}
+              {site.instagramUrl && <a className="lp-contact" href={site.instagramUrl} target="_blank" rel="noopener"><span className="small muted">Instagram</span><strong>{site.instagramUrl.replace(/^https:\/\/(www\.)?/, "")}</strong></a>}
+            </div>
+          </div>
+        </section>
+      )}
+
       <footer className="lp-foot">
         <div className="lp-wrap lp-foot-in">
           <div><img src="/brand/printora-logo-color.svg" alt={t("app.name")} width={110} height={36} /><div className="small muted">{t("app.tagline")}</div></div>
@@ -164,7 +182,7 @@ export default function Landing({ books, all, q, bot }: { books: PublicBook[]; a
             <a href="#katalog">{t("lp.nav.catalog")}</a><a href="#qanday">{t("lp.nav.how")}</a>
             <Link href={order}>{t("lp.signIn")}</Link>{tg && <a href={tg} target="_blank" rel="noopener">Telegram</a>}
           </nav>
-          <div className="small muted">© {year} PRINTORA</div>
+          <div className="small muted">{site.phone && <>{site.phone} · </>}{site.address && <>{site.address} · </>}© {year} PRINTORA</div>
         </div>
       </footer>
     </div>

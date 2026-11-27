@@ -327,7 +327,14 @@ const uzLatn = {
       done: "✅ {who} ishni bajardi — tasdiqlang:\n{what}",
     },
   },
+  site: {
+    nav: "Sayt (landing)", title: "Sayt sozlamalari", subtitle: "Bosh sahifa (landing page) — mijozlar birinchi ko‘radigan sahifa. Bu yerdagi o‘zgarish saqlangach darhol saytda ko‘rinadi.",
+    open: "Saytni ochish", contacts: "Aloqa", phone: "Telefon", address: "Manzil", hours: "Ish vaqti", telegram: "Telegram (kanal yoki sahifa)", instagram: "Instagram",
+    hero: "Bosh blok", heroHint: "Bo‘sh qoldirilsa, standart matn chiqadi.", heroTitle: "Katta sarlavha", heroLead: "Sarlavha ostidagi matn",
+    showPrices: "Katalogda narxlar ko‘rinsin",
+  },
   lp: {
+    contacts: "Aloqa",
     menu: "Sahifa bo‘limlari", nav: { catalog: "Katalog", subjects: "Fanlar", how: "Qanday ishlaydi", who: "Kimlar uchun" },
     signIn: "Kirish", telegram: "Telegram bot",
     heroTitle: "Darsliklar va kitoblarni o‘zimiz chop etib beramiz",
