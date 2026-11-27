@@ -22,6 +22,9 @@ export type Share = "HEAD" | "TYPO";
 export const STAGES: Stage[] = ["PRINT", "COVER", "BIND", "CUT"];
 export const ALL_RATES: (Stage | Share)[] = ["PRINT", "COVER", "BIND", "CUT", "HEAD", "TYPO"];
 export type Fmt = "A4" | "A5";
+/** 035 (PO 27.11.2026): a line of pay — a production stage, a head's share, or the fixed monthly salary */
+export type PayKind = Stage | Share | "MONTHLY";
+export const PAY_KINDS: PayKind[] = ["PRINT", "COVER", "BIND", "CUT", "HEAD", "TYPO", "MONTHLY"];
 
 export interface Rate { stage: Stage | Share; format: Fmt; rateTiyin: number; recipientId: string | null }
 export interface StaffMember { id: string; name: string; position: string | null }
@@ -32,8 +35,8 @@ export interface LineWork {
   tasks: Partial<Record<Stage, { id: string; workerId: string; worker: string; status: "ASSIGNED" | "DONE" }>>;
   status: string;
 }
-export interface PersonPay { userId: string; name: string; position: string | null; earnedTiyin: number; byStage: Partial<Record<Stage | Share, number>>; owedTiyin: number; paidTiyin: number }
-export interface WorkRow { id: string; date: string; workerId: string; worker: string; stage: Stage | Share; orderCode: string; title: string; copies: number; pages: number; amountTiyin: number; voided: boolean; voidReason: string | null }
+export interface PersonPay { userId: string; name: string; position: string | null; earnedTiyin: number; byStage: Partial<Record<PayKind, number>>; owedTiyin: number; paidTiyin: number }
+export interface WorkRow { id: string; date: string; workerId: string; worker: string; stage: PayKind; orderCode: string; title: string; copies: number; pages: number; amountTiyin: number; voided: boolean; voidReason: string | null }
 export interface SalaryPayment { id: string; date: string; person: string; amountTiyin: number; note: string | null; by: string | null; voided: boolean; voidReason: string | null }
 
 export class PayrollError extends Error {
@@ -81,6 +84,27 @@ export async function getLineWork(ctx: Ctx, orderIds: string[]): Promise<{ lines
   });
 }
 
+/** 035: piece work and monthly salary lines in one list (a salary line counts in the month it is for) */
+const WORK_LINES = (oneWorker: boolean) => `
+  select w.id::text as id, to_char(w.work_date, 'YYYY-MM-DD') as d, w.worker_id, u.full_name, w.stage, g.order_prefix, o.org_number, i.title_snapshot,
+         w.copies, w.pages, w.amount_tiyin, w.voided_at, w.void_reason, w.work_date as sort_date, w.id as sort_id
+    from production_work w join users u on u.id = w.worker_id join orders o on o.id = w.order_id join organizations g on g.id = o.org_id
+    join order_items i on i.id = w.order_item_id
+   where w.is_test = $1 and w.work_date between $2::date and $3::date${oneWorker ? " and w.worker_id = $4" : ""}
+  union all
+  select 'm' || a.id, to_char(a.month, 'YYYY-MM-DD'), a.user_id, u.full_name, 'MONTHLY', null, null, a.note, 0, 0, a.amount_tiyin, a.voided_at, a.void_reason, a.month, a.id
+    from salary_accruals a join users u on u.id = a.user_id
+   where a.is_test = $1 and a.month between $2::date and $3::date${oneWorker ? " and a.user_id = $4" : ""}
+  order by sort_date desc, sort_id desc limit 1000`;
+const MONTHS = ["Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun", "Iyul", "Avgust", "Sentabr", "Oktabr", "Noyabr", "Dekabr"];
+export const monthLabel = (ymd: string) => `${MONTHS[Number(ymd.slice(5, 7)) - 1]} ${ymd.slice(0, 4)}`;
+type WorkDbRow = { id: string; d: string; worker_id: string; full_name: string; stage: PayKind; order_prefix: string | null; org_number: number | null; title_snapshot: string | null; copies: number; pages: number; amount_tiyin: string; voided_at: Date | null; void_reason: string | null };
+const toWorkRow = (w: WorkDbRow): WorkRow => ({
+  id: w.id, date: w.d, workerId: w.worker_id, worker: w.full_name, stage: w.stage,
+  orderCode: w.order_prefix ? orderCode(w.order_prefix, w.org_number!) : "",
+  title: w.stage === "MONTHLY" ? `${t("pay.stage.MONTHLY")} — ${monthLabel(w.d)}${w.title_snapshot ? ` (${w.title_snapshot})` : ""}` : clean(w.title_snapshot ?? ""),
+  copies: w.copies, pages: w.pages, amountTiyin: n(w.amount_tiyin), voided: !!w.voided_at, voidReason: w.void_reason ?? null });
+
 /** «Ish haqi» page: rates, people with earned / paid / owed, work and payments in the period */
 export async function getPayroll(ctx: Ctx, range: { from: string; to: string }) {
   staffOnly(ctx);
@@ -88,12 +112,9 @@ export async function getPayroll(ctx: Ctx, range: { from: string; to: string }) 
   return withContext(ctx, async (db) => {
     const staff = await loadStaff(db);
     const rates = await loadRates(db);
-    const work = (await db.query(
-      `select w.id, to_char(w.work_date, 'YYYY-MM-DD') as d, w.worker_id, u.full_name, w.stage, g.order_prefix, o.org_number, i.title_snapshot,
-              w.copies, w.pages, w.amount_tiyin, w.voided_at, w.void_reason
-         from production_work w join users u on u.id = w.worker_id join orders o on o.id = w.order_id join organizations g on g.id = o.org_id
-         join order_items i on i.id = w.order_item_id
-        where w.is_test = $1 and w.work_date between $2::date and $3::date order by w.work_date desc, w.id desc limit 1000`, [isTest, range.from, range.to])).rows;
+    const work = (await db.query(WORK_LINES(false), [isTest, range.from, range.to])).rows as WorkDbRow[];
+    const salaries = (await db.query("select user_id, amount_tiyin from monthly_salaries where is_test = $1", [isTest])).rows
+      .map((r) => ({ userId: r.user_id as string, amountTiyin: n(r.amount_tiyin) }));
     const pays = (await db.query(
       `select p.id, to_char(p.pay_date, 'YYYY-MM-DD') as d, p.user_id, u.full_name, p.amount_tiyin, p.note, c.full_name as by, p.voided_at, p.void_reason
          from salary_payments p join users u on u.id = p.user_id left join users c on c.id = p.created_by
@@ -103,17 +124,17 @@ export async function getPayroll(ctx: Ctx, range: { from: string; to: string }) 
               coalesce((select sum(amount_tiyin) from salary_payments s where s.user_id = u.id and s.is_test = $1 and s.voided_at is null), 0) as paid,
               salary_owed(u.id, $1) as owed
          from users u left join internal_roles r on r.user_id = u.id left join staff_positions sp on sp.id = r.position_id
-        where u.id in (select worker_id from production_work where is_test = $1 union select user_id from salary_payments where is_test = $1)`, [isTest])).rows;
+        where u.id in (select worker_id from production_work where is_test = $1 union select user_id from salary_payments where is_test = $1
+                       union select user_id from salary_accruals where is_test = $1)`, [isTest])).rows;
     const people: PersonPay[] = totals.map((t) => {
       const mine = work.filter((w) => w.worker_id === t.id && !w.voided_at);
-      const byStage: Partial<Record<Stage | Share, number>> = {};
-      for (const w of mine) byStage[w.stage as Stage | Share] = (byStage[w.stage as Stage | Share] ?? 0) + n(w.amount_tiyin);
+      const byStage: Partial<Record<PayKind, number>> = {};
+      for (const w of mine) byStage[w.stage as PayKind] = (byStage[w.stage as PayKind] ?? 0) + n(w.amount_tiyin);
       return { userId: t.id, name: t.full_name, position: t.position ?? null, earnedTiyin: mine.reduce((s, w) => s + n(w.amount_tiyin), 0), byStage, owedTiyin: n(t.owed), paidTiyin: n(t.paid) };
     }).sort((a, b) => b.owedTiyin - a.owedTiyin || a.name.localeCompare(b.name));
     return {
-      range, staff, rates, people,
-      work: work.map((w): WorkRow => ({ id: String(w.id), date: w.d, workerId: w.worker_id, worker: w.full_name, stage: w.stage, orderCode: orderCode(w.order_prefix, w.org_number), title: clean(w.title_snapshot),
-        copies: w.copies, pages: w.pages, amountTiyin: n(w.amount_tiyin), voided: !!w.voided_at, voidReason: w.void_reason ?? null })),
+      range, staff, rates, people, salaries,
+      work: work.map(toWorkRow),
       payments: pays.map((p): SalaryPayment => ({ id: String(p.id), date: p.d, person: p.full_name, amountTiyin: n(p.amount_tiyin), note: p.note ?? null, by: p.by ?? null, voided: !!p.voided_at, voidReason: p.void_reason ?? null })),
     };
   });
@@ -123,7 +144,8 @@ export async function getPayroll(ctx: Ctx, range: { from: string; to: string }) 
 const som = z.union([z.string(), z.number()]).transform((v, c) => {
   if (String(v).trim() === "") return 0;
   const t = parseSomToTiyin(String(v));
-  if (t == null || t > 100_000_000) { c.addIssue({ code: z.ZodIssueCode.custom, message: "Summani to‘g‘ri kiriting" }); return z.NEVER; }
+  // up to 100 000 000 so‘m (was 1 000 000 — too low for a salary; review 27.11.2026)
+  if (t == null || t > 10_000_000_000) { c.addIssue({ code: z.ZodIssueCode.custom, message: "Summani to‘g‘ri kiriting" }); return z.NEVER; }
   return t;
 });
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Sana noto‘g‘ri").refine((s) => s <= todayYmd(), "Kelajakdagi sana bo‘lmaydi");
@@ -141,6 +163,11 @@ export const payrollAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("approveTask"), taskId: z.string().regex(/^\d{1,18}$/) }),
   z.object({ action: z.literal("taskDone"), taskId: z.string().regex(/^\d{1,18}$/) }),
   z.object({ action: z.literal("taskUndo"), taskId: z.string().regex(/^\d{1,18}$/) }),
+  // 035 (PO 27.11.2026): fixed monthly salaries — the amounts, a wrong month voided, a month written by hand
+  z.object({ action: z.literal("setSalaries"), salaries: z.array(z.object({ userId: z.string().uuid(), amount: som })).min(1).max(200) }),
+  z.object({ action: z.literal("voidAccrual"), id: z.string().regex(/^m?\d{1,18}$/).transform((x) => x.replace(/^m/, "")), reason: z.string().trim().min(3, "Sababini yozing").max(500) }),
+  z.object({ action: z.literal("addAccrual"), userId: z.string().uuid("Xodimni tanlang"), month: z.string().regex(/^\d{4}-\d{2}$/, "Oyni tanlang"), amount: som,
+    note: z.string().trim().max(500).optional().transform((x) => x || null) }),
 ]);
 export type PayrollAction = z.infer<typeof payrollAction>;
 
@@ -149,6 +176,8 @@ const PG: Record<string, [PayrollError["code"], string]> = {
   salary_payments_not_above_owed: ["too_much", "To‘lov hisoblangan ish haqidan ko‘p bo‘lmasin"],
   production_work_void_paid: ["invalid", "Bekor qilib bo‘lmaydi: bu ish haqi allaqachon to‘langan. Avval to‘lovni bekor qiling."],
   production_tasks_staff_only: ["invalid", "Bu odam PRINTORA xodimi emas"],
+  salary_accruals_staff_only: ["invalid", "Bu odam PRINTORA xodimi emas"],
+  salary_accruals_void_paid: ["invalid", "Bekor qilib bo‘lmaydi: bu maosh allaqachon to‘langan. Avval to‘lovni bekor qiling."],
   production_tasks_closed: ["invalid", "Bu ish allaqachon tasdiqlangan yoki olib tashlangan"],
   production_tasks_own_only: ["forbidden", "Faqat shu ish berilgan xodim «Bajardim» deya oladi"],
 };
@@ -158,6 +187,7 @@ const TASK_MANAGE: string[] = ["assignTask", "cancelTask", "returnTask", "approv
 export async function applyPayrollAction(ctx: Ctx, a: PayrollAction, can: { production: boolean; payroll: boolean; finance: boolean }): Promise<void> {
   staffOnly(ctx);
   if ((a.action === "markStage" || a.action === "unmarkStage") && !can.production && !can.payroll) throw new PayrollError("forbidden", "Ruxsat yo‘q");
+  if (["setSalaries", "voidAccrual", "addAccrual"].includes(a.action) && !can.payroll) throw new PayrollError("forbidden", "Oylik maoshni faqat ish haqi huquqi bor xodim belgilaydi");
   if (TASK_MANAGE.includes(a.action) && !can.production) throw new PayrollError("forbidden", "Ish berish va tasdiqlash uchun «Ish taqsimlash» huquqi kerak");
   if (a.action === "setRates" && !can.payroll) throw new PayrollError("forbidden", "Tariflarni faqat ish haqi huquqi bor xodim o‘zgartiradi");
   if ((a.action === "pay" || a.action === "voidPayment") && !(can.payroll && can.finance)) throw new PayrollError("forbidden", "Ish haqini to‘lash Moliyaga yoziladi — ish haqi va Moliya huquqlari kerak");
@@ -282,6 +312,47 @@ export async function applyPayrollAction(ctx: Ctx, a: PayrollAction, can: { prod
           await log(a.action === "taskDone" ? "task_done" : "task_undo", "production_tasks", a.taskId, {});
           break;
         }
+        case "setSalaries": {
+          const month = todayYmd().slice(0, 8) + "01";
+          for (const x of a.salaries) {
+            if (!(await db.query("select 1 from internal_roles where user_id = $1", [x.userId])).rowCount) throw new PayrollError("invalid", "Bu odam PRINTORA xodimi emas");
+            const old = n((await db.query("select amount_tiyin from monthly_salaries where user_id = $1", [x.userId])).rows[0]?.amount_tiyin);
+            if (old === x.amount) continue;
+            await db.query(
+              `insert into monthly_salaries(user_id, amount_tiyin, is_test, updated_by) values ($1, $2, $3, $4)
+               on conflict (user_id) do update set amount_tiyin = excluded.amount_tiyin, is_test = excluded.is_test, updated_by = excluded.updated_by, updated_at = now()`,
+              [x.userId, x.amount, isTest, ctx.userId]);
+            await log("salary", "monthly_salaries", x.userId, { from_tiyin: old, to_tiyin: x.amount });
+            // set for the first time this month: this month counts too (the head can void it or write part of it)
+            if (x.amount > 0 && !(await db.query("select 1 from salary_accruals where user_id = $1 and month = $2::date and is_test = $3 and voided_at is null", [x.userId, month, isTest])).rowCount) {
+              const id = String((await db.query("insert into salary_accruals(user_id, month, amount_tiyin, is_test, created_by) values ($1, $2::date, $3, $4, $5) returning id",
+                [x.userId, month, x.amount, isTest, ctx.userId])).rows[0].id);
+              await log("accrual", "salary_accruals", id, { user_id: x.userId, month, amount_tiyin: x.amount });
+              say(x.userId, "monthly", { month: monthLabel(month), amount: formatUZS(x.amount) });
+            }
+          }
+          break;
+        }
+        case "voidAccrual": {
+          const r = await db.query("update salary_accruals set voided_at = now(), voided_by = $2, void_reason = $3 where id = $1 and voided_at is null and is_test = $4 returning user_id, month, amount_tiyin",
+            [a.id, ctx.userId, a.reason, isTest]);
+          if (!r.rowCount) throw new PayrollError("not_found", "Yozuv topilmadi yoki allaqachon bekor qilingan");
+          await log("accrual_void", "salary_accruals", a.id, { reason: a.reason });
+          say(r.rows[0].user_id, "unwork", { stage: `${t("pay.stage.MONTHLY")} (${monthLabel(new Date(r.rows[0].month).toISOString().slice(0, 10))})`, amount: formatUZS(n(r.rows[0].amount_tiyin)), reason: a.reason });
+          break;
+        }
+        case "addAccrual": {
+          if (a.amount <= 0) throw new PayrollError("invalid", "Summani kiriting");
+          const month = a.month + "-01";
+          if (month > todayYmd().slice(0, 8) + "01") throw new PayrollError("invalid", "Kelgusi oy uchun yozib bo‘lmaydi");
+          if ((await db.query("select 1 from salary_accruals where user_id = $1 and month = $2::date and is_test = $3 and voided_at is null", [a.userId, month, isTest])).rowCount)
+            throw new PayrollError("exists", "Bu oy uchun maosh allaqachon yozilgan — avval uni bekor qiling");
+          const id = String((await db.query("insert into salary_accruals(user_id, month, amount_tiyin, note, is_test, created_by) values ($1, $2::date, $3, $4, $5, $6) returning id",
+            [a.userId, month, a.amount, a.note, isTest, ctx.userId])).rows[0].id);
+          await log("accrual", "salary_accruals", id, { user_id: a.userId, month, amount_tiyin: a.amount, note: a.note });
+          say(a.userId, "monthly", { month: monthLabel(month), amount: formatUZS(a.amount) });
+          break;
+        }
         case "markStage": {
           const workId = await writeWork(a.orderItemId, a.stage, a.workerId, a.date ?? todayYmd());
           // a task given for this stage is closed by it (approved, with who really did it)
@@ -376,20 +447,14 @@ async function notifyStaff(ctx: Ctx, notes: { userId: string; text: string; url?
  */
 export interface MyPay {
   range: { from: string; to: string }; earnedTiyin: number; paidTiyin: number; owedTiyin: number;
-  byStage: Partial<Record<Stage | Share, number>>; work: WorkRow[]; payments: SalaryPayment[];
+  byStage: Partial<Record<PayKind, number>>; work: WorkRow[]; payments: SalaryPayment[];
 }
 export async function getMyPay(ctx: Ctx, range: { from: string; to: string }): Promise<MyPay> {
   staffOnly(ctx);
   const isTest = localTestMode();
   return withContext(ctx, async (db) => {
     const me = ctx.userId!;
-    const work = (await db.query(
-      `select w.id, to_char(w.work_date, 'YYYY-MM-DD') as d, w.worker_id, u.full_name, w.stage, g.order_prefix, o.org_number, i.title_snapshot,
-              w.copies, w.pages, w.amount_tiyin, w.voided_at, w.void_reason
-         from production_work w join users u on u.id = w.worker_id join orders o on o.id = w.order_id join organizations g on g.id = o.org_id
-         join order_items i on i.id = w.order_item_id
-        where w.worker_id = $4 and w.is_test = $1 and w.work_date between $2::date and $3::date order by w.work_date desc, w.id desc limit 1000`,
-      [isTest, range.from, range.to, me])).rows;
+    const work = (await db.query(WORK_LINES(true), [isTest, range.from, range.to, me])).rows as WorkDbRow[];
     const pays = (await db.query(
       `select p.id, to_char(p.pay_date, 'YYYY-MM-DD') as d, u.full_name, p.amount_tiyin, p.note, c.full_name as by, p.voided_at, p.void_reason
          from salary_payments p join users u on u.id = p.user_id left join users c on c.id = p.created_by
@@ -397,14 +462,13 @@ export async function getMyPay(ctx: Ctx, range: { from: string; to: string }): P
       [isTest, range.from, range.to, me])).rows;
     const owed = n((await db.query("select salary_owed($1, $2) as o", [me, isTest])).rows[0].o);
     const active = work.filter((w) => !w.voided_at);
-    const byStage: Partial<Record<Stage | Share, number>> = {};
-    for (const w of active) byStage[w.stage as Stage | Share] = (byStage[w.stage as Stage | Share] ?? 0) + n(w.amount_tiyin);
+    const byStage: Partial<Record<PayKind, number>> = {};
+    for (const w of active) byStage[w.stage as PayKind] = (byStage[w.stage as PayKind] ?? 0) + n(w.amount_tiyin);
     return {
       range, owedTiyin: owed, byStage,
       earnedTiyin: active.reduce((s, w) => s + n(w.amount_tiyin), 0),
       paidTiyin: pays.filter((p) => !p.voided_at).reduce((s, p) => s + n(p.amount_tiyin), 0),
-      work: work.map((w): WorkRow => ({ id: String(w.id), date: w.d, workerId: w.worker_id, worker: w.full_name, stage: w.stage, orderCode: orderCode(w.order_prefix, w.org_number), title: clean(w.title_snapshot),
-        copies: w.copies, pages: w.pages, amountTiyin: n(w.amount_tiyin), voided: !!w.voided_at, voidReason: w.void_reason ?? null })),
+      work: work.map(toWorkRow),
       payments: pays.map((p): SalaryPayment => ({ id: String(p.id), date: p.d, person: p.full_name, amountTiyin: n(p.amount_tiyin), note: p.note ?? null, by: p.by ?? null, voided: !!p.voided_at, voidReason: p.void_reason ?? null })),
     };
   });
@@ -513,8 +577,8 @@ export async function getReadyUnassigned(ctx: Ctx): Promise<{ orders: { id: stri
  * PO 27.11.2026: the monthly salary sheet (vedomost) — per person: earned in the period by stage, paid in the period,
  * owed now; a place to sign on paper. Also the Excel download.
  */
-export interface SheetRow { userId: string; name: string; position: string | null; byStage: Partial<Record<Stage | Share, number>>; earnedTiyin: number; paidTiyin: number; owedTiyin: number }
-export interface PayrollSheet { range: { from: string; to: string }; rows: SheetRow[]; totals: { earnedTiyin: number; paidTiyin: number; owedTiyin: number; byStage: Partial<Record<Stage | Share, number>> }; work: WorkRow[] }
+export interface SheetRow { userId: string; name: string; position: string | null; byStage: Partial<Record<PayKind, number>>; earnedTiyin: number; paidTiyin: number; owedTiyin: number }
+export interface PayrollSheet { range: { from: string; to: string }; rows: SheetRow[]; totals: { earnedTiyin: number; paidTiyin: number; owedTiyin: number; byStage: Partial<Record<PayKind, number>> }; work: WorkRow[] }
 export async function getPayrollSheet(ctx: Ctx, range: { from: string; to: string }): Promise<PayrollSheet> {
   staffOnly(ctx);
   const isTest = localTestMode();
@@ -528,8 +592,8 @@ export async function getPayrollSheet(ctx: Ctx, range: { from: string; to: strin
       .map((x) => ({ userId: x.userId, name: x.name, position: x.position, byStage: x.byStage, earnedTiyin: x.earnedTiyin, paidTiyin: paid.get(x.userId) ?? 0, owedTiyin: x.owedTiyin }))
       .filter((x) => x.earnedTiyin || x.paidTiyin || x.owedTiyin)
       .sort((a, b) => a.name.localeCompare(b.name));
-    const byStage: Partial<Record<Stage | Share, number>> = {};
-    for (const r of rows) for (const [k, v] of Object.entries(r.byStage)) byStage[k as Stage | Share] = (byStage[k as Stage | Share] ?? 0) + (v ?? 0);
+    const byStage: Partial<Record<PayKind, number>> = {};
+    for (const r of rows) for (const [k, v] of Object.entries(r.byStage)) byStage[k as PayKind] = (byStage[k as PayKind] ?? 0) + (v ?? 0);
     return {
       range, rows, work: p.work.filter((w) => !w.voided),
       totals: { byStage, earnedTiyin: rows.reduce((s, r) => s + r.earnedTiyin, 0), paidTiyin: rows.reduce((s, r) => s + r.paidTiyin, 0), owedTiyin: rows.reduce((s, r) => s + r.owedTiyin, 0) },
@@ -546,4 +610,9 @@ export async function staffWithOwed(ctx: Ctx): Promise<{ id: string; name: strin
     const owed = new Map((await db.query("select u, salary_owed(u, $2) as o from unnest($1::uuid[]) u", [staff.map((s) => s.id), isTest])).rows.map((r) => [r.u as string, n(r.o)]));
     return staff.map((s) => ({ ...s, owedTiyin: owed.get(s.id) ?? 0 }));
   });
+}
+
+/** 035: the scheduler (hourly): on the 1st (or the first run after it) each fixed salary is counted for the month — once */
+export async function runSalaryAccrual(date = todayYmd()): Promise<number> {
+  return withContext({ zone: "cron" }, async (db) => Number((await db.query("select salary_accrue($1::date) as n", [date])).rows[0].n));
 }

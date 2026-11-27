@@ -43,7 +43,7 @@ export default async function MyPayPage({ searchParams }: { searchParams: Promis
               <tr key={w.id} className={w.voided ? "voided" : ""}>
                 <td data-label={t("fin.date")} className="nowrap">{formatDate(w.date)}</td>
                 <td data-label={t("pay.stageCol")}><strong>{t(`pay.stage.${w.stage}`)}</strong></td>
-                <td data-label={t("orders.book")} className="small">{w.orderCode} · {w.title} · {w.copies} × {w.pages} {t("wh.pages")}
+                <td data-label={t("orders.book")} className="small">{w.stage === "MONTHLY" ? w.title : `${w.orderCode} · ${w.title} · ${w.copies} × ${w.pages} ${t("wh.pages")}`}
                   {w.voided && <div className="muted">{t("fin.voided")}{w.voidReason ? `: ${w.voidReason}` : ""}</div>}</td>
                 <td data-label={t("fin.amount")} className="num"><strong>{formatUZS(w.amountTiyin)}</strong></td>
               </tr>))}</tbody>

@@ -1,4 +1,4 @@
-import { getPayrollSheet, ALL_RATES } from "@/lib/services/payroll";
+import { getPayrollSheet, PAY_KINDS } from "@/lib/services/payroll";
 import type { Ctx } from "@/lib/db";
 import type { Sheet } from "@/lib/xlsx";
 import { listOrders, paymentState, type OrderStatus } from "@/lib/services/orders";
@@ -66,13 +66,13 @@ export async function payrollSheets(ctx: Ctx, range: { from: string; to: string 
   staffOnly(ctx);
   const d = await getPayrollSheet(ctx, range);
   const st = (k: string, b: Partial<Record<string, number>>) => som(b[k] ?? 0);
-  const stages = ALL_RATES;
+  const stages = PAY_KINDS;
   return [
     { name: "Vedomost", header: ["Ism-familiya", "Lavozim", ...stages.map((s) => `${t(`pay.stage.${s}`)} (so‘m)`), "Hisoblangan (so‘m)", "Shu davrda to‘langan (so‘m)", "Hozir qarz (so‘m)", "Imzo"],
       rows: [...d.rows.map((r) => [r.name, r.position ?? "", ...stages.map((s) => st(s, r.byStage)), som(r.earnedTiyin), som(r.paidTiyin), som(r.owedTiyin), ""]),
         ["JAMI", "", ...stages.map((s) => st(s, d.totals.byStage)), som(d.totals.earnedTiyin), som(d.totals.paidTiyin), som(d.totals.owedTiyin), ""]] },
     { name: "Ishlar", header: ["Sana", "Xodim", "Jarayon", "Buyurtma", "Kitob", "Nusxa", "Bet", "Summa (so‘m)"],
-      rows: d.work.map((w) => [formatDate(w.date), w.worker, t(`pay.stage.${w.stage}`), w.orderCode, w.title, w.copies, w.pages, som(w.amountTiyin)]) },
+      rows: d.work.map((w) => [formatDate(w.date), w.worker, t(`pay.stage.${w.stage}`), w.orderCode, w.title, w.stage === "MONTHLY" ? "" : w.copies, w.stage === "MONTHLY" ? "" : w.pages, som(w.amountTiyin)]) },
   ];
 }
 

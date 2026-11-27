@@ -952,3 +952,4 @@ a.btn.tg-btn { background: #229ED9; color: #fff; }
 .pager-num.active { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
 .pager-btn.disabled { opacity: .45; }
 .pager-gap { padding: 0 4px; color: var(--muted); }
+.pay-acc { margin-top: 10px; align-items: end; }

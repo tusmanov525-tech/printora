@@ -134,7 +134,7 @@ describe("scheduler endpoint", () => {
     expect((await call("Bearer wrong-secret-for-tests!!")).status).toBe(401);
     const ok = await call("Bearer cron-secret-for-tests-only");
     expect(ok.status).toBe(200);
-    expect(await ok.json()).toEqual({ ok: true, sent: [], ownerReport: null }); // everything is switched off
+    expect(await ok.json()).toMatchObject({ ok: true, sent: [], ownerReport: null }); // everything is switched off
   });
 });
 

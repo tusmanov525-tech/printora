@@ -267,11 +267,13 @@ const uzLatn = {
   },
   pay: {
     nav: "Ish haqi", title: "Ish haqi", subtitle: "Har jarayon uchun alohida: kim bajargan bo‘lsa, o‘shanga yoziladi. Tariflarni Owner belgilaydi.",
-    stage: { PRINT: "Asosiy betlar", COVER: "Muqova", BIND: "Termokley", CUT: "Kesish", HEAD: "Ishlab chiqarish bo‘limi boshlig‘i", TYPO: "Tipografiya rahbari" },
+    stage: { PRINT: "Asosiy betlar", COVER: "Muqova", BIND: "Termokley", CUT: "Kesish", HEAD: "Ishlab chiqarish bo‘limi boshlig‘i", TYPO: "Tipografiya rahbari", MONTHLY: "Oylik maosh" },
     who: "Kim bajardi?", done: "Bajarildi", undo: "Bekor qilish", undoYes: "Bekor qilish",
     owedTotal: "To‘lanishi kerak — jami", earnedPeriod: "Shu davrda hisoblangan", people: "Xodimlar", noPeople: "Hali hech kimga ish haqi hisoblanmagan — bosma navbatida jarayonlarni belgilang.",
     byStage: "Jarayonlar bo‘yicha", paidAll: "To‘langan (jami)", owed: "Qarz (to‘lanmagan)",
     payTitle: "Ish haqi to‘lash: {who}", payHint: "To‘lov Moliyaga «Ish haqi» chiqimi bo‘lib o‘zi tushadi. Qisman to‘lash ham mumkin.",
+    salaryTitle: "Oylik maosh", salaryCol: "Oyiga (so‘m)", salaryHint: "Belgilangan maosh har oyning 1-sanasida butun oy uchun xodimning hisobiga o‘zi yoziladi (avans berish mumkin). Birinchi marta belgilanganda shu oy uchun ham darhol yoziladi. 0 — faqat ishbay.",
+    accAdd: "Oylik maoshni qo‘lda yozish (masalan, yarim oy)", accMonth: "Qaysi oy", accNotePh: "Masalan: 15-sanadan ishga kirdi",
     ratesBtn: "TARIFLAR", ratesTitle: "Tariflar (Owner belgilaydi)", ratesHint: "Asosiy betlar — 1 bet uchun; muqova, termokley, kesish — 1 kitob uchun. Boshliq va rahbar ulushi — 1 bet uchun, asosiy betlar bajarilganda o‘zi yoziladi. Tarif o‘zgarsa, avval yozilganlarga tegmaydi.",
     stageCol: "Jarayon", whoGets: "Kimga yoziladi", whoDid: "kim bajargan bo‘lsa", nobody: "— hech kimga —", perPage: "1 bet uchun", perCopy: "1 kitob uchun",
     workTitle: "Bajarilgan ishlar (shu davrda)", paymentsTitle: "To‘lovlar (shu davrda)",
@@ -284,6 +286,7 @@ const uzLatn = {
     tgHint: "Telegramni ulasangiz, sizga ish yozilganda va ish haqi to‘langanda xabar keladi.",
     tg: {
       work: "🧾 Sizga ish haqi yozildi: {amount}\n{stage} — {order}",
+      monthly: "🗓 Sizga oylik maosh yozildi: {amount} ({month})",
       unwork: "↩️ Sizga yozilgan ish bekor qilindi: {stage}, {amount}\nSabab: {reason}",
       paid: "💵 Sizga ish haqi to‘landi: {amount} ({date})",
       unpaid: "↩️ Ish haqi to‘lovi bekor qilindi: {amount}\nSabab: {reason}",

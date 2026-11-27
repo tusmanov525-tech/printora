@@ -14,7 +14,7 @@ const som = (tiyin: number) => String(tiyin / 100);
 
 /** PO 25.11.2026 (030): the owner's pay rates per stage and format, what each person earned and is owed, paying it. */
 export default function PayrollPanel({ data, canManage, canPay, today }: {
-  data: { range: { from: string; to: string }; staff: StaffMember[]; rates: Rate[]; people: PersonPay[]; work: WorkRow[]; payments: SalaryPayment[] };
+  data: { range: { from: string; to: string }; staff: StaffMember[]; rates: Rate[]; people: PersonPay[]; work: WorkRow[]; payments: SalaryPayment[]; salaries: { userId: string; amountTiyin: number }[] };
   canManage: boolean; canPay: boolean; today: string;
 }) {
   const router = useRouter();
@@ -27,6 +27,11 @@ export default function PayrollPanel({ data, canManage, canPay, today }: {
   const [voiding, setVoiding] = useState<{ id: string; reason: string } | null>(null);
   const [showRates, setShowRates] = useState(false);
   const [openPerson, setOpenPerson] = useState<string | null>(null);
+  // 035 (PO 27.11.2026): fixed monthly salaries
+  const [sal, setSal] = useState<Record<string, string>>(Object.fromEntries(data.staff.map((x) => [x.id, som(data.salaries.find((s) => s.userId === x.id)?.amountTiyin ?? 0)])));
+  const [accVoid, setAccVoid] = useState<{ id: string; reason: string } | null>(null);
+  const [acc, setAcc] = useState<{ userId: string; month: string; amount: string; note: string } | null>(null);
+  const saveSalaries = () => send({ action: "setSalaries", salaries: data.staff.map((x) => ({ userId: x.id, amount: sal[x.id] || "0" })) });
   async function send(body: Record<string, unknown>, after?: () => void) {
     setBusy(true); setMsg(null);
     const r = await callApi("/api/v1/internal/payroll", body);
@@ -71,7 +76,19 @@ export default function PayrollPanel({ data, canManage, canPay, today }: {
             </tr>))}</tbody>
         </table></div>
         {canManage && <div className="fin-actions"><button type="button" className="btn" disabled={busy} onClick={saveRates}>{t("books.save")}</button></div>}
-  
+
+        <h2 style={{ marginTop: 22 }}>{t("pay.salaryTitle")}</h2>
+        <p className="small muted" style={{ marginTop: -6 }}>{t("pay.salaryHint")}</p>
+        <div className="table-wrap"><table className="rates-table">
+          <thead><tr><th>{t("staff.colName")}</th><th>{t("pay.salaryCol")}</th></tr></thead>
+          <tbody>{data.staff.map((x) => (
+            <tr key={x.id}>
+              <td><strong>{x.name}</strong>{x.position && <div className="small muted">{x.position}</div>}</td>
+              <td><input type="text" inputMode="decimal" aria-label={`${t("pay.salaryCol")}: ${x.name}`} disabled={!canManage} placeholder="0"
+                value={sal[x.id] ?? ""} onChange={(e) => setSal({ ...sal, [x.id]: e.target.value })} /></td>
+            </tr>))}</tbody>
+        </table></div>
+        {canManage && <div className="fin-actions"><button type="button" className="btn" disabled={busy} onClick={saveSalaries}>{t("books.save")}</button></div>}
         </section>}
 
       <div className="fin-totals">
@@ -125,11 +142,29 @@ export default function PayrollPanel({ data, canManage, canPay, today }: {
                       <tr key={w.id} className={w.voided ? "voided" : ""}>
                         <td className="nowrap">{formatDate(w.date)}</td>
                         <td>{t(`pay.stage.${w.stage}`)}</td>
-                        <td className="small">{w.orderCode} · {w.title} · {w.copies} × {w.pages} {t("wh.pages")}{w.voided && w.voidReason ? ` · ${t("fin.voided")}: ${w.voidReason}` : ""}</td>
+                        <td className="small">{w.stage === "MONTHLY" ? w.title : `${w.orderCode} · ${w.title} · ${w.copies} × ${w.pages} ${t("wh.pages")}`}{w.voided && w.voidReason ? ` · ${t("fin.voided")}: ${w.voidReason}` : ""}
+                          {canManage && w.stage === "MONTHLY" && !w.voided && (accVoid?.id === w.id
+                            ? <span className="fin-void" style={{ marginTop: 4 }}>
+                                <input type="text" autoFocus maxLength={500} placeholder={t("fin.voidReason")} value={accVoid.reason} onChange={(e) => setAccVoid({ id: w.id, reason: e.target.value })} />
+                                <button type="button" className="btn small danger" disabled={busy || accVoid.reason.trim().length < 3} onClick={() => send({ action: "voidAccrual", id: w.id, reason: accVoid.reason }, () => setAccVoid(null))}>{t("fin.voidYes")}</button>
+                                <button type="button" className="btn small secondary" onClick={() => setAccVoid(null)}>{t("orders.cancelBack")}</button>
+                              </span>
+                            : <> · <button type="button" className="link-btn" onClick={() => setAccVoid({ id: w.id, reason: "" })}>{t("pay.undo")}</button></>)}</td>
                         <td className="num"><strong>{formatUZS(w.amountTiyin)}</strong></td>
                       </tr>))}</tbody>
                     <tfoot><tr><td colSpan={3}>{t("pay.earnedPeriod")}</td><td className="num">{formatUZS(p.earnedTiyin)}</td></tr></tfoot>
                   </table>)}
+                {canManage && (acc?.userId === p.userId ? (
+                  <div className="fin-form-row pay-acc">
+                    <div className="field"><label htmlFor="acc-m">{t("pay.accMonth")}</label><input id="acc-m" type="month" max={today.slice(0, 7)} value={acc.month} onChange={(e) => setAcc({ ...acc, month: e.target.value })} /></div>
+                    <div className="field"><label htmlFor="acc-a">{t("fin.amount")}</label><input id="acc-a" type="text" inputMode="decimal" value={acc.amount} onChange={(e) => setAcc({ ...acc, amount: e.target.value })} /></div>
+                    <div className="field"><label htmlFor="acc-n">{t("fin.note")}</label><input id="acc-n" type="text" maxLength={500} placeholder={t("pay.accNotePh")} value={acc.note} onChange={(e) => setAcc({ ...acc, note: e.target.value })} /></div>
+                    <div className="wh-btns" style={{ alignSelf: "end" }}>
+                      <button type="button" className="btn small" disabled={busy || !acc.month || !acc.amount.trim()} onClick={() => send({ action: "addAccrual", userId: acc.userId, month: acc.month, amount: acc.amount, note: acc.note || undefined }, () => setAcc(null))}>{t("books.save")}</button>
+                      <button type="button" className="btn small secondary" onClick={() => setAcc(null)}>{t("orders.cancelBack")}</button>
+                    </div>
+                  </div>
+                ) : <button type="button" className="link-btn small" style={{ marginTop: 8 }} onClick={() => setAcc({ userId: p.userId, month: today.slice(0, 7), amount: "", note: "" })}>+ {t("pay.accAdd")}</button>)}
               </td></tr>
             )}
             </Fragment>))}</tbody>

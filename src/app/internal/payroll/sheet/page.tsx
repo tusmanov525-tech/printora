@@ -1,7 +1,7 @@
 import Link from "next/link";
 import PrintButton from "@/app/invoice/[id]/PrintButton";
 import { requireInternal } from "@/lib/auth/server";
-import { ALL_RATES, getPayrollSheet } from "@/lib/services/payroll";
+import { PAY_KINDS, getPayrollSheet } from "@/lib/services/payroll";
 import { financeRange, todayYmd } from "@/lib/services/finance";
 import { formatUZS } from "@/lib/money";
 import { formatDate } from "@/lib/date";
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export default async function PayrollSheetPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string }> }) {
   const s = await requireInternal("payroll.view");
   const d = await getPayrollSheet({ zone: "internal", userId: s.userId }, financeRange(await searchParams));
-  const stages = ALL_RATES.filter((k) => d.totals.byStage[k]);
+  const stages = PAY_KINDS.filter((k) => d.totals.byStage[k]);
   const sum = (v: number | undefined) => (v ? formatUZS(v) : "—");
   const today = todayYmd();
   return (
