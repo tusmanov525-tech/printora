@@ -26,7 +26,12 @@ export default function PriceCalculator({ items, rules, papers = [], formats = [
   // 041 (PO 29.11.2026): only the chosen format's page prices (and those for any format) can be filled in
   const fmtCode = fmts.find((f) => f.id === fmtId)?.code ?? null;
   const fits = (i: TariffItem) => !fmtCode || !i.formatCode || i.formatCode === fmtCode;
-  const r = calculatePrice(items, rules, { pages: Object.fromEntries(Object.entries(pages).filter(([k]) => { const it = items.find((x) => x.id === k); return !it || fits(it); }).map(([k, v]) => [k, num(v)])), chosen, copies: num(copies),
+  // PO 29.11.2026: «A4 tanlasa, faqat A3 muqova chiqadi va A5 tanlasa faqat A4 muqova» — a cover that belongs to a
+  // format shows only with that format; covers of no format (e.g. a spiral binding) stay for every format
+  const formatCovers = new Set(fmts.map((f) => f.coverItemId).filter(Boolean) as string[]);
+  const myCover = fmts.find((f) => f.id === fmtId)?.coverItemId ?? null;
+  const shown = (i: TariffItem) => i.kind === "PAGE" ? fits(i) : !formatCovers.has(i.id) || i.id === myCover;
+  const r = calculatePrice(items, rules, { pages: Object.fromEntries(Object.entries(pages).filter(([k]) => { const it = items.find((x) => x.id === k); return !it || fits(it); }).map(([k, v]) => [k, num(v)])), chosen: chosen.filter((id) => { const it = items.find((x) => x.id === id); return !it || shown(it); }), copies: num(copies),
     paper: paper ? { name: `${t("paper.label")}: ${paper.name}`, perPageTiyin: paper.perPageTiyin } : null });
   // switching the format ticks its cover (and unticks the other format's cover) and picks its default paper
   const pickFormat = (id: string) => {
@@ -36,7 +41,7 @@ export default function PriceCalculator({ items, rules, papers = [], formats = [
     setChosen(c); setFmtId(id); setPaperId(defPaper(id)?.id ?? "");
   };
   const pageItems = items.filter((i) => i.kind === "PAGE" && fits(i));
-  const copyItems = items.filter((i) => i.kind !== "PAGE");
+  const copyItems = items.filter((i) => i.kind !== "PAGE" && shown(i));
   const noPrice = <span className="small muted"> — {t("calc.noPrice")}</span>;
 
   return (
