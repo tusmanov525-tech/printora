@@ -31,15 +31,15 @@ export default function Landing({ books, all, q, bot, site, tariff }: { books: P
           <Link href="/" className="lp-logo"><img src="/brand/printora-logo-color.svg" alt={t("app.name")} width={128} height={42} /></Link>
           <nav className="lp-nav" aria-label={t("lp.menu")}>
             <a href="#katalog">{t("lp.nav.catalog")}</a>
-            <a href="#fanlar">{t("lp.nav.subjects")}</a>
+            <a href="#fanlar" className="lp-nav-opt">{t("lp.nav.subjects")}</a>
             {calc && <a href="#narx">{t("lp.nav.calc")}</a>}
             <a href="#qanday">{t("lp.nav.how")}</a>
-            <a href="#kimlar">{t("lp.nav.who")}</a>
+            <a href="#kimlar" className="lp-nav-opt">{t("lp.nav.who")}</a>
             {(site.phone || site.address) && <a href="#aloqa">{t("lp.contacts")}</a>}
           </nav>
+          {/* PO 29.11.2026: «juda tiqilinch» — fewer things in the header; Telegram stays in the hero and «Aloqa» */}
           <div className="lp-top-actions">
-            {tel && <a className="lp-phone lp-hide-sm" href={tel}>{site.phone}</a>}
-            {tg && <a className="btn secondary lp-hide-sm" href={tg} target="_blank" rel="noopener">{t("lp.telegram")}</a>}
+            {tel && <a className="lp-phone lp-hide-md" href={tel}>{site.phone}</a>}
             <Link className="btn secondary lp-hide-sm" href="/signup">{t("signup.link")}</Link>
             <Link className="btn" href={order}>{t("lp.signIn")}</Link>
           </div>
