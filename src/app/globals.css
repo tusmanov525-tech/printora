@@ -1070,3 +1070,7 @@ a.lp-contact:hover { border-color: var(--primary); }
 .signup-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); }
 .signup-decide { flex-basis: 100%; }
 .signup-done ul { margin: 8px 0 0; padding-left: 18px; }
+/* PO 29.11.2026: an order's net profit */
+.profit-box { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
+.profit-box h3 { margin: 0 0 6px; font-size: 15px; }
+.profit-eq { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; }

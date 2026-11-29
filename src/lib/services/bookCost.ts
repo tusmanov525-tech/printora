@@ -251,3 +251,94 @@ export async function usageCheck(ctx: Ctx, range: { from: string; to: string }):
     return { ...range, copies, pages, booksNoRecipe, booksNoPages, rows };
   });
 }
+
+/**
+ * PO 29.11.2026: «har bir buyurtmaning sof foydasi» — sales − materials (each book's recipe and its order line's
+ * paper, at the latest purchase prices) − pay written for its production stages (030). Monthly salaries and other
+ * expenses are not tied to an order and stay in «Moliya». `complete` is false when a book has no recipe, no page count
+ * or a material without a price — then the material cost is too low and the profit too high.
+ */
+export interface OrderProfit {
+  orderId: string; salesTiyin: number; materialsTiyin: number; payTiyin: number; profitTiyin: number; marginPct: number | null;
+  complete: boolean; lines: { title: string; copies: number; perCopyTiyin: number; complete: boolean }[];
+}
+export async function orderProfits(ctx: Ctx, orderIds: string[]): Promise<Map<string, OrderProfit>> {
+  staffOnly(ctx);
+  if (!orderIds.length) return new Map();
+  const isTest = localTestMode();
+  return withContext(ctx, async (db) => {
+    const mats = new Map((await materials(db, isTest)).map((m) => [m.id, m]));
+    const papers = await loadPapers(db);
+    const orders = (await db.query("select id, total_tiyin, status from orders where id = any($1::uuid[])", [orderIds])).rows;
+    const items = (await db.query(
+      `select i.order_id, i.book_id, i.quantity, regexp_replace(i.title_snapshot, '\\s*\\(TEST\\)$', '') as title, i.paper_type_id, b.pages, b.paper_type_id as book_paper
+         from order_items i left join books b on b.id = i.book_id where i.order_id = any($1::uuid[])`, [orderIds])).rows;
+    const recipe = (await db.query("select id, book_id, item_id, factor from book_recipe where book_id = any($1::uuid[]) order by created_at",
+      [[...new Set(items.map((i) => i.book_id).filter(Boolean))]])).rows;
+    const pay = new Map((await db.query(
+      "select order_id, sum(amount_tiyin) as s from production_work where order_id = any($1::uuid[]) and voided_at is null group by order_id", [orderIds])).rows
+      .map((r) => [r.order_id as string, n(r.s)]));
+    const out = new Map<string, OrderProfit>();
+    for (const o of orders) {
+      const lines = items.filter((i) => i.order_id === o.id).map((i) => {
+        const c = costOf(recipe.filter((r) => r.book_id === i.book_id), i.pages ?? null, mats, paperFor(papers, i.paper_type_id ?? i.book_paper ?? null));
+        return { title: i.title as string, copies: n(i.quantity), perCopyTiyin: c.costTiyin, complete: c.complete };
+      });
+      const sales = o.status === "CANCELLED" || o.status === "NEW" ? 0 : n(o.total_tiyin);
+      const materialsTiyin = Math.round(lines.reduce((s, l) => s + l.perCopyTiyin * l.copies, 0) / 100) * 100; // whole so‘m
+      const payTiyin = pay.get(o.id) ?? 0;
+      const profit = sales - materialsTiyin - payTiyin;
+      out.set(o.id, { orderId: o.id, salesTiyin: sales, materialsTiyin, payTiyin, profitTiyin: profit, marginPct: sales > 0 ? Math.round((profit / sales) * 1000) / 10 : null,
+        complete: lines.length > 0 && lines.every((l) => l.complete), lines });
+    }
+    return out;
+  });
+}
+
+/** «Hisobotlar → Foyda»: orders from «Tasdiqlandi» on, by the day they were placed (as the sales report) */
+export interface ProfitReport {
+  range: { from: string; to: string }; orders: number; incomplete: number;
+  totals: { salesTiyin: number; materialsTiyin: number; payTiyin: number; profitTiyin: number; marginPct: number | null };
+  books: { title: string; copies: number; salesTiyin: number; costTiyin: number; profitTiyin: number; marginPct: number | null }[];
+  customers: { name: string; orders: number; salesTiyin: number; profitTiyin: number }[];
+}
+export async function profitReport(ctx: Ctx, range: { from: string; to: string }): Promise<ProfitReport> {
+  staffOnly(ctx);
+  const isTest = localTestMode();
+  const rows = await withContext(ctx, async (db) => (await db.query(
+    `select o.id, g.name from orders o join organizations g on g.id = o.org_id
+      where g.is_test = $1 and o.status in ('CONFIRMED', 'PRINTING', 'READY', 'DELIVERED')
+        and (o.created_at at time zone 'Asia/Tashkent')::date between $2::date and $3::date
+      order by o.created_at limit 5000`, [isTest, range.from, range.to])).rows);
+  const p = await orderProfits(ctx, rows.map((r) => r.id));
+  const lineSales = await withContext(ctx, async (db) => new Map((await db.query(
+    "select order_id, regexp_replace(title_snapshot, '\\s*\\(TEST\\)$', '') as title, sum(line_total_tiyin) as s from order_items where order_id = any($1::uuid[]) group by 1, 2",
+    [rows.map((r) => r.id)])).rows.map((r) => [`${r.order_id}|${r.title}`, n(r.s)])));
+  const t = { salesTiyin: 0, materialsTiyin: 0, payTiyin: 0, profitTiyin: 0 };
+  const books = new Map<string, { title: string; copies: number; salesTiyin: number; costTiyin: number }>();
+  const customers = new Map<string, { name: string; orders: number; salesTiyin: number; profitTiyin: number }>();
+  let incomplete = 0;
+  for (const r of rows) {
+    const x = p.get(r.id)!;
+    t.salesTiyin += x.salesTiyin; t.materialsTiyin += x.materialsTiyin; t.payTiyin += x.payTiyin; t.profitTiyin += x.profitTiyin;
+    if (!x.complete) incomplete++;
+    const c = customers.get(r.name) ?? { name: r.name, orders: 0, salesTiyin: 0, profitTiyin: 0 };
+    c.orders++; c.salesTiyin += x.salesTiyin; c.profitTiyin += x.profitTiyin; customers.set(r.name, c);
+    // the order's pay is shared out over its lines by copies (stages are per line, shares follow printing)
+    const copies = x.lines.reduce((s, l) => s + l.copies, 0) || 1;
+    for (const l of x.lines) {
+      const b = books.get(l.title) ?? { title: l.title, copies: 0, salesTiyin: 0, costTiyin: 0 };
+      b.copies += l.copies; b.salesTiyin += lineSales.get(`${r.id}|${l.title}`) ?? 0;
+      b.costTiyin += Math.round((l.perCopyTiyin * l.copies + (x.payTiyin * l.copies) / copies) / 100) * 100; // whole so‘m
+      books.set(l.title, b);
+    }
+  }
+  const pct = (profit: number, sales: number) => (sales > 0 ? Math.round((profit / sales) * 1000) / 10 : null);
+  return {
+    range, orders: rows.length, incomplete,
+    totals: { ...t, marginPct: pct(t.profitTiyin, t.salesTiyin) },
+    books: [...books.values()].map((b) => ({ ...b, profitTiyin: b.salesTiyin - b.costTiyin, marginPct: pct(b.salesTiyin - b.costTiyin, b.salesTiyin) }))
+      .sort((a, b) => b.profitTiyin - a.profitTiyin),
+    customers: [...customers.values()].sort((a, b) => b.profitTiyin - a.profitTiyin),
+  };
+}

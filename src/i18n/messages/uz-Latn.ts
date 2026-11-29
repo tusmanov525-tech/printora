@@ -327,6 +327,14 @@ const uzLatn = {
       done: "✅ {who} ishni bajardi — tasdiqlang:\n{what}",
     },
   },
+  profit: {
+    title: "Sof foyda", sales: "Sotuv", materials: "Mahsulot (qog‘oz, kraska…)", pay: "Ish haqi", profit: "Foyda", cost: "Xarajat",
+    incomplete: "Hisob to‘liq emas: ba’zi kitoblarda retsept, bet soni yoki mahsulot narxi yo‘q — foyda aslidan ko‘p ko‘rinadi.", toBooks: "Kitoblarga o‘tish",
+    noPay: "Bu buyurtmada hali ish haqi yozilmagan (jarayonlar belgilanmagan).",
+    rule: "«Tasdiqlandi» va keyingi holatdagi buyurtmalar, buyurtma kuni bo‘yicha. Foyda = sotuv − mahsulot (retsept va qog‘oz, oxirgi xarid narxida) − buyurtmaga yozilgan ish haqi. Oylik maosh va boshqa chiqimlar «Moliya»da.",
+    ordersN: "{n} ta buyurtma", incompleteN: "{n} ta buyurtmada hisob to‘liq emas (retsept, bet soni yoki narx yo‘q).",
+    byBook: "Kitoblar bo‘yicha (eng foydalisi tepada)", byCustomer: "Mijozlar bo‘yicha",
+  },
   signup: {
     title: "Ro‘yxatdan o‘tish", link: "Ro‘yxatdan o‘tish", noAccount: "Hali mijoz emasmisiz?", haveAccount: "Allaqachon ro‘yxatdan o‘tganmisiz?",
     hint: "Ma’lumotlaringizni yozing. PRINTORA arizangizni ko‘rib chiqib tasdiqlaydi — shundan keyin shu raqam bilan kirasiz va buyurtma berasiz.",
@@ -500,7 +508,7 @@ const uzLatn = {
     history: "Yuborilgan xabarlar", historyEmpty: "Hali xabar yuborilmagan", type: "Turi", recipients: "Mijozlar",
   },
   rep: {
-    view: { sales: "Savdo", finance: "Moliya", payroll: "Ish haqi", warehouse: "Ombor sarfi" },
+    view: { sales: "Savdo", profit: "Foyda", finance: "Moliya", payroll: "Ish haqi", warehouse: "Ombor sarfi" },
     paidSalary: "Shu davrda to‘langan", toPayroll: "Ish haqi bo‘limida batafsil va to‘lash",
     from: "Qaysi sanadan", to: "Qaysi sanagacha", groupBy: "Ko‘rinish", show: "Ko‘rsatish",
     group: { day: "Kunlar bo‘yicha", month: "Oylar bo‘yicha", year: "Yillar bo‘yicha" }, col: { day: "Kun", month: "Oy", year: "Yil" },

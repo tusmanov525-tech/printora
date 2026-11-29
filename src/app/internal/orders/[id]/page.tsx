@@ -9,6 +9,9 @@ import DeliveryEditor from "@/components/DeliveryEditor";
 import { DELIVERY_FINAL, getOrder, STATUS_FLOW } from "@/lib/services/orders";
 import { listPayments, orderBalance } from "@/lib/services/payments";
 import { orderPaper } from "@/lib/services/paperOut";
+import { orderProfits } from "@/lib/services/bookCost";
+import { formatUZS } from "@/lib/money";
+import Link from "next/link";
 import { t } from "@/i18n";
 
 export const dynamic = "force-dynamic";
@@ -36,9 +39,25 @@ export default async function InternalOrderPage({ params, searchParams }: { para
       ))}
     </div>
   );
-  const actions = (hasPermission(s, "orders.manage") || paperBox) ? <>
+  // PO 29.11.2026: the order's net profit — sales − materials − production pay (those who see reports)
+  const pr = hasPermission(s, "reports.view") ? (await orderProfits(ctx, [id])).get(id) ?? null : null;
+  const profitBox = pr && pr.salesTiyin > 0 && (
+    <div className="profit-box">
+      <h3>{t("profit.title")}</h3>
+      <div className="profit-eq">
+        <span>{t("profit.sales")} <strong>{formatUZS(pr.salesTiyin)}</strong></span>
+        <span>− {t("profit.materials")} <strong>{formatUZS(pr.materialsTiyin)}</strong></span>
+        <span>− {t("profit.pay")} <strong>{formatUZS(pr.payTiyin)}</strong></span>
+        <span className={pr.profitTiyin < 0 ? "owed" : "ok-text"}>= {t("profit.profit")} <strong>{formatUZS(pr.profitTiyin)}</strong>{pr.marginPct != null && ` (${pr.marginPct}%)`}</span>
+      </div>
+      {!pr.complete && <p className="small warn-text" style={{ margin: "6px 0 0" }}>{t("profit.incomplete")} <Link href="/internal/books">{t("profit.toBooks")}</Link></p>}
+      {pr.payTiyin === 0 && <p className="small muted" style={{ margin: "4px 0 0" }}>{t("profit.noPay")}</p>}
+    </div>
+  );
+  const actions = (hasPermission(s, "orders.manage") || paperBox || profitBox) ? <>
     {hasPermission(s, "orders.manage") && <OrderStatusActions key={order.status} orderId={order.id} status={order.status} next={STATUS_FLOW[order.status].filter((x) => x !== "CANCELLED" || hasPermission(s, "orders.delete"))} />}
     {paperBox}
+    {profitBox}
   </> : undefined;
   return (
     <OrderDetail order={order} back="/internal/orders" created={(await searchParams).created === "1"} showOrg actions={actions}

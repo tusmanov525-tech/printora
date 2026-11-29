@@ -153,3 +153,38 @@ describe("2nd step: monthly check (PO 19.11.2026)", () => {
     await expect(usageCheck(A(), { from: today, to: today })).rejects.toThrow();
   });
 });
+
+describe("order profit (PO 29.11.2026)", () => {
+  it("sales − materials (recipe × copies) − production pay; a book without a recipe marks the sum incomplete; the report adds it up", async () => {
+    const { placeOrder, orderInput, changeOrderStatus, statusInput } = await import("@/lib/services/orders");
+    const { orderProfits, profitReport } = await import("@/lib/services/bookCost");
+    const ink = await material("Kartrij", "dona", "PAGE", "10000", "1", "300000");   // 120 p → 3 600 so‘m a book
+    const cover = await material("Muqova", "dona", "", "", "100", "200000");         // 2 000 so‘m a book
+    for (const itemId of [ink, cover]) await rc({ action: "addLine", bookId: f.book1, itemId, factor: "1" });
+    const { id } = await placeOrder(A(), f.orgA, orderInput.parse({ items: [{ bookId: f.book1, quantity: 10 }] }));
+    // a NEW order has no sale yet
+    expect((await orderProfits(I(), [id])).get(id)).toMatchObject({ salesTiyin: 0 });
+    await changeOrderStatus(I(), id, statusInput.parse({ from: "NEW", to: "CONFIRMED" }));
+    const m = new pg.Client({ connectionString: migratorUrl() }); await m.connect();
+    const o = (await m.query("select total_tiyin from orders where id = $1", [id])).rows[0];
+    const item = (await m.query("select id from order_items where order_id = $1", [id])).rows[0].id;
+    await m.query(`insert into production_work(order_item_id, order_id, stage, worker_id, format_code, pages, copies, rate_tiyin, amount_tiyin, work_date, is_test, created_by)
+                   values ($1, $2, 'COVER', $3, 'A4', 120, 10, 15000, 150000, current_date, true, $3)`, [item, id, f.admin]);
+    await m.query("update books set is_active = true where id = $1", [f.book2]); // a book without a recipe
+    await m.end();
+    const p = (await orderProfits(I(), [id])).get(id)!;
+    expect(p).toMatchObject({ salesTiyin: Number(o.total_tiyin), materialsTiyin: 5_600_000, payTiyin: 150_000, complete: true });
+    expect(p.profitTiyin).toBe(Number(o.total_tiyin) - 5_600_000 - 150_000);
+    // a second book without a recipe: still counted, but «incomplete»
+    const { id: id2 } = await placeOrder(A(), f.orgA, orderInput.parse({ items: [{ bookId: f.book2, quantity: 1 }] }));
+    await changeOrderStatus(I(), id2, statusInput.parse({ from: "NEW", to: "CONFIRMED" }));
+    expect((await orderProfits(I(), [id2])).get(id2)!.complete).toBe(false);
+    const r = await profitReport(I(), { from: today, to: today });
+    expect(r.orders).toBeGreaterThanOrEqual(2);
+    expect(r.incomplete).toBeGreaterThanOrEqual(1);
+    const b1 = r.books.find((b) => b.copies === 10)!;
+    expect(b1.costTiyin).toBe(5_600_000 + 150_000);
+    expect(r.totals.profitTiyin).toBe(r.totals.salesTiyin - r.totals.materialsTiyin - r.totals.payTiyin);
+    await expect(orderProfits(A(), [id])).rejects.toBeInstanceOf(BookCostError);
+  });
+});

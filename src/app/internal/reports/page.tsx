@@ -11,10 +11,10 @@ import FinanceReportView from "@/app/internal/finance/FinanceReportView";
 import UsageCheckPanel from "@/app/internal/warehouse/UsageCheckPanel";
 import { financeReport } from "@/lib/services/finance";
 import { getPayroll } from "@/lib/services/payroll";
-import { usageCheck } from "@/lib/services/bookCost";
+import { profitReport, usageCheck } from "@/lib/services/bookCost";
 
 export const dynamic = "force-dynamic";
-type View = "sales" | "finance" | "payroll" | "warehouse";
+type View = "sales" | "profit" | "finance" | "payroll" | "warehouse";
 
 /**
  * Sales reports with an interval (PO 14.11.2026): choose the dates; view by days, by months or by years;
@@ -30,6 +30,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     { v: "finance", icon: "wallet", ok: hasPermission(s, "finance.view") },
     { v: "payroll", icon: "users", ok: hasPermission(s, "payroll.view") },
     { v: "warehouse", icon: "box", ok: hasPermission(s, "warehouse.view") },
+    { v: "profit", icon: "chart", ok: true }, // PO 29.11.2026: «Foyda»
   ];
   const view: View = views.find((x) => x.v === sp.view && x.ok)?.v ?? "sales";
   const qs = (from: string, to: string, group: Group, v: View = view) => `?view=${v}&from=${from}&to=${to}&group=${group}`;
@@ -37,6 +38,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const fin = view === "finance" ? await financeReport(ctx, range) : null;
   const pay = view === "payroll" ? await getPayroll(ctx, range) : null;
   const use = view === "warehouse" ? await usageCheck(ctx, range) : null;
+  const prof = view === "profit" ? await profitReport(ctx, range) : null;
   const exportHref = view === "sales" ? `/api/v1/internal/export/reports?from=${range.from}&to=${range.to}&group=${range.group}` : null;
   const r = await salesReport({ zone: "internal", userId: s.userId }, range);
   const today = todayYmd();
@@ -156,6 +158,51 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       </>)}
 
       {use && <UsageCheckPanel data={use} canManage={false} today={today} months={[]} hideFilter />}
+
+      {prof && (<>
+        <h2 className="report-title">{periodLabel(range.from)} — {periodLabel(range.to)}</h2>
+        <p className="small muted" style={{ marginTop: -6 }}>{t("profit.rule")}</p>
+        <section className="kpis kpis-4">
+          <div className="kpi"><span className="kpi-label">{t("profit.sales")}</span><span className="kpi-value sm">{formatUZS(prof.totals.salesTiyin)}</span><span className="small muted">{t("profit.ordersN", { n: prof.orders })}</span></div>
+          <div className="kpi"><span className="kpi-label">{t("profit.materials")}</span><span className="kpi-value sm">{formatUZS(prof.totals.materialsTiyin)}</span></div>
+          <div className="kpi"><span className="kpi-label">{t("profit.pay")}</span><span className="kpi-value sm">{formatUZS(prof.totals.payTiyin)}</span></div>
+          <div className="kpi"><span className="kpi-label">{t("profit.profit")}</span><span className={`kpi-value sm${prof.totals.profitTiyin < 0 ? " owed" : ""}`}>{formatUZS(prof.totals.profitTiyin)}</span>{prof.totals.marginPct != null && <span className="small muted">{prof.totals.marginPct}%</span>}</div>
+        </section>
+        {prof.incomplete > 0 && <div className="alert dev">{t("profit.incompleteN", { n: prof.incomplete })} <Link href="/internal/books">{t("profit.toBooks")}</Link></div>}
+        <div className="dash-grid">
+          <section className="card span-2">
+            <div className="card-head"><h2>{t("profit.byBook")}</h2></div>
+            {prof.books.length === 0 ? <p className="muted">{t("admin.dash.noData")}</p> : (
+              <div className="table-wrap"><table className="stack stack-title">
+                <thead><tr><th>{t("orders.book")}</th><th className="num">{t("rep.copies")}</th><th className="num">{t("profit.sales")}</th><th className="num">{t("profit.cost")}</th><th className="num">{t("profit.profit")}</th></tr></thead>
+                <tbody>{prof.books.map((b) => (
+                  <tr key={b.title}>
+                    <td data-label={t("orders.book")}><strong>{b.title}</strong></td>
+                    <td data-label={t("rep.copies")} className="num">{b.copies}</td>
+                    <td data-label={t("profit.sales")} className="num">{formatUZS(b.salesTiyin)}</td>
+                    <td data-label={t("profit.cost")} className="num">{formatUZS(b.costTiyin)}</td>
+                    <td data-label={t("profit.profit")} className={`num${b.profitTiyin < 0 ? " owed" : ""}`}><strong>{formatUZS(b.profitTiyin)}</strong>{b.marginPct != null && <div className="small muted">{b.marginPct}%</div>}</td>
+                  </tr>))}</tbody>
+              </table></div>
+            )}
+          </section>
+          <section className="card span-2">
+            <div className="card-head"><h2>{t("profit.byCustomer")}</h2></div>
+            {prof.customers.length === 0 ? <p className="muted">{t("admin.dash.noData")}</p> : (
+              <div className="table-wrap"><table className="stack stack-title">
+                <thead><tr><th>{t("customers.fields.orgName")}</th><th className="num">{t("admin.customers.orders")}</th><th className="num">{t("profit.sales")}</th><th className="num">{t("profit.profit")}</th></tr></thead>
+                <tbody>{prof.customers.map((c) => (
+                  <tr key={c.name}>
+                    <td data-label={t("customers.fields.orgName")}><strong>{c.name}</strong></td>
+                    <td data-label={t("admin.customers.orders")} className="num">{c.orders}</td>
+                    <td data-label={t("profit.sales")} className="num">{formatUZS(c.salesTiyin)}</td>
+                    <td data-label={t("profit.profit")} className={`num${c.profitTiyin < 0 ? " owed" : ""}`}><strong>{formatUZS(c.profitTiyin)}</strong></td>
+                  </tr>))}</tbody>
+              </table></div>
+            )}
+          </section>
+        </div>
+      </>)}
     </>
   );
 }
