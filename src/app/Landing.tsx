@@ -40,6 +40,7 @@ export default function Landing({ books, all, q, bot, site, tariff }: { books: P
           <div className="lp-top-actions">
             {tel && <a className="lp-phone lp-hide-sm" href={tel}>{site.phone}</a>}
             {tg && <a className="btn secondary lp-hide-sm" href={tg} target="_blank" rel="noopener">{t("lp.telegram")}</a>}
+            <Link className="btn secondary lp-hide-sm" href="/signup">{t("signup.link")}</Link>
             <Link className="btn" href={order}>{t("lp.signIn")}</Link>
           </div>
         </div>
@@ -169,7 +170,7 @@ export default function Landing({ books, all, q, bot, site, tariff }: { books: P
         <div className="lp-wrap lp-cta-in">
           <div><h2>{t("lp.ctaTitle")}</h2><p>{t("lp.ctaText")}</p></div>
           <div className="lp-hero-cta">
-            <Link className="btn lp-big lp-white" href={order}>{t("lp.orderNow")}</Link>
+            <Link className="btn lp-big lp-white" href="/signup">{t("signup.link")}</Link>
             {tg && <a className="btn secondary lp-big lp-ghost" href={tg} target="_blank" rel="noopener">{t("lp.orderTelegram")}</a>}
           </div>
         </div>

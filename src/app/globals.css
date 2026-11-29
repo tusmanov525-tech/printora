@@ -1063,3 +1063,10 @@ a.btn.tg-btn { background: #229ED9; color: #fff; }
 a.lp-contact:hover { border-color: var(--primary); }
 .site-form .fin-form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 14px; }
 .lp-calc { margin-bottom: 18px; }
+/* 040 (PO 29.11.2026): sign-up requests */
+.signup-card { max-width: 480px; }
+.login-signup { text-align: center; margin: 14px 0 0; }
+.signup-requests { margin-bottom: 18px; border-color: #e0b44c; }
+.signup-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); }
+.signup-decide { flex-basis: 100%; }
+.signup-done ul { margin: 8px 0 0; padding-left: 18px; }

@@ -38,7 +38,7 @@ export class TestDataMixError extends Error {}
  * customerInput strips unknown keys, so a request cannot set it. The database refuses mixing test and
  * real data in memberships and orders (008_test_data_separation.sql).
  */
-export async function registerCustomer(ctx: Ctx, input: CustomerInput) {
+export async function registerCustomer(ctx: Ctx, input: CustomerInput, orgType: "CENTER" | "SCHOOL" | "TUTOR" = "CENTER") {
   const isTest = localTestMode();
   return withContext(ctx, async (db) => {
     const taken = await db.query("select 1 from organizations where order_prefix = $1", [input.orderPrefix]);
@@ -46,8 +46,8 @@ export async function registerCustomer(ctx: Ctx, input: CustomerInput) {
     let org;
     try {
       org = await db.query(
-        "insert into organizations(org_type, name, contact_phone, address, created_by, order_prefix, is_test) values ('CENTER',$1,$2,$3,$4,$5,$6) returning id",
-        [input.orgName, input.ownerPhone, input.address, ctx.userId, input.orderPrefix, isTest],
+        "insert into organizations(org_type, name, contact_phone, address, created_by, order_prefix, is_test) values ($7,$1,$2,$3,$4,$5,$6) returning id",
+        [input.orgName, input.ownerPhone, input.address, ctx.userId, input.orderPrefix, isTest, orgType], // 040: a sign-up request brings its type
       );
     } catch (e) {
       // two registrations with the same prefix at the same moment: the unique constraint decides

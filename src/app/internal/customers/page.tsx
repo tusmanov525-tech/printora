@@ -7,6 +7,8 @@ import { formatDate } from "@/lib/date";
 import { formatUZS } from "@/lib/money";
 import { formatPhone } from "@/lib/phone";
 import CustomerForm from "./CustomerForm";
+import SignupRequests from "./SignupRequests";
+import { listSignupRequests } from "@/lib/services/signup";
 import { localTestMode } from "@/lib/testMode";
 
 export const dynamic = "force-dynamic";
@@ -14,9 +16,11 @@ export default async function CustomersPage() {
   const s = await requireInternal("customers.view");
   const rows = await listCustomers({ zone: "internal", userId: s.userId });
   const canRegister = hasPermission(s, "customers.register");
+  const requests = await listSignupRequests({ zone: "internal", userId: s.userId }); // 040: sign-up requests from the site
   return (
     <>
       <div className="page-head"><div><h1>{t("customers.title")}</h1><div className="muted small">{rows.length}</div></div></div>
+      <SignupRequests rows={requests} canDecide={canRegister} />
       <div className="split">
         <div className="table-wrap">
           {rows.length === 0 ? <p className="muted" style={{ padding: 16 }}>{t("customers.empty")}</p> : (
