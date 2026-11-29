@@ -1,4 +1,5 @@
 import Link from "next/link";
+import DueBadge from "@/components/DueBadge";
 import StatusBadge from "./StatusBadge";
 import OrderHistory from "./OrderHistory";
 import Icon from "./Icon";
@@ -9,7 +10,9 @@ import { t } from "@/i18n";
 import type { getOrder } from "@/lib/services/orders";
 
 type O = NonNullable<Awaited<ReturnType<typeof getOrder>>>;
-export default function OrderDetail({ order, back, created, showOrg, actions, payments, deliveryEditor, headExtra }: {
+export default function OrderDetail({ order, back, created, showOrg, actions, payments, deliveryEditor, headExtra, dueEditor }: {
+  /** 042: staff-only editor for the due date */
+  dueEditor?: React.ReactNode;
   /** extra button next to "Hisob" (e.g. the customer's "Qayta buyurtma") */
   headExtra?: React.ReactNode;
   order: O; back: string; created?: boolean; showOrg?: boolean; actions?: React.ReactNode;
@@ -32,7 +35,8 @@ export default function OrderDetail({ order, back, created, showOrg, actions, pa
           {!showOrg && <div className="success-actions"><Link className="btn" href="/workspace/orders">{t("store.success.toOrders")}</Link><Link className="btn secondary" href="/workspace">{t("store.success.toHome")}</Link></div>}
         </div>
       )}
-      <div className="page-head"><div><h1>{t("orders.detail", { n: order.code })}</h1><div className="muted small">{formatDateTime(order.createdAt)}</div></div>
+      <div className="page-head"><div><h1>{t("orders.detail", { n: order.code })}</h1><div className="muted small">{formatDateTime(order.createdAt)}</div>
+        {(order.dueDate || dueEditor) && <div className="due-line"><DueBadge due={order.dueDate} done={["READY", "DELIVERED", "CANCELLED"].includes(order.status)} />{dueEditor}</div>}</div>
         <div className="head-actions"><StatusBadge status={order.status} />{headExtra}<a className="btn secondary" href={`/invoice/${order.id}`}>{t("invoice.open")}</a></div></div>
       <div className="split">
         <div className="main-col">

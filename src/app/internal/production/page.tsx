@@ -1,4 +1,5 @@
 import Link from "next/link";
+import DueBadge from "@/components/DueBadge";
 import QueueAction from "./QueueAction";
 import StageBoxes from "./StageBoxes";
 import { getLineWork, STAGES, type LineWork, type StaffMember } from "@/lib/services/payroll";
@@ -44,6 +45,7 @@ function Card({ o, canManage, canOpen, work }: { o: QueueOrder; canManage: boole
         <div>
           {canOpen ? <Link href={`/internal/orders/${o.id}`} className="code-link"><strong>{o.code}</strong></Link> : <strong className="code-link">{o.code}</strong>}
           <div className="small muted">{o.orgName}</div>
+          {o.dueDate && <DueBadge due={o.dueDate} />}
         </div>
         <div className="prod-meta">
           <strong>{t("prod.copiesN", { n: o.copies })}</strong>

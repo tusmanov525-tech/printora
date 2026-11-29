@@ -1,4 +1,5 @@
 "use client";
+import { DateField } from "@/components/DateField";
 import { useState } from "react";
 import { callApi } from "@/components/api";
 import { Stepper } from "@/components/AddToCart";
@@ -12,6 +13,8 @@ export default function NewOrderForm({ orgs, books }: { orgs: { id: string; name
   const [orgId, setOrgId] = useState("");
   const [lines, setLines] = useState<L[]>([{ bookId: "", quantity: 1 }]);
   const [note, setNote] = useState("");
+  const [dueDate, setDueDate] = useState(""); // 042
+  const todayDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tashkent" }).format(new Date());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const byId = new Map(books.map((b) => [b.id, b]));
@@ -23,7 +26,7 @@ export default function NewOrderForm({ orgs, books }: { orgs: { id: string; name
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setError(null);
-    const r = await callApi<{ id: string }>("/api/v1/internal/orders", { orgId, items: valid, note });
+    const r = await callApi<{ id: string }>("/api/v1/internal/orders", { orgId, items: valid, note, dueDate });
     if (!r.ok) {
       setBusy(false);
       const d = r.error.details ? Object.values(r.error.details).flat()[0] : null;
@@ -70,6 +73,8 @@ export default function NewOrderForm({ orgs, books }: { orgs: { id: string; name
         <div className="muted small">{t("cart.estimate")}</div>
         <div className="total">{formatUZS(estimate)}</div>
         <div className="field">
+          <label htmlFor="due">{t("due.ask")}</label>
+          <DateField id="due" min={todayDate} value={dueDate} onChange={setDueDate} />
           <label htmlFor="note">{t("cart.note")}</label>
           <textarea id="note" value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} placeholder={t("cart.notePlaceholder")} />
         </div>

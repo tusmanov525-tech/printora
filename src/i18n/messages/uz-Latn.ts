@@ -327,6 +327,10 @@ const uzLatn = {
       done: "✅ {who} ishni bajardi — tasdiqlang:\n{what}",
     },
   },
+  due: {
+    ask: "Qachongacha kerak?", label: "Muddati", left: "{n} kun qoldi", today: "bugun", tomorrow: "ertaga", late: "{n} kun kechikdi",
+    set: "Muddat qo‘yish", change: "Muddatni o‘zgartirish", clear: "Muddatni olib tashlash",
+  },
   profit: {
     title: "Sof foyda", sales: "Sotuv", materials: "Mahsulot (qog‘oz, kraska…)", pay: "Ish haqi", profit: "Foyda", cost: "Xarajat",
     incomplete: "Hisob to‘liq emas: ba’zi kitoblarda retsept, bet soni yoki mahsulot narxi yo‘q — foyda aslidan ko‘p ko‘rinadi.", toBooks: "Kitoblarga o‘tish",
@@ -401,6 +405,7 @@ const uzLatn = {
     tasks: "✅ Tasdiq kutayotgan ishlar: {waiting} · Kechikkan: {late}",
     lowStock: "⚠️ Omborda kam qolgan: {list}",
     stockOk: "📦 Omborda kam qolgan mahsulot yo‘q",
+    due: "⏰ Bugun-ertaga topshirilishi kerak: {soon} ta · Muddati o‘tgan: {late} ta",
     cardTitle: "Owner uchun kunlik hisobot (Telegram)", cardHint: "Har kuni tanlangan soatda bot sizga kun natijasi va umumiy holatni yuboradi: buyurtmalar, pul, kassa, qarzlar, ishlab chiqarish, ombor.",
     notLinked: "Hisobot kelishi uchun Telegramni ulang: «Mening ish haqim» yoki «Bosh sahifa»dagi «Telegramga ulash» tugmasi.",
     enabled: "Yuborilsin", hour: "Soat", save: "Saqlash", saved: "Saqlandi", sendNow: "Hozir sinab ko‘rish", sentNow: "Hisobot Telegramingizga yuborildi",

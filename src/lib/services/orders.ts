@@ -35,11 +35,17 @@ export const deliveryInput = z.object({
 export type DeliveryInput = z.infer<typeof deliveryInput>;
 const MAX_NOTE = 1000;
 
+/** 042 (PO 29.11.2026): «Qachongacha kerak?» — optional; from today up to a year ahead (Tashkent days) */
+const todayTash = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tashkent" }).format(new Date());
+export const dueDateInput = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Sanani tanlang")
+  .refine((d) => d >= todayTash(), "O‘tgan sanani tanlab bo‘lmaydi")
+  .refine((d) => d <= new Date(Date.now() + 366 * 86400000).toISOString().slice(0, 10), "Ko‘pi bilan bir yil oldinga");
 export const orderInput = z.object({
   items: z.array(line).min(1, "Kamida bitta kitob tanlang").max(MAX_LINES, `Ko‘pi bilan ${MAX_LINES} xil kitob`)
     .refine((a) => new Set(a.map((x) => x.bookId)).size === a.length, "Bir kitob ikki marta kiritilgan"),
   note: z.string().trim().max(MAX_NOTE).optional().transform((s) => (s ? s : null)),
   delivery: deliveryInput.optional(),
+  dueDate: z.union([z.literal(""), dueDateInput]).optional().transform((x) => x || null),
 });
 export type OrderInput = z.infer<typeof orderInput>;
 
@@ -201,10 +207,10 @@ export async function placeOrder(ctx: Ctx, orgId: string, input: OrderInput): Pr
     const total = lines.reduce((s, l) => s + l.total, 0n);
 
     const o = await db.query(
-      `insert into orders(org_id, total_tiyin, note, created_by, placed_via, delivery_name, delivery_phone, delivery_address)
-       values ($1,$2,$3,$4,$5,$6,$7,$8) returning id, org_number`,
+      `insert into orders(org_id, total_tiyin, note, created_by, placed_via, delivery_name, delivery_phone, delivery_address, due_date)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9::date) returning id, org_number`,
       [orgId, total.toString(), input.note, ctx.userId, ctx.zone === "internal" ? "PRINTORA" : "WORKSPACE",
-        input.delivery?.name ?? null, input.delivery?.phone ?? null, input.delivery?.address ?? null],
+        input.delivery?.name ?? null, input.delivery?.phone ?? null, input.delivery?.address ?? null, input.dueDate ?? null],
     );
     const { id, org_number: orgNumber } = o.rows[0]; // D-66: assigned by the database (per organisation)
     const code = orderCode(org.rows[0].order_prefix, orgNumber);
@@ -297,7 +303,7 @@ export async function listOrders(ctx: Ctx, filter: OrderFilter = {}): Promise<Or
 export async function getOrder(ctx: Ctx, id: string) {
   return withContext(ctx, async (db) => {
     const o = await db.query(
-      `select o.*, g.name as org_name, g.order_prefix, g.contact_phone as org_phone, g.address as org_address, u.full_name as creator
+      `select o.*, to_char(o.due_date, 'YYYY-MM-DD') as due_ymd, g.name as org_name, g.order_prefix, g.contact_phone as org_phone, g.address as org_address, u.full_name as creator
          from orders o join organizations g on g.id = o.org_id
          left join users u on u.id = o.created_by
         where o.id = $1`,
@@ -337,6 +343,7 @@ export async function getOrder(ctx: Ctx, id: string) {
     } : null;
     return {
       receipt,
+      dueDate: (x.due_ymd as string) ?? null, // 042
       delivery: dl(x.delivery_name, x.delivery_phone, x.delivery_address),
       deliveryHistory: dev.rows.map((e) => ({
         before: dl(e.old_name, e.old_phone, e.old_address), after: dl(e.new_name, e.new_phone, e.new_address),
@@ -421,4 +428,18 @@ export async function orderFormData(ctx: Ctx) {
     books: (await db.query("select id, title, subject, level, price_tiyin, org_id from books where is_active order by subject, title")).rows
       .map((b) => ({ id: b.id as string, title: b.title as string, subject: b.subject as string, level: (b.level as string) ?? null, priceTiyin: Number(b.price_tiyin), orgId: (b.org_id as string) ?? null })),
   }));
+}
+
+/** 042 (PO 29.11.2026): PRINTORA changes or clears the due date of an open order (logged) */
+export const dueChangeInput = z.object({ dueDate: z.union([z.literal(""), dueDateInput]).transform((x) => x || null) });
+export async function setDueDate(ctx: Ctx, orderId: string, dueDate: string | null): Promise<void> {
+  if (ctx.zone !== "internal") throw new OrderError("not_found", "Buyurtma topilmadi");
+  await withContext(ctx, async (db) => {
+    const o = await db.query("select status, due_date, org_id from orders where id = $1 for update", [orderId]);
+    if (!o.rowCount) throw new OrderError("not_found", "Buyurtma topilmadi");
+    if (["DELIVERED", "CANCELLED"].includes(o.rows[0].status)) throw new OrderError("delivery_final", "Yopilgan buyurtmaning muddatini o‘zgartirib bo‘lmaydi");
+    await db.query("update orders set due_date = $2::date, updated_at = now() where id = $1", [orderId, dueDate]);
+    await audit(db, { zone: "internal", actorUserId: ctx.userId, orgId: o.rows[0].org_id, action: "order.due_date", entity: "order", entityId: orderId,
+      details: { from: o.rows[0].due_date ?? null, to: dueDate } });
+  });
 }

@@ -10,6 +10,8 @@ import { DELIVERY_FINAL, getOrder, STATUS_FLOW } from "@/lib/services/orders";
 import { listPayments, orderBalance } from "@/lib/services/payments";
 import { orderPaper } from "@/lib/services/paperOut";
 import { orderProfits } from "@/lib/services/bookCost";
+import DueEditor from "@/components/DueEditor";
+import { todayYmd } from "@/lib/services/finance";
 import { formatUZS } from "@/lib/money";
 import Link from "next/link";
 import { t } from "@/i18n";
@@ -61,6 +63,7 @@ export default async function InternalOrderPage({ params, searchParams }: { para
   </> : undefined;
   return (
     <OrderDetail order={order} back="/internal/orders" created={(await searchParams).created === "1"} showOrg actions={actions}
+      dueEditor={hasPermission(s, "orders.manage") && !DELIVERY_FINAL.includes(order.status) ? <DueEditor orderId={order.id} due={order.dueDate} today={todayYmd()} /> : undefined}
       deliveryEditor={<DeliveryEditor key={order.updatedAt.toString()} orderId={order.id} delivery={order.delivery}
         canEdit={hasPermission(s, "orders.manage") && !DELIVERY_FINAL.includes(order.status)} />}
       payments={<PaymentsPanel orderId={order.id} status={order.status} totalTiyin={order.totalTiyin} {...balance} payments={payments}

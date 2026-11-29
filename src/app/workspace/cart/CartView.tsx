@@ -1,4 +1,5 @@
 "use client";
+import { DateField } from "@/components/DateField";
 import { useState } from "react";
 import Link from "next/link";
 import Cover from "@/components/Cover";
@@ -39,7 +40,8 @@ export default function CartView({ orgId, books, papers: allPapers = [], formats
     if (p) setPaper(orgId, bookId, p.id);
   };
   const [step, setStep] = useState<"cart" | "checkout">("cart");
-  const [form, setForm] = useState({ ...profile, note: "" });
+  const [form, setForm] = useState({ ...profile, note: "", dueDate: "" });
+  const todayDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tashkent" }).format(new Date()); // 042
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErr, setFieldErr] = useState<Record<string, string>>({});
@@ -64,6 +66,7 @@ export default function CartView({ orgId, books, papers: allPapers = [], formats
     const r = await callApi<{ id: string }>("/api/v1/workspace/orders", {
       items: available.map((l) => ({ bookId: l.id, quantity: l.q, ...(paperOf(l.book!) ? { paperTypeId: paperOf(l.book!)!.id } : {}) })),
       note: form.note,
+      dueDate: form.dueDate,
       delivery: { name: form.name, phone: form.phone, address: form.address },
     });
     if (!r.ok) {
@@ -114,6 +117,9 @@ export default function CartView({ orgId, books, papers: allPapers = [], formats
           <div className="field"><label htmlFor="c-addr">{t("store.checkout.address")}</label>
             <textarea id="c-addr" rows={2} autoComplete="street-address" value={form.address} maxLength={300} placeholder={t("store.checkout.addressPh")} required onChange={(e) => setForm({ ...form, address: e.target.value })} />
             {fieldErr.address && <span className="err">{fieldErr.address}</span>}</div>
+          <div className="field"><label htmlFor="c-due">{t("due.ask")} <span className="small muted">({t("signup.optional")})</span></label>
+            <DateField id="c-due" min={todayDate} value={form.dueDate} onChange={(v) => setForm({ ...form, dueDate: v })} />
+            {fieldErr.dueDate && <span className="err">{fieldErr.dueDate}</span>}</div>
           <div className="field"><label htmlFor="c-note">{t("store.checkout.note")}</label>
             <textarea id="c-note" rows={2} value={form.note} maxLength={500} placeholder={t("store.checkout.notePh")} onChange={(e) => setForm({ ...form, note: e.target.value })} /></div>
         </div>

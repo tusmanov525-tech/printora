@@ -26,6 +26,8 @@ export interface OwnerReport {
   waiting: number; printing: number; readyToday: number;
   tasksWaiting: number; tasksLate: number;
   lowStock: string[]; salaryOwedTiyin: number;
+  /** 042: open orders due today or tomorrow, and those already late */
+  dueSoon: number; dueLate: number;
 }
 
 export async function buildOwnerReport(ctx: Ctx, date: string): Promise<OwnerReport> {
@@ -42,7 +44,11 @@ export async function buildOwnerReport(ctx: Ctx, date: string): Promise<OwnerRep
        (select coalesce(sum(o.total_tiyin), 0) from orders o join organizations g on g.id = o.org_id
          where g.is_test = $1 and o.status <> 'CANCELLED' and (o.created_at at time zone 'Asia/Tashkent')::date = $2::date) as s,
        (select count(distinct e.order_id) from order_status_events e join orders o on o.id = e.order_id join organizations g on g.id = o.org_id
-         where g.is_test = $1 and e.to_status = 'READY' and (e.changed_at at time zone 'Asia/Tashkent')::date = $2::date) as ready`,
+         where g.is_test = $1 and e.to_status = 'READY' and (e.changed_at at time zone 'Asia/Tashkent')::date = $2::date) as ready,
+       (select count(*) from orders o join organizations g on g.id = o.org_id
+         where g.is_test = $1 and o.status in ('NEW', 'CONFIRMED', 'PRINTING') and o.due_date between $2::date and $2::date + 1) as due_soon,
+       (select count(*) from orders o join organizations g on g.id = o.org_id
+         where g.is_test = $1 and o.status in ('NEW', 'CONFIRMED', 'PRINTING') and o.due_date < $2::date) as due_late`,
     [isTest, date])).rows[0]);
   return {
     date,
@@ -54,6 +60,7 @@ export async function buildOwnerReport(ctx: Ctx, date: string): Promise<OwnerRep
     tasksWaiting: board.tasks.filter((x) => x.status === "DONE").length, tasksLate: board.tasks.filter((x) => x.late).length,
     lowStock: wh.items.filter((i) => i.low).map((i) => `${i.name} (${i.stock} ${i.unit})`),
     salaryOwedTiyin: pay.people.reduce((s, p) => s + Math.max(0, p.owedTiyin), 0),
+    dueSoon: Number(counts.due_soon), dueLate: Number(counts.due_late),
   };
 }
 
@@ -73,6 +80,7 @@ export function ownerReportText(r: OwnerReport): string {
     "",
     L("production", { waiting: r.waiting, printing: r.printing, ready: r.readyToday }),
     L("tasks", { waiting: r.tasksWaiting, late: r.tasksLate }),
+    ...(r.dueSoon || r.dueLate ? [L("due", { soon: r.dueSoon, late: r.dueLate })] : []),
     r.lowStock.length ? L("lowStock", { list: r.lowStock.slice(0, 5).join(", ") + (r.lowStock.length > 5 ? " …" : "") }) : L("stockOk"),
     "",
     `${base()}/internal`,
