@@ -1081,3 +1081,4 @@ a.lp-contact:hover { border-color: var(--primary); }
 @media (max-width: 1260px) { .lp-nav-opt { display: none; } }
 @media (max-width: 1100px) { .lp-hide-md { display: none; } .lp-nav { gap: 16px; margin-left: 4px; } .lp-nav a { font-size: 14px; } }
 @media (max-width: 900px) { .lp-top-actions .lp-hide-sm { display: none; } }
+.tariff-fmt { margin-top: 4px; } .tariff-fmt select { min-height: 28px; font-size: 13px; padding: 2px 6px; }

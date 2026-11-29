@@ -59,7 +59,7 @@ export async function publicTariff(): Promise<PublicTariff> {
   const j = await withContext({ zone: "auth" }, async (db) => (await db.query("select public_tariff($1::date) as t", [todayTashkent()])).rows[0].t);
   type R = Record<string, unknown>;
   return {
-    items: (j.items as R[]).map((x) => ({ id: String(x.id), kind: x.kind as PriceKind, name: String(x.name), priceTiyin: Number(x.price_tiyin) })),
+    items: (j.items as R[]).map((x) => ({ id: String(x.id), kind: x.kind as PriceKind, name: String(x.name), priceTiyin: Number(x.price_tiyin), formatCode: (x.format_code as string) ?? null })),
     rules: (j.rules as R[]).map((x) => ({ id: String(x.id), minCopies: Number(x.min_copies), discountPercent: Number(x.discount_percent), note: (x.note as string) ?? null })),
     formats: (j.formats as R[]).map((x) => ({ id: String(x.id), code: String(x.code), coverItemId: (x.cover_item_id as string) ?? null, isDefault: x.is_default === true })),
     papers: (j.papers as R[]).map((x) => ({ id: String(x.id), name: String(x.name), perPageTiyin: Number(x.per_page_tiyin), isDefault: x.is_default === true, formatId: String(x.format_id) })),

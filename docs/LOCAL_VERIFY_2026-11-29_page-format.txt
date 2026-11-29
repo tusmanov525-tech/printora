@@ -1,0 +1,32 @@
+PRINTORA local verification — 2026-11-29T15:57:36.449Z
+Node: v24.22.1
+PostgreSQL: PostgreSQL 16.15, compiled by Visual C++ build 1944, 64-bit
+
+[OK] db:setup (fresh test DB)
+
+[OK] db:migrate --test
+  applied 034_backup.sql
+  applied 035_monthly_salary.sql
+  applied 036_delete_rights.sql
+  applied 037_public_catalog.sql
+  applied 038_site_settings.sql
+  applied 039_public_tariff.sql
+  applied 040_signup_requests.sql
+  applied 041_page_price_format.sql
+
+[OK] test
+  ✓ K-12: money limits keep values exact in JavaScript > the largest possible order (50 lines × 10 000 × max price) stays below Number.MAX_SAFE_INTEGER  421ms
+  ✓ calculation > per copy = pages × page price + per-copy services; total = per copy × copies  459ms
+  ✓ 2nd step: monthly check (PO 19.11.2026) > expected by recipes × printed copies vs actual (used + shortage from counting); suggests a corrected rule  630ms
+  ✓ order profit (PO 29.11.2026) > sales − materials (recipe × copies) − production pay; a book without a recipe marks the sum incomplete; the report adds it up  691ms
+  ✓ fix 1: payment date must be a real calendar date > the error message says the date does not exist  441ms
+  ✓ printing takes the paper > A4: 10 copies × 51 sheets = 510 sheets = 1.02 pachka out; recorded on the order  801ms
+  Test Files  45 passed (45)
+  Tests  377 passed (377)
+
+[OK] typecheck
+
+[OK] build
+  ✓ Compiled successfully in 15.3s
+
+RESULT: ALL PASSED

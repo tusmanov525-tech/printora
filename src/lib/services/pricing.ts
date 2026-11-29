@@ -25,13 +25,13 @@ const staffOnly = (ctx: Ctx) => { if (ctx.zone !== "internal") throw new Pricing
 export async function getTariff(ctx: Ctx, onDate: string = todayTashkent()): Promise<{ items: TariffItem[]; rules: TariffRule[]; onDate: string }> {
   return withContext(ctx, async (db) => {
     const items = await db.query(
-      `select i.id, i.kind, i.name,
+      `select i.id, i.kind, i.name, i.format_code,
               (select p.price_tiyin from price_item_prices p where p.item_id = i.id and p.valid_from <= $1::date order by p.valid_from desc limit 1) as price
          from price_items i where i.is_active order by i.kind = 'PAGE' desc, i.kind, i.sort, i.name`, [onDate]);
     const rules = await db.query("select id, min_copies, discount_percent, note from price_rules where is_active order by min_copies");
     return {
       onDate,
-      items: items.rows.map((r) => ({ id: r.id, kind: r.kind as PriceKind, name: r.name, priceTiyin: r.price == null ? null : Number(r.price) })),
+      items: items.rows.map((r) => ({ id: r.id, kind: r.kind as PriceKind, name: r.name, priceTiyin: r.price == null ? null : Number(r.price), formatCode: r.format_code ?? null })),
       rules: rules.rows.map((r) => ({ id: r.id, minCopies: r.min_copies, discountPercent: Number(r.discount_percent), note: r.note ?? null })),
     };
   });
@@ -42,7 +42,7 @@ export async function getAdminTariff(ctx: Ctx): Promise<{ items: AdminItem[]; ru
   staffOnly(ctx);
   const today = todayTashkent();
   return withContext(ctx, async (db) => {
-    const items = await db.query("select id, kind, name, sort, is_active from price_items order by is_active desc, kind = 'PAGE' desc, kind, sort, name");
+    const items = await db.query("select id, kind, name, sort, is_active, format_code from price_items order by is_active desc, kind = 'PAGE' desc, kind, sort, name");
     const prices = await db.query(
       `select p.item_id, p.price_tiyin, to_char(p.valid_from, 'YYYY-MM-DD') as valid_from, u.full_name
          from price_item_prices p left join users u on u.id = p.set_by order by p.valid_from desc`);
@@ -55,7 +55,7 @@ export async function getAdminTariff(ctx: Ctx): Promise<{ items: AdminItem[]; ru
         const current = all.find((p) => p.validFrom <= today) ?? null;
         const upcoming = all.filter((p) => p.validFrom > today);
         return {
-          id: i.id, kind: i.kind as PriceKind, name: i.name, sort: i.sort, isActive: i.is_active,
+          id: i.id, kind: i.kind as PriceKind, name: i.name, sort: i.sort, isActive: i.is_active, formatCode: i.format_code ?? null,
           priceTiyin: current?.priceTiyin ?? null, validFrom: current?.validFrom ?? null,
           next: upcoming.length ? upcoming[upcoming.length - 1] : null, history: all,
         };
@@ -82,6 +82,8 @@ export const pricingAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("setPrice"), itemId: z.string().uuid(), price, validFrom: date }),
   z.object({ action: z.literal("renameItem"), itemId: z.string().uuid(), name }),
   z.object({ action: z.literal("setItemActive"), itemId: z.string().uuid(), isActive: z.boolean() }),
+  // 041 (PO 29.11.2026): which format a page price is for — the calculator shows only the chosen format's pages
+  z.object({ action: z.literal("setItemFormat"), itemId: z.string().uuid(), formatCode: z.enum(["A4", "A5", ""]).transform((x) => x || null) }),
   z.object({ action: z.literal("addRule"), minCopies, discountPercent: percent, note }),
   z.object({ action: z.literal("updateRule"), ruleId: z.string().uuid(), minCopies, discountPercent: percent, note, isActive: z.boolean() }),
 ]).superRefine((v, c) => {
@@ -122,6 +124,10 @@ export async function applyPricingAction(ctx: Ctx, a: PricingAction): Promise<vo
       case "renameItem":
         mustExist((await db.query("update price_items set name = $2 where id = $1", [a.itemId, a.name])).rowCount);
         await log("price.item_rename", a.itemId, { name: a.name });
+        break;
+      case "setItemFormat":
+        mustExist((await db.query("update price_items set format_code = $2 where id = $1 and kind = 'PAGE'", [a.itemId, a.formatCode])).rowCount);
+        await log("price.item_format", a.itemId, { format_code: a.formatCode });
         break;
       case "setItemActive":
         mustExist((await db.query("update price_items set is_active = $2 where id = $1", [a.itemId, a.isActive])).rowCount);

@@ -130,3 +130,18 @@ describe("tariffs entered by admin", () => {
     await expect(getAdminTariff(A())).rejects.toBeInstanceOf(PricingError);
   });
 });
+
+describe("041: a page price's format (PO 29.11.2026)", () => {
+  it("is set per page price (A4 / A5 / any), read back with the tariff; covers have none", async () => {
+    await act({ action: "addItem", kind: "PAGE", name: `Sinov bet ${Date.now()}`, price: "100" });
+    const item = (await getAdminTariff(I())).items.filter((i) => i.kind === "PAGE").at(-1)!;
+    await act({ action: "setItemFormat", itemId: item.id, formatCode: "A5" });
+    expect((await getTariff(I())).items.find((i) => i.id === item.id)?.formatCode).toBe("A5");
+    await act({ action: "setItemFormat", itemId: item.id, formatCode: "" });
+    expect((await getTariff(I())).items.find((i) => i.id === item.id)?.formatCode).toBeNull();
+    expect(() => pricingAction.parse({ action: "setItemFormat", itemId: item.id, formatCode: "B5" })).toThrow();
+    await act({ action: "addItem", kind: "COVER", name: `Sinov muqova ${Date.now()}`, price: "100" });
+    const cover = (await getAdminTariff(I())).items.filter((i) => i.kind === "COVER").at(-1)!;
+    await expect(act({ action: "setItemFormat", itemId: cover.id, formatCode: "A4" })).rejects.toBeInstanceOf(PricingError);
+  });
+});

@@ -525,6 +525,7 @@ const uzLatn = {
     copies: "Nusxa", inOrders: "Buyurtmalar", copiesN: "{n} dona", today: "bugun", days: "{n} kundan beri", print: "Ro‘yxatni chop etish",
   },
   calc: {
+    forFormat: "Format:", anyFormat: "har qanday",
     paperTitle: "Format va qog‘oz", page: "bet",
     title: "Kitob narxi kalkulyatori", nav: "Narx kalkulyatori", subtitle: "Bet soni, muqova va nusxa sonini kiriting — narx bugungi tariflar bo‘yicha hisoblanadi.",
     customerHint: "Taxminiy narx. Yakuniy narxni PRINTORA tasdiqlaydi.", open: "Narxni hisoblash",

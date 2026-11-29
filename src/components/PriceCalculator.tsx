@@ -23,7 +23,10 @@ export default function PriceCalculator({ items, rules, papers = [], formats = [
   const [paperId, setPaperId] = useState(defPaper(firstFmt?.id)?.id ?? "");
   const num = (s: string | undefined) => parseInt((s ?? "").replace(/\D/g, "") || "0", 10);
   const paper = papers.find((p) => p.id === paperId) ?? null;
-  const r = calculatePrice(items, rules, { pages: Object.fromEntries(Object.entries(pages).map(([k, v]) => [k, num(v)])), chosen, copies: num(copies),
+  // 041 (PO 29.11.2026): only the chosen format's page prices (and those for any format) can be filled in
+  const fmtCode = fmts.find((f) => f.id === fmtId)?.code ?? null;
+  const fits = (i: TariffItem) => !fmtCode || !i.formatCode || i.formatCode === fmtCode;
+  const r = calculatePrice(items, rules, { pages: Object.fromEntries(Object.entries(pages).filter(([k]) => { const it = items.find((x) => x.id === k); return !it || fits(it); }).map(([k, v]) => [k, num(v)])), chosen, copies: num(copies),
     paper: paper ? { name: `${t("paper.label")}: ${paper.name}`, perPageTiyin: paper.perPageTiyin } : null });
   // switching the format ticks its cover (and unticks the other format's cover) and picks its default paper
   const pickFormat = (id: string) => {
@@ -32,7 +35,7 @@ export default function PriceCalculator({ items, rules, papers = [], formats = [
     if (next && items.some((i) => i.id === next && i.priceTiyin != null) && !c.includes(next)) c = [...c, next];
     setChosen(c); setFmtId(id); setPaperId(defPaper(id)?.id ?? "");
   };
-  const pageItems = items.filter((i) => i.kind === "PAGE");
+  const pageItems = items.filter((i) => i.kind === "PAGE" && fits(i));
   const copyItems = items.filter((i) => i.kind !== "PAGE");
   const noPrice = <span className="small muted"> — {t("calc.noPrice")}</span>;
 

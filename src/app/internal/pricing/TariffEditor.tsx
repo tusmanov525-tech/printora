@@ -46,6 +46,13 @@ export default function TariffEditor({ items, rules, today }: { items: AdminItem
                   <tr key={i.id} className={i.isActive ? "" : "row-off"}>
                     <td data-label={t("calc.service")}>
                       <strong>{i.name}</strong>{!i.isActive && <span className="badge"> {t("calc.removed")}</span>}
+                      {kind === "PAGE" && (
+                        <div className="small tariff-fmt">{t("calc.forFormat")}{" "}
+                          <select aria-label={`${t("calc.forFormat")}: ${i.name}`} value={i.formatCode ?? ""} disabled={busy}
+                            onChange={(e) => send({ action: "setItemFormat", itemId: i.id, formatCode: e.target.value })}>
+                            <option value="">{t("calc.anyFormat")}</option><option value="A4">A4</option><option value="A5">A5</option>
+                          </select></div>
+                      )}
                       {i.history.length > 0 && (
                         <details className="small"><summary>{t("calc.history")} ({i.history.length})</summary>
                           <ul className="price-history">{i.history.map((p) => <li key={p.validFrom}>{dmy(p.validFrom)} — {formatUZS(p.priceTiyin)}{p.validFrom > today ? ` (${t("calc.upcoming")})` : ""}</li>)}</ul>

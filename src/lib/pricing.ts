@@ -4,7 +4,7 @@
  * subtotal = per copy × copies; discount = the highest percent among the rules reached; notes from every rule reached.
  */
 export type PriceKind = "PAGE" | "COVER" | "EXTRA";
-export interface TariffItem { id: string; kind: PriceKind; name: string; priceTiyin: number | null }
+export interface TariffItem { id: string; kind: PriceKind; name: string; priceTiyin: number | null; /** 041: a page price's format (A4 / A5); null = any */ formatCode?: string | null }
 export interface TariffRule { id: string; minCopies: number; discountPercent: number; note: string | null }
 /** 026/027 (PO 19.11.2026): the chosen paper adds its per-page surcharge for every page of the copy */
 export interface CalcInput { pages: Record<string, number>; chosen: string[]; copies: number; paper?: { name: string; perPageTiyin: number } | null }
