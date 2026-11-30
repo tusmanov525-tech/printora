@@ -8,6 +8,7 @@ import { todayYmd } from "@/lib/services/finance";
 import { formatUZS } from "@/lib/money";
 import { formatDate } from "@/lib/date";
 import { COMPANY } from "@/config/company";
+import { telegramConfigured } from "@/lib/services/telegram";
 import { t } from "@/i18n";
 import { OrderTools, ReceiveLine } from "./Receive";
 
@@ -36,7 +37,8 @@ export default async function PurchaseOrdersPage({ searchParams }: { searchParam
           <div className="po-head">
             <div><strong>№{p.id} · {p.supplierName}</strong>{p.supplierPhone && <span className="small muted"> · {p.supplierPhone}</span>}
               <div className="small muted">{formatDate(p.createdAt.slice(0, 10))}{p.expectedOn ? ` · ${t("po.expectedOn", { d: formatDate(p.expectedOn) })}` : ""}
-                {p.late && <span className="owed"> · {t("po.late")}</span>}{p.note ? ` · ${p.note}` : ""}</div></div>
+                {p.late && <span className="owed"> · {t("po.late")}</span>}{p.note ? ` · ${p.note}` : ""}
+                {p.supplierLinked && <span className="ok-text"> · 📨 {t("po.tgOn")}</span>}</div></div>
             <span className="small"><strong>{t(`po.status.${p.status}`)}</strong> · ≈ {formatUZS(p.totalTiyin)}</span>
           </div>
           <ul className="po-items">{p.lines.map((l) => {
@@ -48,7 +50,7 @@ export default async function PurchaseOrdersPage({ searchParams }: { searchParam
             );
           })}</ul>
           {p.status === "CANCELLED" && p.cancelReason && <div className="small muted">{t("po.cancelled", { r: p.cancelReason })}</div>}
-          {canManage && p.status === "OPEN" && <OrderTools id={p.id} text={purchaseText(p, COMPANY.legalName || "PRINTORA")} />}
+          {canManage && p.status === "OPEN" && <OrderTools id={p.id} text={purchaseText(p, COMPANY.legalName || "PRINTORA")} supplierId={p.supplierId} linked={p.supplierLinked} sentAt={p.sentAt} tg={telegramConfigured()} />}
         </article>
       ))}
       <p className="small muted">{t("po.rule")}</p>

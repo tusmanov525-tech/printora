@@ -67,3 +67,32 @@ describe("purchase orders", () => {
     expect((await withContext(A, (db) => db.query("select * from purchase_orders"))).rowCount).toBe(0);
   });
 });
+
+describe("059: sending the order to the supplier by Telegram", () => {
+  it("the supplier opens its one-time link once; then the order goes to it with one button and keeps the time", async () => {
+    vi.stubEnv("TELEGRAM_BOT_TOKEN", "123:test-token-not-real");
+    vi.stubEnv("TELEGRAM_BOT_USERNAME", "printora_uz_bot");
+    const sent: { chat_id: string | number; text: string }[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_u: string, init?: { body?: string }) => { try { sent.push(JSON.parse(init?.body ?? "{}")); } catch { /* not json */ } return new Response("{}", { status: 200 }); }));
+    const { handleUpdate } = await import("@/lib/services/telegram");
+    const item = await material();
+    await po({ action: "create", newSupplier: "Qog‘oz Savdo", expectedOn: today, lines: [{ itemId: item, qty: "5", price: "45000" }] });
+    const [o] = await listPurchaseOrders(I());
+    expect(o.supplierLinked).toBe(false);
+    await expect(po({ action: "send", id: o.id })).rejects.toThrow("ulanmagan");
+    const { url } = await po({ action: "tgLink", supplierId: o.supplierId! });
+    const code = new URL(url!).searchParams.get("start")!;
+    expect(code.startsWith("s_")).toBe(true);
+    await handleUpdate({ message: { chat: { id: 777, type: "private" }, text: `/start ${code}` } });
+    expect(sent.at(-1)!.text).toContain("PRINTORA botiga ulandingiz");
+    await handleUpdate({ message: { chat: { id: 778, type: "private" }, text: `/start ${code}` } }); // used once
+    expect(sent.at(-1)!.text).not.toContain("ulandingiz");
+    const [o2] = await listPurchaseOrders(I());
+    expect(o2.supplierLinked).toBe(true);
+    const r = await po({ action: "send", id: o.id });
+    expect(r.sentAt).toBeTruthy();
+    expect(sent.find((m) => String(m.chat_id) === "777" && m.text.includes("Ofset qog‘oz — 5 pachka"))).toBeTruthy();
+    expect((await listPurchaseOrders(I()))[0].sentAt).not.toBeNull();
+    vi.unstubAllGlobals();
+  });
+});

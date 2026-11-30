@@ -39,9 +39,28 @@ export function ReceiveLine({ lineId, left, unit, today, canFinance, categories 
   );
 }
 
-export function OrderTools({ id, text }: { id: string; text: string }) {
+export function OrderTools({ id, text, supplierId, linked, sentAt, tg }: { id: string; text: string; supplierId: string | null; linked: boolean; sentAt: string | null; tg: boolean }) {
   const router = useRouter();
   const [copied, setCopied] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [link, setLink] = useState<string | null>(null);
+  const [linkCopied, setLinkCopied] = useState(false);
+  const [sent, setSent] = useState<string | null>(sentAt);
+  async function send() {
+    setBusy(true); setErr(null);
+    const r = await callApi<{ sentAt: string }>("/api/v1/internal/purchase-orders", { action: "send", id });
+    setBusy(false);
+    if (!r.ok) return setErr(r.error.message);
+    setSent(r.data.sentAt); router.refresh();
+  }
+  async function makeLink() {
+    setBusy(true); setErr(null);
+    const r = await callApi<{ url: string }>("/api/v1/internal/purchase-orders", { action: "tgLink", supplierId });
+    setBusy(false);
+    if (!r.ok) return setErr(r.error.message);
+    setLink(r.data.url);
+  }
+  const hhmm = (iso: string) => new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Tashkent", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
   const [cancel, setCancel] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   async function doCancel() {
@@ -51,6 +70,12 @@ export function OrderTools({ id, text }: { id: string; text: string }) {
   }
   return (
     <div className="po-tools">
+      {/* 059 (PO 30.11.2026) */}
+      {tg && linked && <button type="button" className="btn small" disabled={busy} onClick={send}>📨 {sent ? t("po.resend") : t("po.sendTg")}</button>}
+      {sent && <span className="small ok-text">{t("po.sentAt", { t: hhmm(sent) })}</span>}
+      {tg && !linked && supplierId && !link && <button type="button" className="btn small secondary" disabled={busy} onClick={makeLink}>🔗 {t("po.linkTg")}</button>}
+      {link && <span className="po-link small">{t("po.linkHint")} <code>{link}</code>
+        <button type="button" className="link-btn small" onClick={async () => { try { await navigator.clipboard.writeText(link); setLinkCopied(true); } catch { setLinkCopied(false); } }}>{linkCopied ? t("po.copied") : t("po.copy")}</button></span>}
       <button type="button" className="btn small secondary" onClick={async () => { try { await navigator.clipboard.writeText(text); setCopied(true); } catch { setCopied(false); } }}>
         📋 {copied ? t("po.copied") : t("po.copy")}</button>
       {cancel === null ? <button type="button" className="link-btn small" onClick={() => setCancel("")}>{t("po.cancelOrder")}</button> : (

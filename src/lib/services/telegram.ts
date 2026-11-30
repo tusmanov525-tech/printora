@@ -289,6 +289,12 @@ export async function handleUpdate(update: unknown): Promise<void> {
     if (open) await sendMessage(chatId, t("tgapp.openHint"), open);
     return;
   }
+  // 059 (PO 30.11.2026): a supplier opens its one-time link — orders will come here
+  if (m[1].startsWith("s_")) {
+    const name = await withContext({ zone: "auth" }, async (db) => (await db.query("select telegram_link_supplier($1, $2) as n", [m[1], chatId])).rows[0]?.n as string | null);
+    await sendMessage(chatId, name ? t("po.tgLinked", { name }) : t("telegram.bot.expired"));
+    return;
+  }
   const r = await withContext({ zone: "auth" }, async (db) =>
     (await db.query("select linked, org_name from telegram_claim_link($1, $2)", [m[1], chatId])).rows[0]);
   await sendMessage(chatId, !r?.linked ? t("telegram.bot.expired")

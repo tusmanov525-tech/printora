@@ -647,7 +647,10 @@ const uzLatn = {
     create: "Buyurtma qilish ({n} ta)", cancel: "Bekor", save: "Saqlash", orderedN: "buyurtma qilingan: {n} {unit}",
     expectedOn: "kerak: {d}", late: "kechikmoqda", status: { OPEN: "Kutilmoqda", CLOSED: "Keldi", CANCELLED: "Bekor qilindi" },
     allCame: "hammasi keldi ✓", came: "keldi {r}, qoldi {left} {unit}", arrived: "Keldi", onCredit: "Qarzga (yetkazib beruvchiga)", paidNow: "Kassadan to‘landi",
-    copy: "Matnni nusxalash", copied: "Nusxalandi", cancelOrder: "Buyurtmani bekor qilish", cancelPh: "Bekor qilish sababi", cancelled: "Bekor qilindi: {r}",
+    copy: "Matnni nusxalash", copied: "Nusxalandi",
+    sendTg: "Telegramda yuborish", resend: "Qayta yuborish", sentAt: "Yuborildi: {t}", tgOn: "Telegram ulangan", linkTg: "Ta’minotchini Telegramga ulash",
+    linkHint: "Shu havolani ta’minotchiga bir marta yuboring (SMS yoki Telegram) — u bosib botni ochsa, ulanadi:",
+    tgLinked: "✅ {name}, siz PRINTORA botiga ulandingiz. Endi PRINTORA buyurtmalari shu yerga keladi.", cancelOrder: "Buyurtmani bekor qilish", cancelPh: "Bekor qilish sababi", cancelled: "Bekor qilindi: {r}",
     rule: "«Keldi» — omborga oddiy kirim (narx × kelgan miqdor): qarzga bo‘lsa yetkazib beruvchiga qarz bo‘lib, kassadan bo‘lsa Moliyaga chiqim bo‘lib yoziladi. Hammasi kelgach buyurtma o‘zi yopiladi.",
   },
   // PO 30.11.2026: «Xarid rejasi»

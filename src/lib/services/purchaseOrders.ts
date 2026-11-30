@@ -5,6 +5,9 @@ import { localTestMode } from "@/lib/testMode";
 import { parseSomToTiyin } from "@/lib/money";
 import { todayYmd } from "@/lib/services/finance";
 import { applyWarehouseAction, warehouseAction } from "@/lib/services/warehouse";
+import crypto from "node:crypto";
+import { sendMessage, telegramConfigured } from "@/lib/services/telegram";
+import { COMPANY } from "@/config/company";
 
 /**
  * 058 (PO 30.11.2026): orders to suppliers made from «Xarid rejasi»; «Kutilayotgan kirimlar»; «Keldi» writes a normal warehouse
@@ -15,6 +18,8 @@ export interface PoLine { id: string; itemId: string; name: string; unit: string
 export interface PurchaseOrder {
   id: string; supplierId: string | null; supplierName: string; supplierPhone: string | null; expectedOn: string | null; note: string | null;
   status: "OPEN" | "CLOSED" | "CANCELLED"; cancelReason: string | null; createdAt: string; late: boolean; lines: PoLine[]; totalTiyin: number;
+  /** 059: the supplier opened the bot link; when this order was sent to it */
+  supplierLinked: boolean; sentAt: string | null;
 }
 
 const qty = z.union([z.string(), z.number()]).transform((v, c) => {
@@ -34,6 +39,9 @@ export const purchaseAction = z.discriminatedUnion("action", [
     pay: z.discriminatedUnion("how", [z.object({ how: z.literal("credit") }),
       z.object({ how: z.literal("paid"), account: z.enum(["CASH", "BANK", "CARD"]), categoryId: z.string().uuid("Chiqim turini tanlang") })]) }),
   z.object({ action: z.literal("cancel"), id: z.string().regex(/^\d{1,18}$/), reason: z.string().trim().min(3, "Sababini yozing").max(500) }),
+  // 059 (PO 30.11.2026): the supplier's one-time bot link; sending the order to it
+  z.object({ action: z.literal("tgLink"), supplierId: z.string().uuid() }),
+  z.object({ action: z.literal("send"), id: z.string().regex(/^\d{1,18}$/) }),
 ]);
 
 export async function listPurchaseOrders(ctx: Ctx, openOnly = true): Promise<PurchaseOrder[]> {
@@ -41,7 +49,7 @@ export async function listPurchaseOrders(ctx: Ctx, openOnly = true): Promise<Pur
   const today = todayYmd();
   return withContext(ctx, async (db) => {
     const pos = (await db.query(
-      `select p.*, to_char(p.expected_on, 'YYYY-MM-DD') as exp, s.phone from purchase_orders p left join wh_suppliers s on s.id = p.supplier_id
+      `select p.*, to_char(p.expected_on, 'YYYY-MM-DD') as exp, s.phone, s.tg_chat_id from purchase_orders p left join wh_suppliers s on s.id = p.supplier_id
         where p.is_test = $1 and ($2::boolean is false or p.status = 'OPEN') order by p.status = 'OPEN' desc, p.expected_on nulls last, p.id desc limit 200`, [localTestMode(), openOnly])).rows;
     if (!pos.length) return [];
     const lines = (await db.query(
@@ -53,7 +61,8 @@ export async function listPurchaseOrders(ctx: Ctx, openOnly = true): Promise<Pur
         qty: Number(l.qty), received: Number(l.received), priceTiyin: Number(l.price_tiyin) }));
       return { id: String(p.id), supplierId: p.supplier_id ?? null, supplierName: p.supplier_name, supplierPhone: p.phone ?? null, expectedOn: p.exp ?? null, note: p.note ?? null,
         status: p.status, cancelReason: p.cancel_reason ?? null, createdAt: new Date(p.created_at).toISOString(), late: p.status === "OPEN" && !!p.exp && p.exp < today,
-        lines: ls, totalTiyin: Math.round(ls.reduce((s, l) => s + l.qty * l.priceTiyin, 0) / 100) * 100 };
+        lines: ls, totalTiyin: Math.round(ls.reduce((s, l) => s + l.qty * l.priceTiyin, 0) / 100) * 100,
+        supplierLinked: p.tg_chat_id != null, sentAt: p.sent_at ? new Date(p.sent_at).toISOString() : null };
     });
   });
 }
@@ -67,9 +76,32 @@ export async function orderedWaiting(ctx: Ctx): Promise<Map<string, number>> {
     .map((r) => [r.item_id as string, Number(r.w)])));
 }
 
-export async function applyPurchaseAction(ctx: Ctx, a: z.infer<typeof purchaseAction>, opts: { canFinance: boolean }): Promise<{ id?: string }> {
+export async function applyPurchaseAction(ctx: Ctx, a: z.infer<typeof purchaseAction>, opts: { canFinance: boolean }): Promise<{ id?: string; url?: string; sentAt?: string }> {
   if (ctx.zone !== "internal" || !ctx.userId) throw new PurchaseError("not_found", "Faqat PRINTORA xodimi");
   const isTest = localTestMode();
+  if (a.action === "tgLink") {
+    if (!telegramConfigured()) throw new PurchaseError("invalid", "Telegram bot ulanmagan");
+    const code = "s_" + crypto.randomBytes(18).toString("base64url");
+    await withContext(ctx, async (db) => {
+      const r = await db.query("update wh_suppliers set tg_link_code = $2 where id = $1 returning id", [a.supplierId, code]);
+      if (!r.rowCount) throw new PurchaseError("not_found", "Yetkazib beruvchi topilmadi");
+      await audit(db, { zone: "internal", actorUserId: ctx.userId, action: "supplier.telegram_code", entity: "wh_suppliers", entityId: a.supplierId, details: {} });
+    });
+    return { url: `https://t.me/${process.env.TELEGRAM_BOT_USERNAME}?start=${code}` };
+  }
+  if (a.action === "send") {
+    const p = (await listPurchaseOrders(ctx, false)).find((x) => x.id === a.id);
+    if (!p || p.status !== "OPEN") throw new PurchaseError("not_found", "Ochiq buyurtma topilmadi");
+    const chat = await withContext(ctx, async (db) => (await db.query("select tg_chat_id from wh_suppliers where id = $1", [p.supplierId])).rows[0]?.tg_chat_id);
+    if (!chat) throw new PurchaseError("invalid", "Yetkazib beruvchi Telegramga ulanmagan — avval ulash havolasini yuboring");
+    if (!(await sendMessage(String(chat), purchaseText(p, COMPANY.legalName || "PRINTORA")))) throw new PurchaseError("invalid", "Telegram xabarni qabul qilmadi — birozdan keyin qayta urinib ko‘ring");
+    const at = await withContext(ctx, async (db) => {
+      const r = (await db.query("update purchase_orders set sent_at = now(), sent_by = $2 where id = $1 returning sent_at", [a.id, ctx.userId])).rows[0];
+      await audit(db, { zone: "internal", actorUserId: ctx.userId, action: "purchase.sent", entity: "purchase_orders", entityId: a.id, details: { via: "telegram" } });
+      return new Date(r.sent_at).toISOString();
+    });
+    return { sentAt: at };
+  }
   if (a.action === "receive") {
     const l = await withContext(ctx, async (db) => (await db.query(
       `select l.item_id, l.price_tiyin, p.supplier_id, p.supplier_name, p.id as po_id from purchase_order_lines l join purchase_orders p on p.id = l.po_id
