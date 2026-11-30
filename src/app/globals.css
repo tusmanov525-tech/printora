@@ -1176,3 +1176,15 @@ a.lp-contact:hover { border-color: var(--primary); }
 
 /* 050: trusted customer */
 .trust-check { display: flex; gap: 8px; align-items: flex-start; margin: 4px 0 10px; }
+
+/* PO 30.11.2026: «Oy yakuni» */
+.month-nav { display: flex; gap: 8px; flex-wrap: wrap; }
+.month-chg { font-size: 13px; font-weight: 600; }
+.month-chg.up { color: #047857; }
+.month-chg.down { color: #b91c1c; }
+.month-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin: 14px 0; }
+.month-grid h2 { margin-top: 0; }
+.month-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.month-list li span { margin-right: 8px; }
+.month-list li strong { float: right; }
+.month-rating { font-size: 26px; font-weight: 700; color: #b45309; }

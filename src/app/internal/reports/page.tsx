@@ -87,6 +87,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         </div>
       </section>
 
+      {/* PO 30.11.2026: «Oy yakuni» */}
+      <p style={{ margin: "0 0 8px" }}><Link className="btn secondary" href="/internal/reports/month">📊 {t("month.open")}</Link></p>
       <div className="staff-tabs report-tabs" role="tablist">
         {views.filter((x) => x.ok).map((x) => (
           <Link key={x.v} role="tab" aria-selected={view === x.v} className={`tab-btn${view === x.v ? " active" : ""}`} href={qs(range.from, range.to, range.group, x.v)}>

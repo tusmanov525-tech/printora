@@ -585,6 +585,18 @@ const uzLatn = {
     tgRejected: "So‘rovingiz rad etildi. Sababi: {reason}",
   },
   books2: { owner: "Kimga tegishli", everyone: "Hamma uchun (PRINTORA katalogi)", privateFor: "Faqat: {org}", privateBadge: "Faqat siz uchun", private: "Shaxsiy", ownerHint: "Mijozning shaxsiy kitobini faqat o‘sha mijoz ko‘radi va buyurtma qiladi.", mine: "Sizning kitoblaringiz" },
+  // PO 30.11.2026: «Oy yakuni»
+  month: {
+    open: "Oy yakuni", title: "Oy yakuni: {m}", back: "Hisobotlar", partial: "oy hali tugamagan", vs: "{m}ga nisbatan",
+    kSales: "Savdo", kProfit: "Sof foyda", kOrders: "Buyurtmalar", kDebt: "Oy oxiridagi qarz", copies: "{n} dona",
+    hCustomers: "Mijozlar", hBooks: "Eng ko‘p sotilgan kitoblar", hRating: "Mijozlar bahosi",
+    newQuiet: "Yangi mijozlar: {n} ta · Jim qolganlar: {q} ta.", toQuiet: "Ko‘rish →", none: "Bu oyda yo‘q", noRatings: "Bu oyda baho qo‘yilmagan",
+    ratings: "{n} ta baho", incomplete: "* Ba’zi kitoblarning tannarxi (retsepti) kiritilmagan — foyda to‘liq emas.",
+    rule: "Savdo — PRINTORA tasdiqlagan buyurtmalar (berilgan kuni bo‘yicha). Foyda — savdo − materiallar − ishlab chiqarish ish haqi. Qarz — oy oxiri holatiga.",
+    tgTitle: "📊 {m} yakuni", sales: "💰 Savdo: {sum}", profit: "📈 Sof foyda: {sum}", orders: "📦 Buyurtmalar: {n} ta · {c} dona kitob",
+    customers: "👥 Yangi mijozlar: {n} ta · Jim qolganlar: {q} ta", topCustomers: "🏆 Eng ko‘p xarid qilganlar: {list}", topBooks: "📚 Eng ko‘p sotilganlar: {list}",
+    rating: "⭐ O‘rtacha baho: {r} ({n} ta)", debt: "🧾 Oy oxiridagi qarz: {sum}",
+  },
   // 049 (PO 30.11.2026): regular customers who went quiet
   quiet: {
     nav: "Jim qolgan mijozlar", title: "Jim qolgan mijozlar",

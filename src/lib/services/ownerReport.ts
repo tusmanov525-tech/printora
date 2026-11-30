@@ -8,6 +8,7 @@ import { t } from "@/i18n";
 import { getFinance } from "@/lib/services/finance";
 import { dayCashCount } from "@/lib/services/cashCount";
 import { quietCustomers } from "@/lib/services/quietCustomers";
+import { monthSummary, monthSummaryText, prevMonth } from "@/lib/services/monthSummary";
 import { listDebts } from "@/lib/services/payments";
 import { getProductionQueue } from "@/lib/services/production";
 import { getTaskBoard, getPayroll } from "@/lib/services/payroll";
@@ -111,6 +112,10 @@ export async function runOwnerReport(at: { date: string; time: string } = { date
     try {
       const text = ownerReportText(await buildOwnerReport({ zone: "internal", userId: o.user_id }, at.date));
       if (!(await sendMessage(String(o.chat_id), text))) failed++;
+      // PO 30.11.2026: on the 1st — «Oy yakuni» of the month that just ended
+      if (at.date.endsWith("-01")) {
+        await sendMessage(String(o.chat_id), monthSummaryText(await monthSummary({ zone: "internal", userId: o.user_id }, prevMonth(at.date.slice(0, 7)), at.date)));
+      }
     } catch (e) {
       failed++;
       console.warn("owner report failed:", (e as Error).message);
