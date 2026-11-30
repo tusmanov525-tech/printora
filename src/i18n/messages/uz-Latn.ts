@@ -152,7 +152,7 @@ const uzLatn = {
     notePlaceholder: "Masalan: kvitansiya raqami",
     save: "To‘lovni saqlash",
     saved: "To‘lov kiritildi",
-    methods: { CASH: "Naqd", BANK_TRANSFER: "Bank o‘tkazmasi", CARD: "Karta" },
+    methods: { CASH: "Naqd", BANK_TRANSFER: "Bank o‘tkazmasi", CARD: "Karta", ADVANCE: "Avansdan" },
     void: "Bekor qilish",
     voidReason: "Bekor qilish sababi (ichki, mijozga ko‘rinmaydi)",
     voidPlaceholder: "Masalan: summa xato kiritilgan",
@@ -588,6 +588,17 @@ const uzLatn = {
     tgRejected: "So‘rovingiz rad etildi. Sababi: {reason}",
   },
   books2: { owner: "Kimga tegishli", everyone: "Hamma uchun (PRINTORA katalogi)", privateFor: "Faqat: {org}", privateBadge: "Faqat siz uchun", private: "Shaxsiy", ownerHint: "Mijozning shaxsiy kitobini faqat o‘sha mijoz ko‘radi va buyurtma qiladi.", mine: "Sizning kitoblaringiz" },
+  // 054 (PO 30.11.2026): advance
+  adv: {
+    title: "Avans", hint: "Mijoz oldindan to‘lagan pul. Buyurtmasi tasdiqlanganda puli avansdan o‘zi yechiladi.",
+    left: "Avans qoldig‘i", add: "Avans qabul qilish", refund: "Avansni qaytarish", amount: "Summa (so‘m)", refundAmount: "Qaytariladigan summa (ko‘pi bilan {max})",
+    method: "Qanday to‘landi", date: "Sana", note: "Izoh (ixtiyoriy)", notePh: "Masalan: 2-chorak uchun", reason: "Qaytarish sababi", reasonPh: "Masalan: mijoz so‘radi",
+    save: "Saqlash", cancel: "Bekor", void: "Bekor qilish", voidPh: "Nega bekor qilinyapti?", saved: "Saqlandi. Avans qoldig‘i: {left}.",
+    kIn: "Avans", kRefund: "Qaytarildi", kUsed: "{code} uchun yechildi",
+    finIn: "Avans", finRefund: "Avans qaytarildi", stmtIn: "Avans · {method}", stmtRefund: "Avans qaytarildi · {method}",
+    customer: "Sizning avansingiz: {sum}. Keyingi buyurtmalaringiz puli shundan yechiladi.",
+    tgIn: "💰 Avans qabul qilindi: {sum}. Avans qoldig‘i: {left}. Buyurtmalaringiz puli shundan yechiladi.", tgRefund: "↩️ Avansdan {sum} qaytarildi. Avans qoldig‘i: {left}.",
+  },
   // PO 30.11.2026: «Xarid rejasi»
   plan: {
     nav: "Xarid rejasi", title: "Xarid rejasi", toWarehouse: "Omborga",

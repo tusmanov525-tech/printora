@@ -1258,3 +1258,15 @@ tr.pc-low td { background: #fffbeb; }
 .plan-badge.idle { color: var(--muted, #64748b); font-weight: 400; }
 tr.plan-urgent td { background: #fff7f7; }
 tr.plan-soon td { background: #fffbeb; }
+
+/* 054 (PO 30.11.2026): advance */
+.adv-card { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.adv-left { font-size: 15px; }
+.adv-card > .status-buttons { align-self: flex-start; }
+.adv-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; padding: 10px; border: 1px dashed var(--line); border-radius: 10px; }
+.adv-form .field { display: flex; flex-direction: column; gap: 4px; margin: 0; }
+.adv-form .field.grow { flex: 1; min-width: 180px; }
+.adv-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.adv-list li { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: baseline; border-top: 1px solid var(--line); padding-top: 6px; }
+.adv-list li.voided { opacity: .55; }
+.adv-void { display: inline-flex; gap: 6px; flex-wrap: wrap; }

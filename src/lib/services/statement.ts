@@ -12,7 +12,7 @@ import { DEBT_STATUSES } from "@/lib/services/payments";
 const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((s) => !Number.isNaN(Date.parse(s + "T00:00:00Z")) && new Date(s + "T00:00:00Z").toISOString().startsWith(s));
 export const statementInput = z.object({ from: ymd, to: ymd }).refine((x) => x.from <= x.to, { message: "Boshlanish sanasi oxirgi sanadan keyin bo‘lmasin", path: ["from"] });
 
-export interface StatementLine { date: string; kind: "ORDER" | "PAYMENT"; ref: string; orderId: string; copies: number | null; method: string | null; debitTiyin: number; creditTiyin: number; balanceTiyin: number }
+export interface StatementLine { date: string; kind: "ORDER" | "PAYMENT" | "ADVANCE" | "REFUND"; ref: string; orderId: string; copies: number | null; method: string | null; debitTiyin: number; creditTiyin: number; balanceTiyin: number }
 export interface Statement {
   org: { id: string; name: string; prefix: string; phone: string | null; address: string | null };
   from: string; to: string; openingTiyin: number; billedTiyin: number; paidTiyin: number; closingTiyin: number; lines: StatementLine[];
@@ -33,10 +33,15 @@ export async function customerStatement(ctx: Ctx, orgId: string, period: { from:
     const pays = (await db.query(
       `select p.order_id, o.org_number, p.amount_tiyin, p.method, to_char(p.paid_on, 'YYYY-MM-DD') as d
          from payments p join orders o on o.id = p.order_id
-        where p.org_id = $1 and p.voided_at is null and o.status = any($2::text[])`, [orgId, DEBT_STATUSES])).rows;
+        where p.org_id = $1 and p.voided_at is null and o.status = any($2::text[]) and p.method <> 'ADVANCE'`, [orgId, DEBT_STATUSES])).rows;
+    // 054: the advance itself is what came in (or went back); paying an order from it moves no money
+    const adv = (await db.query(
+      "select id, kind, amount_tiyin, method, to_char(paid_on, 'YYYY-MM-DD') as d from customer_advances where org_id = $1 and voided_at is null", [orgId])).rows;
     const all: Omit<StatementLine, "balanceTiyin">[] = [
       ...orders.map((o) => ({ date: o.d, kind: "ORDER" as const, ref: orderCode(g.order_prefix, o.org_number), orderId: o.id, copies: o.copies, method: null, debitTiyin: Number(o.total_tiyin), creditTiyin: 0 })),
       ...pays.map((p) => ({ date: p.d, kind: "PAYMENT" as const, ref: orderCode(g.order_prefix, p.org_number), orderId: p.order_id, copies: null, method: p.method, debitTiyin: 0, creditTiyin: Number(p.amount_tiyin) })),
+      ...adv.map((v) => ({ date: v.d, kind: (v.kind === "IN" ? "ADVANCE" : "REFUND") as "ADVANCE" | "REFUND", ref: "", orderId: "", copies: null, method: v.method,
+        debitTiyin: v.kind === "IN" ? 0 : Number(v.amount_tiyin), creditTiyin: v.kind === "IN" ? Number(v.amount_tiyin) : 0 })),
     ];
     const opening = all.filter((l) => l.date < from).reduce((s, l) => s + l.debitTiyin - l.creditTiyin, 0);
     const inside = all.filter((l) => l.date >= from && l.date <= to)

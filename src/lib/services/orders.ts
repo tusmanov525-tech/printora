@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { formatUZS } from "@/lib/money";
+import { payFromAdvance } from "@/lib/services/advances";
 import { withContext, type Ctx } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { takePaperForOrder } from "@/lib/services/paperOut";
@@ -155,6 +156,11 @@ export async function changeOrderStatus(ctx: Ctx, id: string, input: StatusInput
     });
     // 029 (PO 19.11.2026): printing starts → the paper leaves the warehouse; a problem there never stops the order
     let warnings: string[] = [];
+    // 054 (PO 30.11.2026): confirmed → paid from the customer's advance, as much as it holds
+    if (input.to === "CONFIRMED") {
+      const used = await payFromAdvance(db, ctx, id);
+      if (used > 0) warnings = [`Avansdan ${formatUZS(used)} yechildi.`];
+    }
     if (input.to === "PRINTING") {
       await db.query("savepoint paper_out");
       try {

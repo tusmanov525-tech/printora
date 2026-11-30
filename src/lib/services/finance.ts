@@ -21,7 +21,7 @@ export interface Entry {
   by: string | null; createdAt: Date; voidedAt: Date | null; voidReason: string | null; voidedBy: string | null;
 }
 /** a customer payment, shown in «Kirim» (read only here — managed on the order) */
-export interface PaymentIncome { id: string; orderId: string; orderCode: string; orgName: string; account: AccountCode; amountTiyin: number; date: string }
+export interface PaymentIncome { id: string; orderId: string; orderCode: string; orgName: string; account: AccountCode; amountTiyin: number; date: string; /** 054 */ advance?: "IN" | "REFUND"; orgId?: string }
 export interface FinanceData {
   accounts: Account[]; categories: Category[]; entries: Entry[]; payments: PaymentIncome[];
   totals: { incomeTiyin: number; paymentsTiyin: number; otherIncomeTiyin: number; expenseTiyin: number; byCategory: { name: string; tiyin: number }[] };
@@ -56,8 +56,10 @@ export async function getFinance(ctx: Ctx, range: { from: string; to: string }, 
   return withContext(ctx, async (db) => {
     const acc = await db.query(
       `with pay as (
-         select a.code, coalesce((select sum(p.amount_tiyin) from payments p join organizations g on g.id = p.org_id
-                                   where p.method = a.payment_method and p.voided_at is null and g.is_test = $1), 0)::bigint s
+         select a.code, (coalesce((select sum(p.amount_tiyin) from payments p join organizations g on g.id = p.org_id
+                                   where p.method = a.payment_method and p.voided_at is null and g.is_test = $1), 0)
+                       + coalesce((select sum(case when v.kind = 'IN' then v.amount_tiyin else -v.amount_tiyin end) from customer_advances v
+                                   where v.method = a.payment_method and v.voided_at is null and v.is_test = $1), 0))::bigint s
            from finance_accounts a),
        ent as (
          select a.code,
@@ -86,15 +88,26 @@ export async function getFinance(ctx: Ctx, range: { from: string; to: string }, 
          join finance_accounts a on a.payment_method = p.method
         where p.voided_at is null and g.is_test = $1 and p.paid_on between $2::date and $3::date
         order by p.paid_on desc, p.created_at desc limit $4`, [isTest, range.from, range.to, limit]);
+    // 054: advances in (and refunds out) are money of the boxes too
+    const adv = await db.query(
+      `select v.id, v.kind, g.name as org_name, v.org_id, a.code as account, v.amount_tiyin, to_char(v.paid_on, 'YYYY-MM-DD') as d
+         from customer_advances v join organizations g on g.id = v.org_id join finance_accounts a on a.payment_method = v.method
+        where v.voided_at is null and v.is_test = $1 and v.paid_on between $2::date and $3::date order by v.paid_on desc limit $4`, [isTest, range.from, range.to, limit]);
 
     const entries: Entry[] = ent.rows.map((r) => ({
       id: String(r.id), kind: r.kind, account: r.account, toAccount: r.to_account ?? null, categoryId: r.category_id ?? null, categoryName: r.category_name ?? null,
       amountTiyin: Number(r.amount_tiyin), date: r.d, note: r.note ?? null, by: r.by ?? null, createdAt: r.created_at,
       voidedAt: r.voided_at ?? null, voidReason: r.void_reason ?? null, voidedBy: r.voided_by ?? null,
     }));
-    const payments: PaymentIncome[] = pay.rows.map((r) => ({
-      id: r.id, orderId: r.order_id, orderCode: orderCode(r.order_prefix, r.org_number), orgName: r.org_name, account: r.account, amountTiyin: Number(r.amount_tiyin), date: r.d,
-    }));
+    const payments: PaymentIncome[] = [
+      ...pay.rows.map((r) => ({
+        id: r.id, orderId: r.order_id, orderCode: orderCode(r.order_prefix, r.org_number), orgName: r.org_name, account: r.account, amountTiyin: Number(r.amount_tiyin), date: r.d,
+      })),
+      ...adv.rows.map((r) => ({
+        id: "a" + r.id, orderId: "", orderCode: "", orgName: r.org_name, account: r.account, amountTiyin: r.kind === "IN" ? Number(r.amount_tiyin) : -Number(r.amount_tiyin), date: r.d,
+        advance: r.kind as "IN" | "REFUND", orgId: r.org_id as string,
+      })),
+    ].sort((x, y) => (x.date < y.date ? 1 : x.date > y.date ? -1 : 0));
     const active = entries.filter((e) => !e.voidedAt);
     const paymentsTiyin = payments.reduce((s, p) => s + p.amountTiyin, 0);
     const otherIncomeTiyin = active.filter((e) => e.kind === "INCOME").reduce((s, e) => s + e.amountTiyin, 0);
@@ -212,8 +225,12 @@ export async function financeReport(ctx: Ctx, range: ReportRange): Promise<Finan
   return withContext(ctx, async (db) => {
     const rows = (await db.query(
       `with p as (select generate_series(date_trunc($4, $2::date::timestamp), date_trunc($4, $3::date::timestamp), ('1 ' || $4)::interval) as start),
-            pay as (select date_trunc($4, p.paid_on::timestamp) b, sum(p.amount_tiyin) s from payments p join organizations g on g.id = p.org_id
-                     where p.voided_at is null and g.is_test = $1 and p.paid_on between $2::date and $3::date group by 1),
+            pay as (select b, sum(s) s from (
+                      select date_trunc($4, p.paid_on::timestamp) b, p.amount_tiyin s from payments p join organizations g on g.id = p.org_id
+                       where p.voided_at is null and g.is_test = $1 and p.method <> 'ADVANCE' and p.paid_on between $2::date and $3::date
+                      union all -- 054: an advance is money in when paid, a refund money out; «from the advance» is not new money
+                      select date_trunc($4, v.paid_on::timestamp), case when v.kind = 'IN' then v.amount_tiyin else -v.amount_tiyin end from customer_advances v
+                       where v.voided_at is null and v.is_test = $1 and v.paid_on between $2::date and $3::date) x group by 1),
             ent as (select date_trunc($4, e.entry_date::timestamp) b,
                            sum(e.amount_tiyin) filter (where e.kind = 'INCOME') inc, sum(e.amount_tiyin) filter (where e.kind = 'EXPENSE') exp
                       from finance_entries e where e.voided_at is null and e.is_test = $1 and e.kind in ('INCOME', 'EXPENSE')

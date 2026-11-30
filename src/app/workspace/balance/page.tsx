@@ -3,6 +3,7 @@ import OrdersTable from "@/components/OrdersTable";
 import { requireWorkspace } from "@/lib/auth/server";
 import { listOrders } from "@/lib/services/orders";
 import { listDebts } from "@/lib/services/payments";
+import { advanceLeft } from "@/lib/services/advances";
 import { formatUZS } from "@/lib/money";
 import { t } from "@/i18n";
 
@@ -12,6 +13,7 @@ export default async function BalancePage() {
   const s = await requireWorkspace();
   const ctx = { zone: "workspace" as const, userId: s.userId, orgId: s.activeOrgId };
   const [mine] = (await listDebts(ctx)).filter((d) => d.orgId === s.activeOrgId);
+  const adv = await advanceLeft(ctx, s.activeOrgId); // 054
   const open = await listOrders(ctx, { orgId: s.activeOrgId, onlyOpen: true, limit: 5000 }); // review 27.11.2026: every unpaid order, not only the newest 200
   return (
     <>
@@ -22,6 +24,7 @@ export default async function BalancePage() {
         <div className="card"><div className="muted small">{t("debts.paid")}</div><div className="total">{formatUZS(mine?.paidTiyin ?? 0)}</div></div>
         <div className="card"><div className="muted small">{t("debts.remaining")}</div><div className={`total${(mine?.remainingTiyin ?? 0) > 0 ? " owed" : ""}`}>{formatUZS(mine?.remainingTiyin ?? 0)}</div></div>
       </div>
+      {adv > 0 && <div className="alert ok adv-banner" role="status">{t("adv.customer", { sum: formatUZS(adv) })}</div>}
       <h2 style={{ marginTop: 20 }}>{t("debts.myOrders")}</h2>
       {open.length ? <OrdersTable rows={open} base="/workspace/orders" /> : <div className="card muted">{t("debts.empty")}</div>}
     </>

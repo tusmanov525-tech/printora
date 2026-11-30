@@ -8,6 +8,9 @@ import { listOrders, pageOrders } from "@/lib/services/orders";
 import Pager from "@/components/Pager";
 import DiscountEditor from "./DiscountEditor";
 import CreditEditor from "./CreditEditor";
+import AdvancePanel from "./AdvancePanel";
+import { advanceLeft, listAdvances } from "@/lib/services/advances";
+import { todayYmd } from "@/lib/services/finance";
 import { creditInfo } from "@/lib/services/creditLimit";
 import { getOrgDiscount } from "@/lib/services/orders";
 import { hasPermission } from "@/lib/auth/permissions";
@@ -46,6 +49,8 @@ export default async function CustomerPage({ params, searchParams }: { params: P
       <div className="split">
         <div>
           <DiscountEditor orgId={id} pct={discount} canEdit={hasPermission(s, "prices.manage")} />
+          <AdvancePanel orgId={id} left={await advanceLeft(ctx, id)} rows={await listAdvances(ctx, id)} today={todayYmd()}
+            canManage={hasPermission(s, "payments.manage")} canVoid={hasPermission(s, "payments.delete")} />
           <CreditEditor orgId={id} info={await creditInfo(ctx, id)} canEdit={hasPermission(s, "prices.manage")} />
           <h2>{t("admin.customers.history")}</h2>
           <OrdersTable rows={orders} base="/internal/orders" showOrg />

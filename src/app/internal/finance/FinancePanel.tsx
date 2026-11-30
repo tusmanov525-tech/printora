@@ -136,7 +136,9 @@ export default function FinancePanel({ data, tab, canManage, canDelete = canMana
   type Row = { key: string; date: string; who: React.ReactNode; account: AccountCode; amount: number; entry?: Entry };
   const incomeRows: Row[] = [
     ...data.payments.map((p) => ({ key: "p" + p.id, date: p.date, account: p.account, amount: p.amountTiyin,
-      who: <><span className="badge ok">{t("fin.customerPayment")}</span> <Link href={`/internal/orders/${p.orderId}`}>{p.orderCode}</Link> · {p.orgName}</> })),
+      who: p.advance
+        ? <><span className={`badge ${p.advance === "IN" ? "ok" : "warn"}`}>{t(p.advance === "IN" ? "adv.finIn" : "adv.finRefund")}</span> <Link href={`/internal/customers/${p.orgId}`}>{p.orgName}</Link></>
+        : <><span className="badge ok">{t("fin.customerPayment")}</span> <Link href={`/internal/orders/${p.orderId}`}>{p.orderCode}</Link> · {p.orgName}</> })),
     ...incomes.map((e) => ({ key: "e" + e.id, date: e.date, account: e.account, amount: e.amountTiyin, entry: e,
       who: <><span className="badge">{e.categoryName}</span>{e.note ? <> · {e.note}</> : null}</> })),
   ].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
