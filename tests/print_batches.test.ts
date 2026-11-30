@@ -72,3 +72,13 @@ describe("print batches", () => {
     expect(a).toBeTruthy();
   });
 });
+
+describe("production queue: test and real orders never mix (30.11.2026)", () => {
+  it("in local test mode the queue shows only test orders; in normal mode only real ones", async () => {
+    const { getProductionQueue } = await import("@/lib/services/production");
+    const a = await confirmed(A(), f.orgA, 2); // fixtures are test data
+    expect((await getProductionQueue(I())).waiting.some((o) => o.id === a)).toBe(true);
+    vi.stubEnv("PRINTORA_LOCAL_TEST_MODE", "0");
+    expect((await getProductionQueue(I())).waiting.some((o) => o.id === a)).toBe(false);
+  });
+});

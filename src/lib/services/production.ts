@@ -1,5 +1,6 @@
 import { withContext, type Ctx } from "@/lib/db";
 import { orderCode } from "@/lib/orderNumber";
+import { localTestMode } from "@/lib/testMode";
 
 /**
  * Production queue (PO 14.11.2026: "Ishlab chiqarish navbati") for the print shop: orders waiting for printing
@@ -27,8 +28,8 @@ export async function getProductionQueue(ctx: Ctx): Promise<{ waiting: QueueOrde
       `select o.id, o.org_number, g.order_prefix, g.name as org_name, o.status, o.created_at, o.note, to_char(o.due_date, 'YYYY-MM-DD') as due,
               coalesce((select max(e.changed_at) from order_status_events e where e.order_id = o.id and e.to_status = o.status), o.updated_at) as since
          from orders o join organizations g on g.id = o.org_id
-        where o.status in ('CONFIRMED', 'PRINTING')
-        order by o.due_date nulls last, since, o.created_at`); // 042: the nearest due date first
+        where o.status in ('CONFIRMED', 'PRINTING') and g.is_test = $1 -- 30.11.2026: test and real orders never mix (like every other list)
+        order by o.due_date nulls last, since, o.created_at`, [localTestMode()]); // 042: the nearest due date first
     const ids = o.rows.map((r) => r.id as string);
     const items = ids.length ? (await db.query(
       "select order_id, book_id, title_snapshot, quantity, paper_name, format_code from order_items where order_id = any($1::uuid[]) order by title_snapshot", [ids])).rows : [];
