@@ -79,7 +79,7 @@ export default async function StatementPage({ params, searchParams }: { params: 
           </div>
         </section>
 
-        <table className="inv-table stmt-table">
+        <div className="stmt-scroll"><table className="inv-table stmt-table">
           <thead><tr><th>{t("stmt.date")}</th><th>{t("stmt.what")}</th><th className="num">{t("stmt.billed")}</th><th className="num">{t("stmt.paid")}</th><th className="num">{t("stmt.balance")}</th></tr></thead>
           <tbody>
             <tr className="stmt-open"><td>{formatDate(st.from)}</td><td>{t("stmt.opening")}</td><td /><td /><td className="num">{formatUZS(st.openingTiyin)}</td></tr>
@@ -98,7 +98,7 @@ export default async function StatementPage({ params, searchParams }: { params: 
             <tr><td colSpan={2}>{t("stmt.turnover")}</td><td className="num">{formatUZS(st.billedTiyin)}</td><td className="num">{formatUZS(st.paidTiyin)}</td><td /></tr>
             <tr className="inv-due"><td colSpan={4}>{st.closingTiyin >= 0 ? t("stmt.closing", { d: formatDate(st.to) }) : t("stmt.closingOver", { d: formatDate(st.to) })}</td><td className="num">{formatUZS(Math.abs(st.closingTiyin))}</td></tr>
           </tfoot>
-        </table>
+        </table></div>
         <p className="small muted">{t("stmt.rule")}</p>
         <footer className="inv-sign stmt-sign">
           <div>{t("stmt.signPrintora")}: <span className="inv-blank" /><div className="small">{COMPANY.director}</div></div>

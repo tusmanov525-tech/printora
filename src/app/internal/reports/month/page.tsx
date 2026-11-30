@@ -28,7 +28,7 @@ export default async function MonthSummaryPage({ searchParams }: { searchParams:
           {next <= today.slice(0, 7) && <Link className="btn secondary small" href={`?m=${next}`}>{monthLabel(next)} →</Link>}
         </div>
       </div>
-      <section className="kpis kpis-4">
+      <section className="kpis kpis-4 month-kpis">
         <div className="kpi"><span className="kpi-label">{t("month.kSales")}</span><span className="kpi-value sm">{formatUZS(r.salesTiyin)}</span>{arrow(r.salesTiyin, r.prevSalesTiyin)}</div>
         <div className="kpi"><span className="kpi-label">{t("month.kProfit")}{r.marginPct != null ? ` · ${r.marginPct}%` : ""}</span><span className={`kpi-value sm${r.profitTiyin < 0 ? " owed" : ""}`}>{formatUZS(r.profitTiyin)}</span>{arrow(r.profitTiyin, r.prevProfitTiyin)}</div>
         <div className="kpi"><span className="kpi-label">{t("month.kOrders")}</span><span className="kpi-value">{r.orders}</span><span className="small muted">{t("month.copies", { n: r.copies })}</span></div>

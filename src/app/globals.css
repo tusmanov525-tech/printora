@@ -1220,3 +1220,16 @@ a.lp-contact:hover { border-color: var(--primary); }
 tr.pc-loss td { background: #fff7f7; }
 tr.pc-low td { background: #fffbeb; }
 .pc-suggest { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+/* review 30.11.2026: phone width — long sums in «Oy yakuni», the statement table scrolls inside its card */
+.month-kpis .kpi { min-width: 0; }
+@media (max-width: 520px) { .month-kpis { grid-template-columns: 1fr; } }
+.stmt-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+@media (max-width: 520px) { .stmt-table { font-size: 12px; } .stmt-table th, .stmt-table td { padding: 5px 6px; } }
+@media print { .stmt-scroll { overflow: visible; } }
+/* review 30.11.2026: on a phone a long sum in a 2-column KPI row wraps instead of pushing the page wider */
+.kpis > .kpi { min-width: 0; }
+.kpis .kpi-value.sm { overflow-wrap: anywhere; }
+.kpi-hero > .kpi-big { min-width: 0; }
+.kpi-hero .kpi-mid { overflow-wrap: anywhere; }
+@media (max-width: 520px) { .kpi-hero > .kpi-big:first-child { grid-column: 1 / -1; } .kpi-big-value { font-size: 26px; } .kpi-hero .kpi-mid { font-size: 17px; } .kpi-big { padding: 14px; } }

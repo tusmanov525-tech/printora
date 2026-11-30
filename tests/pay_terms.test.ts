@@ -101,3 +101,17 @@ describe("pay terms", () => {
       "insert into orders(org_id, total_tiyin, created_by, placed_via, pay_term, credit_pct, pay_days) values ($1, 0, $2, 'PRINTORA', 'CREDIT', 8, 7)", [f.orgA, f.admin]))).rejects.toThrow(/trusted/);
   });
 });
+
+describe("review 30.11.2026: discount and nasiya together", () => {
+  it("the discount shown is list − fast price, never negative; nasiya is added on top of the discounted price", async () => {
+    await asMigrator("update organizations set discount_pct = 7 where id = $1", [f.orgA]);
+    const { id } = await order("CREDIT");
+    const o = (await getOrder(A(), id))!;
+    const it = o.items[0];
+    const fast = Math.round(((it.listUnitTiyin ?? 0) * 93) / 100 / 100) * 100;
+    expect(it.unitTiyin).toBe(creditUnit(fast, 8));
+    expect(o.savedTiyin).toBe(((it.listUnitTiyin ?? 0) - fast) * 3);
+    expect(o.savedTiyin).toBeGreaterThan(0);
+    await asMigrator("update organizations set discount_pct = 0 where id = $1", [f.orgA]);
+  });
+});

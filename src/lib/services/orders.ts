@@ -394,7 +394,8 @@ export async function getOrder(ctx: Ctx, id: string) {
       // 045: how it reaches the customer
       deliveryMethod: (x.delivery_method as "PRINTORA" | "TAXI" | null) ?? null,
       dispatch: x.dispatched_at ? { at: x.dispatched_at as Date, courier: (x.courier_name as string) ?? null, taxiPhone: (x.taxi_phone as string) ?? null, taxiCar: (x.taxi_car as string) ?? null } : null,
-      savedTiyin: items.rows.reduce((s, i) => s + (i.list_unit_tiyin != null ? (Number(i.list_unit_tiyin) - Number(i.unit_price_tiyin)) * i.quantity : 0), 0),
+      // review 30.11.2026: with the nasiya surcharge (048) the line is above the discounted price — the discount is list − fast price
+      savedTiyin: items.rows.reduce((s, i) => s + (i.list_unit_tiyin != null ? (Number(i.list_unit_tiyin) - Number(i.fast_unit_tiyin ?? i.unit_price_tiyin)) * i.quantity : 0), 0),
       delivery: dl(x.delivery_name, x.delivery_phone, x.delivery_address),
       deliveryHistory: dev.rows.map((e) => ({
         before: dl(e.old_name, e.old_phone, e.old_address), after: dl(e.new_name, e.new_phone, e.new_address),
