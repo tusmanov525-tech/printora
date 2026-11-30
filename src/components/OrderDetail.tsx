@@ -54,7 +54,10 @@ export default function OrderDetail({ order, back, created, showOrg, actions, pa
                   </tr>
                 ))}
               </tbody>
-              <tfoot><tr><td colSpan={3}>{t("orders.total")}</td><td className="num">{formatUZS(order.totalTiyin)}</td></tr></tfoot>
+              <tfoot>
+                {order.discountPct > 0 && <tr className="discount-row-t"><td colSpan={3}>{t("discount.applied", { p: order.discountPct })}</td><td className="num ok-text">−{formatUZS(order.savedTiyin)}</td></tr>}
+                <tr><td colSpan={3}>{t("orders.total")}</td><td className="num">{formatUZS(order.totalTiyin)}</td></tr>
+              </tfoot>
             </table>
           </div>
           {order.receipt && (

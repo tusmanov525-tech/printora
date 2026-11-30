@@ -158,7 +158,7 @@ export async function changeOrderStatus(ctx: Ctx, id: string, input: StatusInput
 export async function placeOrder(ctx: Ctx, orgId: string, input: OrderInput): Promise<{ id: string; code: string; orgNumber: number; totalTiyin: number }> {
   if (ctx.zone === "workspace" && ctx.orgId !== orgId) throw new Error("workspace order must target the active organisation");
   return withContext(ctx, async (db) => {
-    const org = await db.query("select id, order_prefix, is_test from organizations where id = $1 and status = 'ACTIVE'", [orgId]);
+    const org = await db.query("select id, order_prefix, is_test, discount_pct from organizations where id = $1 and status = 'ACTIVE'", [orgId]);
     if (!org.rowCount) throw new OrderError("org_unavailable", "Mijoz topilmadi yoki faol emas");
     // PO 2026-11-09: a test account cannot place an order for a real organisation and vice versa
     // (the database refuses it too — orders_test_data_separation)
@@ -189,6 +189,7 @@ export async function placeOrder(ctx: Ctx, orgId: string, input: OrderInput): Pr
     const papers = (await db.query("select id, name, surcharge_per_page_tiyin, is_default, is_active, format_id from paper_types")).rows
       .filter((p) => p.is_active && formats.get(p.format_id)?.is_active);
     const def = papers.find((p) => p.is_default && formats.get(p.format_id)?.is_default) ?? null;
+    const disc = Number(org.rows[0].discount_pct ?? 0);
     const lines = input.items.map((i) => {
       const b = byId.get(i.bookId)!;
       let paper = i.paperTypeId ? papers.find((p) => p.id === i.paperTypeId) : papers.find((p) => p.id === b.paper_type_id) ?? def;
@@ -199,26 +200,28 @@ export async function placeOrder(ctx: Ctx, orgId: string, input: OrderInput): Pr
       const pct = fmt ? Number(fmt.price_pct) : 100;
       // 028: the format's cover (A4 → A3 muqova, A5 → A4 muqova) at today's calculator price
       const cover = fmt?.cover_price != null ? BigInt(fmt.cover_price) : 0n;
-      const unit = BigInt(Math.round((Number(b.price_tiyin) * pct) / 100 / 100) * 100) + surcharge + cover;
-      return { bookId: i.bookId, title: b.title as string, unit, qty: i.quantity, total: unit * BigInt(i.quantity),
+      const list = BigInt(Math.round((Number(b.price_tiyin) * pct) / 100 / 100) * 100) + surcharge + cover;
+      // 044 (PO 30.11.2026): the customer's own discount, on the whole line price, rounded to whole so‘m
+      const unit = disc > 0 ? BigInt(Math.round((Number(list) * (100 - disc)) / 100 / 100) * 100) : list;
+      return { bookId: i.bookId, title: b.title as string, unit, list: disc > 0 ? list : null, qty: i.quantity, total: unit * BigInt(i.quantity),
         paperId: paper?.id ?? null, paperName: (paper?.name as string) ?? null, surcharge, formatCode: (fmt?.code as string) ?? null, formatPct: fmt ? pct : null,
         coverName: cover > 0n ? ((fmt?.cover_name as string) ?? null) : null, cover };
     });
     const total = lines.reduce((s, l) => s + l.total, 0n);
 
     const o = await db.query(
-      `insert into orders(org_id, total_tiyin, note, created_by, placed_via, delivery_name, delivery_phone, delivery_address, due_date)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9::date) returning id, org_number`,
+      `insert into orders(org_id, total_tiyin, note, created_by, placed_via, delivery_name, delivery_phone, delivery_address, due_date, discount_pct)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9::date,$10) returning id, org_number`,
       [orgId, total.toString(), input.note, ctx.userId, ctx.zone === "internal" ? "PRINTORA" : "WORKSPACE",
-        input.delivery?.name ?? null, input.delivery?.phone ?? null, input.delivery?.address ?? null, input.dueDate ?? null],
+        input.delivery?.name ?? null, input.delivery?.phone ?? null, input.delivery?.address ?? null, input.dueDate ?? null, disc],
     );
     const { id, org_number: orgNumber } = o.rows[0]; // D-66: assigned by the database (per organisation)
     const code = orderCode(org.rows[0].order_prefix, orgNumber);
     for (const l of lines) {
       await db.query(
-        `insert into order_items(order_id, org_id, book_id, title_snapshot, unit_price_tiyin, quantity, line_total_tiyin, paper_type_id, paper_name, paper_surcharge_tiyin, format_code, format_pct, cover_name, cover_tiyin)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
-        [id, orgId, l.bookId, l.title, l.unit.toString(), l.qty, l.total.toString(), l.paperId, l.paperName, l.surcharge.toString(), l.formatCode, l.formatPct, l.coverName, l.cover.toString()],
+        `insert into order_items(order_id, org_id, book_id, title_snapshot, unit_price_tiyin, quantity, line_total_tiyin, paper_type_id, paper_name, paper_surcharge_tiyin, format_code, format_pct, cover_name, cover_tiyin, list_unit_tiyin)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+        [id, orgId, l.bookId, l.title, l.unit.toString(), l.qty, l.total.toString(), l.paperId, l.paperName, l.surcharge.toString(), l.formatCode, l.formatPct, l.coverName, l.cover.toString(), l.list?.toString() ?? null],
       );
     }
     await audit(db, {
@@ -311,7 +314,7 @@ export async function getOrder(ctx: Ctx, id: string) {
     );
     if (!o.rowCount) return null;
     const items = await db.query(
-      "select book_id, title_snapshot, unit_price_tiyin, quantity, line_total_tiyin, paper_name, paper_surcharge_tiyin, format_code, format_pct, cover_name, cover_tiyin from order_items where order_id = $1 order by title_snapshot",
+      "select book_id, title_snapshot, unit_price_tiyin, quantity, line_total_tiyin, paper_name, paper_surcharge_tiyin, format_code, format_pct, cover_name, cover_tiyin, list_unit_tiyin from order_items where order_id = $1 order by title_snapshot",
       [id],
     );
     // Status history. Staff names are shown only inside PRINTORA (like `creator`, which RLS already hides from customers).
@@ -344,6 +347,8 @@ export async function getOrder(ctx: Ctx, id: string) {
     return {
       receipt,
       dueDate: (x.due_ymd as string) ?? null, // 042
+      discountPct: Number(x.discount_pct ?? 0), // 044
+      savedTiyin: items.rows.reduce((s, i) => s + (i.list_unit_tiyin != null ? (Number(i.list_unit_tiyin) - Number(i.unit_price_tiyin)) * i.quantity : 0), 0),
       delivery: dl(x.delivery_name, x.delivery_phone, x.delivery_address),
       deliveryHistory: dev.rows.map((e) => ({
         before: dl(e.old_name, e.old_phone, e.old_address), after: dl(e.new_name, e.new_phone, e.new_address),
@@ -357,7 +362,7 @@ export async function getOrder(ctx: Ctx, id: string) {
       items: items.rows.map((i) => ({ bookId: i.book_id as string, title: i.title_snapshot as string, unitTiyin: Number(i.unit_price_tiyin), quantity: i.quantity as number, totalTiyin: Number(i.line_total_tiyin),
         paperName: (i.paper_name as string) ?? null, paperSurchargeTiyin: Number(i.paper_surcharge_tiyin ?? 0),
         formatCode: (i.format_code as string) ?? null, formatPct: i.format_pct != null ? Number(i.format_pct) : null,
-        coverName: (i.cover_name as string) ?? null, coverTiyin: Number(i.cover_tiyin ?? 0) })),
+        coverName: (i.cover_name as string) ?? null, coverTiyin: Number(i.cover_tiyin ?? 0) , listUnitTiyin: i.list_unit_tiyin != null ? Number(i.list_unit_tiyin) : null })),
       history: ev.rows.map((e) => ({
         from: e.from_status as OrderStatus, to: e.to_status as OrderStatus, note: (e.note as string) ?? null,
         at: e.changed_at as Date, by: (e.changed_by_name as string) ?? null,
@@ -441,5 +446,19 @@ export async function setDueDate(ctx: Ctx, orderId: string, dueDate: string | nu
     await db.query("update orders set due_date = $2::date, updated_at = now() where id = $1", [orderId, dueDate]);
     await audit(db, { zone: "internal", actorUserId: ctx.userId, orgId: o.rows[0].org_id, action: "order.due_date", entity: "order", entityId: orderId,
       details: { from: o.rows[0].due_date ?? null, to: dueDate } });
+  });
+}
+
+/** 044 (PO 30.11.2026): a customer's own discount — read (both sides) and set (those who manage prices) */
+export const discountInput = z.object({ discountPct: z.coerce.number().min(0, "0 dan 50 gacha").max(50, "0 dan 50 gacha").transform((n) => Math.round(n * 100) / 100) });
+export async function getOrgDiscount(ctx: Ctx, orgId: string): Promise<number> {
+  return withContext(ctx, async (db) => Number((await db.query("select discount_pct from organizations where id = $1", [orgId])).rows[0]?.discount_pct ?? 0));
+}
+export async function setOrgDiscount(ctx: Ctx, orgId: string, pct: number): Promise<void> {
+  if (ctx.zone !== "internal") throw new OrderError("not_found", "Mijoz topilmadi");
+  await withContext(ctx, async (db) => {
+    const r = await db.query("update organizations set discount_pct = $2 where id = $1 returning (select discount_pct from organizations where id = $1) as old", [orgId, pct]);
+    if (!r.rowCount) throw new OrderError("not_found", "Mijoz topilmadi");
+    await audit(db, { zone: "internal", actorUserId: ctx.userId, orgId, action: "customer.discount", entity: "organization", entityId: orgId, details: { discount_pct: pct } });
   });
 }

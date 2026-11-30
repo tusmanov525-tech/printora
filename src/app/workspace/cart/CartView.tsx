@@ -20,7 +20,7 @@ interface Profile { name: string; phone: string; address: string }
  * Cart → checkout (presentation demo, PO 10.11.2026). The browser sends only book ids, quantities and
  * delivery details; the server takes prices from the database and assigns the order number (D-37, D-66).
  */
-export default function CartView({ orgId, books, papers: allPapers = [], formats = [], profile, reorder }: { orgId: string; books: B[]; papers?: P[]; formats?: F[]; profile: Profile; reorder?: { code: string; skipped: number } | null }) {
+export default function CartView({ orgId, books, papers: allPapers = [], formats = [], profile, reorder, discountPct = 0 }: { orgId: string; books: B[]; papers?: P[]; formats?: F[]; profile: Profile; reorder?: { code: string; skipped: number } | null; discountPct?: number }) {
   const fmts = formats.filter((f) => allPapers.some((p) => p.formatId === f.id)); // a format is offered only with its papers
   const papers = allPapers.filter((p) => fmts.some((f) => f.id === p.formatId));
   const cart = useCart(orgId);
@@ -49,7 +49,9 @@ export default function CartView({ orgId, books, papers: allPapers = [], formats
   const lines = Object.entries(cart).map(([id, q]) => ({ book: byId.get(id), id, q }));
   const available = lines.filter((l) => l.book);
   const missing = lines.filter((l) => !l.book);
-  const estimate = available.reduce((s, l) => s + unit(l.book!) * l.q, 0);
+  const listTotal = available.reduce((s, l) => s + unit(l.book!) * l.q, 0);
+  // 044: the customer's own discount (the server applies it per line, rounded; this is the estimate)
+  const estimate = discountPct > 0 ? available.reduce((s, l) => s + Math.round((unit(l.book!) * (100 - discountPct)) / 100 / 100) * 100 * l.q, 0) : listTotal;
   const copies = available.reduce((s, l) => s + l.q, 0);
 
   async function submit(e: React.FormEvent) {
@@ -94,6 +96,7 @@ export default function CartView({ orgId, books, papers: allPapers = [], formats
           {available.map(({ book, id, q }) => <li key={id}><span>{book!.title.replace(/\s*\(TEST\)$/, "")}{paperOf(book!) && papers.length > 1 ? ` (${fmts.length > 1 ? fmtOf(paperOf(book!))?.code + ", " : ""}${paperOf(book!)!.name})` : ""} × {q}</span><span className="num">{formatUZS(unit(book!) * q)}</span></li>)}
         </ul>
       )}
+      {discountPct > 0 && <div className="sum-row ok-text"><span>{t("discount.applied", { p: discountPct })}</span><span>−{formatUZS(listTotal - estimate)}</span></div>}
       <div className="sum-row total-row"><span>{t("store.checkout.total")}</span><span className="total">{formatUZS(estimate)}</span></div>
       <p className="small muted">{t("cart.priceNote")}</p>
       {step === "cart"

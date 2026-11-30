@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { getOrgDiscount } from "@/lib/services/orders";
 import BookCard from "@/components/BookCard";
 import Icon from "@/components/Icon";
 import { requireWorkspace } from "@/lib/auth/server";
@@ -15,6 +16,7 @@ export default async function StoreHome() {
   const s = await requireWorkspace();
   const ctx = { zone: "workspace" as const, userId: s.userId, orgId: s.activeOrgId };
   const { books, subjects } = await listCatalog(ctx, {});
+  const discount = await getOrgDiscount(ctx, s.activeOrgId); // 044
   const top = await customerTopBookIds(ctx, 6);
   const byId = new Map(books.map((b) => [b.id, b]));
   // recommended: what this customer orders most, topped up with other catalogue books
@@ -28,6 +30,7 @@ export default async function StoreHome() {
   for (const b of books) counts.set(b.subject, (counts.get(b.subject) ?? 0) + 1);
   return (
     <>
+      {discount > 0 && <div className="alert ok discount-banner" role="status">{t("discount.banner", { p: discount })}</div>}
       <section className="hero">
         <div className="hero-hello">{t("store.hello")}</div>
         <div className="hero-sub">{t("store.helloSub")}</div>

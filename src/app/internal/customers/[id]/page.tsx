@@ -6,6 +6,9 @@ import { requireInternal } from "@/lib/auth/server";
 import { getCustomer } from "@/lib/services/customers";
 import { listOrders, pageOrders } from "@/lib/services/orders";
 import Pager from "@/components/Pager";
+import DiscountEditor from "./DiscountEditor";
+import { getOrgDiscount } from "@/lib/services/orders";
+import { hasPermission } from "@/lib/auth/permissions";
 import { formatUZS } from "@/lib/money";
 import { formatDate } from "@/lib/date";
 import { formatPhone } from "@/lib/phone";
@@ -24,6 +27,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
   const pg = await pageOrders(ctx, { orgId: id, page: Number((await searchParams).page) || 1 });
   const orders = pg.rows;
   const debt = (await listOrders(ctx, { orgId: id, onlyOpen: true, limit: 5000 })).reduce((a, o) => a + o.remainingTiyin, 0);
+  const discount = await getOrgDiscount(ctx, id); // 044
   return (
     <>
       <p className="small back-link"><Link href="/internal/customers">← {t("admin.customers.back")}</Link></p>
@@ -38,6 +42,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
       </section>
       <div className="split">
         <div>
+          <DiscountEditor orgId={id} pct={discount} canEdit={hasPermission(s, "prices.manage")} />
           <h2>{t("admin.customers.history")}</h2>
           <OrdersTable rows={orders} base="/internal/orders" showOrg />
           <Pager page={pg.page} pages={pg.pages} href={(n) => `/internal/customers/${id}${n > 1 ? `?page=${n}` : ""}`} />

@@ -17,7 +17,7 @@ describe("customer places an order", () => {
     expect(r.totalTiyin).toBe(3 * 3500000);
     const o = await getOrder(A(), r.id);
     expect(o).toMatchObject({ status: "NEW", placedVia: "WORKSPACE", note: "Tezroq", orgName: "Org A", creator: "Owner A" });
-    expect(o!.items).toEqual([{ bookId: f.book1, title: "Book 1", unitTiyin: 3500000, quantity: 3, totalTiyin: 10500000, paperName: null, paperSurchargeTiyin: 0, formatCode: null, formatPct: null, coverName: null, coverTiyin: 0 }]); // 026: no paper types yet → no paper
+    expect(o!.items).toEqual([{ bookId: f.book1, title: "Book 1", unitTiyin: 3500000, quantity: 3, totalTiyin: 10500000, paperName: null, paperSurchargeTiyin: 0, formatCode: null, formatPct: null, coverName: null, coverTiyin: 0, listUnitTiyin: null }]); // 026: no paper types yet → no paper
     const a = await withContext(I(), (db) => db.query("select action, org_id from audit_log where entity_id = $1", [r.id]));
     expect(a.rows).toEqual([{ action: "order.create", org_id: f.orgA }]);
   });

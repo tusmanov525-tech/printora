@@ -1103,3 +1103,8 @@ a.lp-contact:hover { border-color: var(--primary); }
 .fb-bar-fill { display: block; height: 100%; background: #f5a623; }
 .fb-bar-fill.r1, .fb-bar-fill.r2 { background: var(--danger); }
 .fb-bar-n { text-align: right; font-weight: 600; }
+/* 044 (PO 30.11.2026): a customer's own discount */
+.discount-card { margin-bottom: 16px; }
+.discount-row { display: flex; align-items: center; gap: 8px; }
+.discount-row input { width: 90px; text-align: right; }
+.discount-banner { margin-bottom: 14px; }

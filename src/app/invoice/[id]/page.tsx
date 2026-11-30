@@ -109,6 +109,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
               ))}
             </tbody>
             <tfoot>
+              {order.discountPct > 0 && <tr><td colSpan={4}>{t("discount.applied", { p: order.discountPct })}</td><td className="num">−{formatUZS(order.savedTiyin)}</td></tr>}
               <tr><td colSpan={4}>{t("orders.total")}{COMPANY.vatPayer ? "" : ` (${t("invoice.noVat")})`}</td><td className="num">{formatUZS(order.totalTiyin)}</td></tr>
               {paidTiyin > 0 && <tr className="inv-paid"><td colSpan={4}>{t("payments.paid")}</td><td className="num">−{formatUZS(paidTiyin)}</td></tr>}
               <tr className="inv-due"><td colSpan={4}>{t("invoice.due")}</td><td className="num">{formatUZS(cancelled ? 0 : due)}</td></tr>

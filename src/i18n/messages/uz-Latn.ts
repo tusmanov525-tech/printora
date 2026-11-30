@@ -327,6 +327,10 @@ const uzLatn = {
       done: "✅ {who} ishni bajardi — tasdiqlang:\n{what}",
     },
   },
+  discount: {
+    title: "Shaxsiy chegirma", hint: "Doimiy mijoz uchun: shu foiz uning yangi buyurtmalariga o‘zi qo‘llanadi (0 — chegirma yo‘q, ko‘pi bilan 50%). Berilgan buyurtmalar o‘zgarmaydi.",
+    applied: "Shaxsiy chegirma {p}%", banner: "🎁 Sizga doimiy {p}% chegirma — u har bir buyurtmangizga o‘zi qo‘llanadi.",
+  },
   feedback: {
     title: "Mijoz bahosi", ask: "Buyurtmangiz sizga yoqdimi?", yours: "Sizning bahoyingiz", starN: "{n} yulduz",
     word: { 1: "Juda yomon", 2: "Yomon", 3: "O‘rtacha", 4: "Yaxshi", 5: "A’lo" }, via: { SITE: "saytdan", TELEGRAM: "Telegram’dan" },
