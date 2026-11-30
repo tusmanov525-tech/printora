@@ -89,7 +89,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
 
       {/* PO 30.11.2026: «Oy yakuni» */}
       <p className="report-links"><Link className="btn secondary" href="/internal/reports/month">📊 {t("month.open")}</Link>
-        <Link className="btn secondary" href="/internal/reports/prices">🏷️ {t("pc.open")}</Link></p>
+        <Link className="btn secondary" href="/internal/reports/prices">🏷️ {t("pc.open")}</Link>
+        <Link className="btn secondary" href="/internal/reports/speed">⏱️ {t("speed.open")}</Link></p>
       <div className="staff-tabs report-tabs" role="tablist">
         {views.filter((x) => x.ok).map((x) => (
           <Link key={x.v} role="tab" aria-selected={view === x.v} className={`tab-btn${view === x.v ? " active" : ""}`} href={qs(range.from, range.to, range.group, x.v)}>

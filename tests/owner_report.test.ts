@@ -61,9 +61,12 @@ describe("the Owner's daily report", () => {
     expect(await runOwnerReport({ date: today, time: "20:59" })).toBeNull(); // not its time yet
     expect(sent).toHaveLength(0);
     expect(await runOwnerReport({ date: today, time: "21:00" })).toEqual({ recipients: 1, failed: 0 });
-    expect(sent.map((s) => String(s.chat_id))).toEqual(["700"]);
+    // (on the 1st of a month the «Oy yakuni» goes right after it, to the same chat)
+    const daily = today.endsWith("-01") ? 2 : 1;
+    expect([...new Set(sent.map((s) => String(s.chat_id)))]).toEqual(["700"]);
+    expect(sent).toHaveLength(daily);
     expect(await runOwnerReport({ date: today, time: "21:15" })).toBeNull(); // never twice the same day
-    expect(sent).toHaveLength(1);
+    expect(sent).toHaveLength(daily);
     expect((await getOwnerReportSettings(O())).lastSent).toBe(today);
   });
 

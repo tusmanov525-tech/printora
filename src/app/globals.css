@@ -1314,3 +1314,6 @@ tr.att-late td { background: #fff7f7; }
 .po-items li { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: center; }
 .po-receive { display: inline-flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .po-tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+/* 060 (PO 1.12.2026): when it will be ready */
+.eta-line { color: #0369a1; margin: 4px 0; }

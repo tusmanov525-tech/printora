@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { formatUZS } from "@/lib/money";
 import { payFromAdvance } from "@/lib/services/advances";
+import { addWorkdays, etaDays, etaInputsDb } from "@/lib/services/eta";
 import { withContext, type Ctx } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { takePaperForOrder } from "@/lib/services/paperOut";
@@ -156,6 +157,12 @@ export async function changeOrderStatus(ctx: Ctx, id: string, input: StatusInput
     });
     // 029 (PO 19.11.2026): printing starts → the paper leaves the warehouse; a problem there never stops the order
     let warnings: string[] = [];
+    // 060 (PO 1.12.2026): confirmed → the estimated ready day (the queue already holds this order now)
+    if (input.to === "CONFIRMED") {
+      const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tashkent" }).format(new Date());
+      const inp = await etaInputsDb(db, ctx);
+      await db.query("update orders set eta_date = $2::date where id = $1", [id, addWorkdays(today, etaDays(inp, 0, true))]);
+    }
     // 054 (PO 30.11.2026): confirmed → paid from the customer's advance, as much as it holds
     if (input.to === "CONFIRMED") {
       const used = await payFromAdvance(db, ctx, id);
@@ -350,7 +357,7 @@ export async function listOrders(ctx: Ctx, filter: OrderFilter = {}): Promise<Or
 export async function getOrder(ctx: Ctx, id: string) {
   return withContext(ctx, async (db) => {
     const o = await db.query(
-      `select o.*, to_char(o.due_date, 'YYYY-MM-DD') as due_ymd,
+      `select o.*, to_char(o.due_date, 'YYYY-MM-DD') as due_ymd, to_char(o.eta_date, 'YYYY-MM-DD') as eta_ymd,
               to_char((o.received_at at time zone 'Asia/Tashkent')::date + o.pay_days, 'YYYY-MM-DD') as pay_due_ymd, g.name as org_name, g.order_prefix, g.contact_phone as org_phone, g.address as org_address, u.full_name as creator
          from orders o join organizations g on g.id = o.org_id
          left join users u on u.id = o.created_by
@@ -392,6 +399,7 @@ export async function getOrder(ctx: Ctx, id: string) {
     return {
       receipt,
       dueDate: (x.due_ymd as string) ?? null, // 042
+      etaDate: (x.eta_ymd as string) ?? null, // 060
       discountPct: Number(x.discount_pct ?? 0), // 044
       // 048: «Tez to‘lov» / «Nasiya»; payDue = received + days (null until received)
       payTerm: (x.pay_term as "FAST" | "CREDIT" | null) ?? null, creditPct: Number(x.credit_pct ?? 0), payDays: (x.pay_days as number) ?? null,

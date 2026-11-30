@@ -327,7 +327,11 @@ export async function notifyOrder(ctx: Ctx, orderId: string, ev: OrderEvent): Pr
       ev.type === "created" ? t("telegram.msg.created", { code, org: x.org_name, total: formatUZS(total), url: `${baseUrl()}/internal/orders/${orderId}` })
       : ev.type === "received" ? t("telegram.msg.received", { code, org: x.org_name, name: ev.name, url: `${baseUrl()}/internal/orders/${orderId}` })
       : ev.type === "payment" ? t("telegram.msg.payment", { code, amount: formatUZS(ev.amountTiyin), remaining: formatUZS(remaining), url: `${baseUrl()}/workspace/orders/${orderId}` })
-      : t("telegram.msg.status", { code, status: t(`orders.statusLabels.${ev.status}`), extra: t(`telegram.msg.statusHint.${ev.status}`), url: `${baseUrl()}/workspace/orders/${orderId}` });
+      : t("telegram.msg.status", { code, status: t(`orders.statusLabels.${ev.status}`), url: `${baseUrl()}/workspace/orders/${orderId}`,
+          extra: t(`telegram.msg.statusHint.${ev.status}`) + (ev.status === "CONFIRMED" ? await (async () => { // 060: the estimated day
+            const d = await withContext(ctx, async (db) => (await db.query("select to_char(eta_date, 'DD.MM.YYYY') as d from orders where id = $1", [orderId])).rows[0]?.d).catch(() => null);
+            return d ? " " + t("eta.tg", { d }) : "";
+          })() : "") });
     await Promise.all(info.chats.map((c) => sendMessage(c, text)));
     // PO 30.11.2026 (043): after delivery the customer is asked to rate the order — one tap
     if (ev.type === "status" && ev.status === "DELIVERED" && !toStaff) {

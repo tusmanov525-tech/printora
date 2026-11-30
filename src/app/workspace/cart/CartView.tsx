@@ -8,6 +8,7 @@ import { Stepper } from "@/components/AddToCart";
 import { callApi } from "@/components/api";
 import { formatUZS } from "@/lib/money";
 import { t } from "@/i18n";
+import { addWorkdays, etaDays, type EtaInputs } from "@/lib/etaMath";
 
 interface B { id: string; title: string; subject: string; level: string | null; priceTiyin: number; pages: number | null; paperTypeId: string | null }
 /** 026: a paper type the customer may choose; perPageTiyin is added to the price for every page */
@@ -20,7 +21,7 @@ interface Profile { name: string; phone: string; address: string }
  * Cart → checkout (presentation demo, PO 10.11.2026). The browser sends only book ids, quantities and
  * delivery details; the server takes prices from the database and assigns the order number (D-37, D-66).
  */
-export default function CartView({ orgId, books, papers: allPapers = [], formats = [], profile, reorder, discountPct = 0, site }: { site?: { deliveryFreeFrom: number; creditMarkupPct: number; fastPayDays: number }; orgId: string; books: B[]; papers?: P[]; formats?: F[]; profile: Profile; reorder?: { code: string; skipped: number } | null; discountPct?: number }) {
+export default function CartView({ orgId, books, papers: allPapers = [], formats = [], profile, reorder, discountPct = 0, site, eta }: { eta?: EtaInputs; site?: { deliveryFreeFrom: number; creditMarkupPct: number; fastPayDays: number }; orgId: string; books: B[]; papers?: P[]; formats?: F[]; profile: Profile; reorder?: { code: string; skipped: number } | null; discountPct?: number }) {
   const fmts = formats.filter((f) => allPapers.some((p) => p.formatId === f.id)); // a format is offered only with its papers
   const papers = allPapers.filter((p) => fmts.some((f) => f.id === p.formatId));
   const cart = useCart(orgId);
@@ -116,6 +117,7 @@ export default function CartView({ orgId, books, papers: allPapers = [], formats
       )}
       <div className="sum-row total-row"><span>{t("store.checkout.total")}</span><span className="total">{formatUZS(shown)}</span></div>
       <p className="small muted">{t("cart.priceNote")}</p>
+      {eta && available.length > 0 && <p className="small eta-line">⏱️ {t("eta.cart", { d: addWorkdays(todayDate, etaDays(eta, copies, false)).split("-").reverse().join(".") })}</p>}
       {available.length > 0 && <p className={`small dlv-note ${copies >= deliveryFreeFrom ? "own" : "taxi"}`}>{copies >= deliveryFreeFrom ? "🚚 " + t("delivery2.cartOwn", { n: deliveryFreeFrom }) : "🚕 " + t("delivery2.cartTaxi", { n: deliveryFreeFrom })}</p>}
       {step === "cart"
         ? <button className="btn block big" disabled={!available.length} onClick={() => setStep("checkout")}>{t("store.checkout.go")}</button>

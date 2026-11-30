@@ -41,13 +41,16 @@ export async function todayActions(ctx: Ctx, date: string): Promise<TodayAction[
               o.dispatched_at
          from orders o join organizations g on g.id = o.org_id
         where g.is_test = $1 and o.status in ('NEW', 'CONFIRMED', 'PRINTING', 'READY')`, [isTest])).rows;
+    const pastEta = (await db.query(
+      `select g.order_prefix, o.org_number from orders o join organizations g on g.id = o.org_id
+        where g.is_test = $1 and o.status in ('CONFIRMED', 'PRINTING') and o.eta_date < $2::date and (o.due_date is null or o.due_date >= $2::date)`, [isTest, date])).rows;
     const debts = (await db.query(
       `select g.id, g.name, sum(o.total_tiyin - (select coalesce(sum(p.amount_tiyin), 0) from payments p where p.order_id = o.id and p.voided_at is null)) as owed
          from orders o join organizations g on g.id = o.org_id
         where g.is_test = $1 and o.status = any($2::text[]) and (o.created_at at time zone 'Asia/Tashkent')::date < $3::date - $4::int
         group by g.id, g.name having sum(o.total_tiyin - (select coalesce(sum(p.amount_tiyin), 0) from payments p where p.order_id = o.id and p.voided_at is null)) > 0
         order by 3 desc`, [isTest, DEBT_STATUSES, date, OLD_DEBT_DAYS])).rows;
-    return { orders, debts };
+    return { orders, debts, pastEta };
   });
   const code = (r: { order_prefix: string; org_number: number }) => orderCode(r.order_prefix, r.org_number);
   const days = (from: string) => Math.round((Date.parse(date + "T00:00:00Z") - Date.parse(from + "T00:00:00Z")) / 86400000);
@@ -59,6 +62,8 @@ export async function todayActions(ctx: Ctx, date: string): Promise<TodayAction[
   if (late.length) add("late", "⏰", { n: late.length, list: list(late.map(code)) }, "/internal/production");
   const soon = open.filter((o) => o.due && o.due >= date && o.due <= tomorrow);
   if (soon.length) add("soon", "🔜", { n: soon.length, list: list(soon.map(code)) }, "/internal/production");
+  // 1a. 060: past the day the customer was told (the due-date ones are counted above)
+  if (q.pastEta.length) add("eta", "⏱️", { n: q.pastEta.length, list: list(q.pastEta.map(code)) }, "/internal/production");
   // 1b. 056: customers' complaints without a decision
   const cmp = (await listComplaints(ctx, { openOnly: true }).catch(() => [])).filter((c) => c.status === "OPEN");
   if (cmp.length) add("complaint", "⚠️", { n: cmp.length, list: list(cmp.map((c) => `${c.orgName} (${c.orderCode})`), 2) }, "/internal/complaints");

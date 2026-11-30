@@ -37,6 +37,8 @@ export default function OrderDetail({ order, back, created, showOrg, actions, pa
         </div>
       )}
       <div className="page-head"><div><h1>{t("orders.detail", { n: order.code })}</h1><div className="muted small">{formatDateTime(order.createdAt)}</div>
+        {/* 060 (PO 1.12.2026): the estimated ready day */}
+        {order.etaDate && ["CONFIRMED", "PRINTING"].includes(order.status) && <div className="small eta-line">⏱️ {t("eta.order", { d: formatDate(order.etaDate) })}</div>}
         {(order.dueDate || dueEditor) && <div className="due-line"><DueBadge due={order.dueDate} done={["READY", "DELIVERED", "CANCELLED"].includes(order.status)} />{dueEditor}</div>}</div>
         <div className="head-actions"><StatusBadge status={order.status} />{headExtra}<a className="btn secondary" href={`/invoice/${order.id}`}>{t("invoice.open")}</a></div></div>
       <div className="split">

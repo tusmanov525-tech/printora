@@ -589,6 +589,17 @@ const uzLatn = {
     tgRejected: "So‘rovingiz rad etildi. Sababi: {reason}",
   },
   books2: { owner: "Kimga tegishli", everyone: "Hamma uchun (PRINTORA katalogi)", privateFor: "Faqat: {org}", privateBadge: "Faqat siz uchun", private: "Shaxsiy", ownerHint: "Mijozning shaxsiy kitobini faqat o‘sha mijoz ko‘radi va buyurtma qiladi.", mine: "Sizning kitoblaringiz" },
+  // 060 (PO 1.12.2026): when it will be ready
+  eta: {
+    cart: "Taxminan {d} kuni tayyor bo‘ladi (hozirgi navbat bo‘yicha).", order: "Taxminan {d} kuni tayyor bo‘ladi", tg: "Taxminan {d} kuni tayyor bo‘ladi.",
+  },
+  speed: {
+    open: "Ishlab chiqarish tezligi", title: "Ishlab chiqarish tezligi", subtitle: "Buyurtma qaysi bosqichda qancha turadi (o‘rtacha, kun) — oyma-oy.",
+    kTotal: "Shu oy: berilgandan tayyorgacha", kPace: "Hozirgi sur’at", perDay: "kuniga ≈ {n} dona", kQueue: "Navbatda", copies: "{n} dona", queueDays: "≈ {n} ish kuni",
+    kOnTime: "Aytilgan kunda tayyor", days: "{n} kun", month: "Oy", orders: "Buyurtma", toConfirm: "Tasdiqlashgacha", toPrint: "Bosma navbati", printing: "Bosma",
+    total: "Jami", onTime: "O‘z vaqtida", empty: "Hali tayyor bo‘lgan buyurtma yo‘q.",
+    rule: "O‘rtacha — mediana (yarmi tezroq, yarmi sekinroq). Sur’at — so‘nggi 30 kunda tayyor bo‘lgan nusxalar ÷ 26 ish kuni. Taxminiy kun shundan hisoblanadi: (navbat + buyurtma) ÷ sur’at, yakshanbasiz.",
+  },
   // PO 30.11.2026: «Prays-list»
   pl: {
     open: "Prays-list", title: "Narxlar ro‘yxati", back: "Orqaga", forCustomer: "Qaysi mijoz uchun", general: "Umumiy narxlar", show: "Ko‘rsatish",
@@ -671,10 +682,10 @@ const uzLatn = {
     debt: "{n} ta mijozning qarzi {d} kundan oshdi: {list} — eslating", call: "{n} ta doimiy mijoz jim qoldi — qo‘ng‘iroq qiling: {list}",
     approve: "{n} ta bajarilgan ish tasdiqlashni kutyapti", stock: "Omborda kam qoldi: {list} — kirim kerak",
     price: "{n} ta kitob zararga sotilyapti: {list} — narxni ko‘ring", cash: "Bugun naqd kassa hali sanalmagan",
-    complaint: "{n} ta mijoz shikoyati javobsiz: {list}", po: "{n} ta xarid buyurtmasi kechikmoqda: {list} — yetkazib beruvchiga qo‘ng‘iroq qiling",
+    complaint: "{n} ta mijoz shikoyati javobsiz: {list}", eta: "{n} ta buyurtma mijozga aytilgan taxminiy kundan kechikdi: {list}", po: "{n} ta xarid buyurtmasi kechikmoqda: {list} — yetkazib beruvchiga qo‘ng‘iroq qiling",
     buy: "Tez tugaydi: {list}", buyItem: "{name} ≈ {d} kunga yetadi — {q} {unit} oling",
     btn: { late: "Navbat", soon: "Navbat", confirm: "Buyurtmalar", dispatch: "Yetkazish", debt: "Qarzlar", call: "Jim qolganlar",
-      approve: "Ish taqsimoti", stock: "Ombor", price: "Narxlar", cash: "Kassa", buy: "Xarid rejasi", complaint: "Shikoyatlar", po: "Kutilayotgan kirimlar" },
+      approve: "Ish taqsimoti", stock: "Ombor", price: "Narxlar", cash: "Kassa", buy: "Xarid rejasi", complaint: "Shikoyatlar", eta: "Navbat", po: "Kutilayotgan kirimlar" },
   },
   // 053 (PO 30.11.2026): «Chorak oldidan eslatma»
   term2: {

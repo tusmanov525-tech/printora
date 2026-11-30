@@ -6,6 +6,7 @@ import { changeOrderStatus, orderInput, placeOrder, statusInput } from "@/lib/se
 import { paymentInput, recordPayment } from "@/lib/services/payments";
 import { change, monthRange, monthSummary, monthSummaryText, prevMonth } from "@/lib/services/monthSummary";
 import { fixtures, migratorUrl, resetDb } from "./helpers";
+const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tashkent" }).format(new Date());
 
 let f: Awaited<ReturnType<typeof fixtures>>;
 beforeEach(async () => { vi.stubEnv("PRINTORA_LOCAL_TEST_MODE", "1"); await resetDb(); f = await fixtures(); });
@@ -33,7 +34,9 @@ describe("month summary", () => {
     await recordPayment(I(), oct.id, paymentInput.parse({ amount: String(oct.totalTiyin / 100), method: "CASH", paidOn: "2026-10-15" }));
     const s = await monthSummary(I(), "2026-11", "2026-12-01");
     const unit = nov1.totalTiyin / 3;
-    expect(s).toMatchObject({ from: "2026-11-01", to: "2026-11-30", partial: false, orders: 3, copies: 4, // orders: also the fixture's new (unconfirmed) order of orgB; copies and sales: confirmed only
+    // orders: these two, plus the fixture's new (unconfirmed) order of orgB when it was placed in November (it is placed «today»)
+    expect(s.orders).toBe(2 + (today().startsWith("2026-11") ? 1 : 0));
+    expect(s).toMatchObject({ from: "2026-11-01", to: "2026-11-30", partial: false, copies: 4, // copies and sales: confirmed only
       salesTiyin: unit * 4, prevSalesTiyin: unit * 2 });
     expect(s.debtEndTiyin).toBe(unit * 4); // October was paid
     expect(s.topCustomers[0].salesTiyin).toBe(unit * 4);
