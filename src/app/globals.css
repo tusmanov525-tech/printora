@@ -1145,3 +1145,11 @@ a.lp-contact:hover { border-color: var(--primary); }
 .cash-history summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
 .cash-bad-row td { background: #fff7f7; }
 .cash-count > .btn { align-self: flex-start; }
+
+/* 047 (PO 30.11.2026): «Qarz limiti» */
+.credit-card { margin-top: 12px; }
+.credit-now { padding: 8px 10px; border-radius: 8px; background: #ecfdf5; color: #065f46; margin-bottom: 8px; font-size: 14px; }
+.credit-now.over { background: #fef2f2; color: #991b1b; }
+.credit-box { padding: 10px 12px; border-radius: 10px; background: #ecfdf5; color: #065f46; margin-bottom: 12px; }
+.credit-box.over { background: #fef2f2; color: #991b1b; }
+.credit-banner { margin-top: 14px; }

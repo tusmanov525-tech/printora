@@ -584,6 +584,14 @@ const uzLatn = {
     tgRejected: "So‘rovingiz rad etildi. Sababi: {reason}",
   },
   books2: { owner: "Kimga tegishli", everyone: "Hamma uchun (PRINTORA katalogi)", privateFor: "Faqat: {org}", privateBadge: "Faqat siz uchun", private: "Shaxsiy", ownerHint: "Mijozning shaxsiy kitobini faqat o‘sha mijoz ko‘radi va buyurtma qiladi.", mine: "Sizning kitoblaringiz" },
+  // 047 (PO 30.11.2026): «Qarz limiti»
+  credit: {
+    title: "Qarz limiti", hint: "Faqat PRINTORA uchun — mijozga ko‘rinmaydi. Qarz + yangi buyurtma limitdan oshsa, buyurtma tasdiqlanmaydi. Bo‘sh — limitsiz.",
+    none: "Limitsiz", remove: "Limitni olib tashlash", now: "Limit {limit}, hozirgi qarz {debt}.", free: "Yana {sum} gacha olishi mumkin.", overBy: "Limitdan {sum} oshgan!",
+    suggest: "Tavsiya: {sum} — so‘nggi 3 oyda o‘rtacha bir oylik xaridi.", useSuggest: "Shuni qo‘yish",
+    okTitle: "Qarz limiti ichida", overTitle: "Qarz limitidan oshadi — tasdiqlab bo‘lmaydi",
+    line: "Limit {limit} · hozirgi qarz {debt} · bu buyurtma {order}",
+  },
   // 046 (PO 30.11.2026): «Kassani yopish»
   cash: {
     title: "Kassani yopish (naqd pul)", hint: "Kun oxirida qutidagi naqd pulni sanab yozing — dastur o‘zi solishtiradi.",

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { formatUZS } from "@/lib/money";
 import { withContext, type Ctx } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { takePaperForOrder } from "@/lib/services/paperOut";
@@ -61,7 +62,7 @@ export const internalOrderInput = orderInput.extend({ orgId: z.string().uuid("Mi
 
 export class OrderError extends Error {
   constructor(
-    public code: "book_unavailable" | "org_unavailable" | "not_found" | "status_not_allowed" | "status_conflict" | "delivery_evidence_required" | "test_data_mix" | "has_payments" | "delivery_final" | "delivery_unchanged",
+    public code: "book_unavailable" | "org_unavailable" | "not_found" | "status_not_allowed" | "status_conflict" | "delivery_evidence_required" | "test_data_mix" | "has_payments" | "delivery_final" | "delivery_unchanged" | "credit_limit",
     message: string,
     public current?: OrderStatus,
   ) { super(message); }
@@ -116,13 +117,28 @@ export async function changeOrderStatus(ctx: Ctx, id: string, input: StatusInput
       const p = await db.query("select count(*)::int n from payments where order_id = $1 and voided_at is null", [id]);
       if (p.rows[0].n > 0) throw new OrderError("has_payments", "Buyurtmada to‘lov bor. Avval to‘lovlarni sabab bilan bekor qiling, keyin buyurtmani bekor qiling.");
     }
-    const r = await db.query(
+    const upd = () => db.query(
       `update orders o set status = $2, updated_at = now(),
               received_via = case when $2 = 'DELIVERED' then 'STAFF' else o.received_via end,
               received_note = case when $2 = 'DELIVERED' then $4 else o.received_note end
          from organizations g where o.id = $1 and o.status = $3 and g.id = o.org_id returning o.org_id, o.org_number, g.order_prefix`,
       [id, input.to, input.from, input.note],
     );
+    let r: Awaited<ReturnType<typeof upd>>;
+    await db.query("savepoint credit_check");
+    try { r = await upd(); await db.query("release savepoint credit_check"); } catch (e) {
+      await db.query("rollback to savepoint credit_check");
+      // 047 (PO 30.11.2026): the customer's debt would go above their limit
+      if ((e as { constraint?: string }).constraint === "orders_credit_limit") {
+        const x = (await db.query(
+          `select g.credit_limit_tiyin as lim, o.total_tiyin as tot,
+                  (select coalesce(sum(q.total_tiyin - (select coalesce(sum(p.amount_tiyin), 0) from payments p where p.order_id = q.id and p.voided_at is null)), 0)
+                     from orders q where q.org_id = o.org_id and q.id <> o.id and q.status in ('CONFIRMED', 'PRINTING', 'READY', 'DELIVERED')) as debt
+             from orders o join organizations g on g.id = o.org_id where o.id = $1`, [id])).rows[0];
+        throw new OrderError("credit_limit", `Qarz limitidan oshadi: limit ${formatUZS(Number(x.lim))}, hozirgi qarz ${formatUZS(Number(x.debt))}, bu buyurtma ${formatUZS(Number(x.tot))}. Avval qarz to‘lansin yoki limitni oshiring.`);
+      }
+      throw e;
+    }
     if (!r.rowCount) {
       const cur = await db.query("select status from orders where id = $1", [id]);
       if (!cur.rowCount) throw new OrderError("not_found", "Buyurtma topilmadi");

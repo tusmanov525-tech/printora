@@ -16,6 +16,7 @@ import { todayYmd } from "@/lib/services/finance";
 import { formatUZS } from "@/lib/money";
 import Link from "next/link";
 import DispatchForm from "@/components/DispatchForm";
+import { creditInfo } from "@/lib/services/creditLimit";
 import { deliveryStaff } from "@/lib/services/delivery";
 import { t } from "@/i18n";
 
@@ -68,7 +69,17 @@ export default async function InternalOrderPage({ params, searchParams }: { para
       {fb.comment && <p className="note-text" style={{ margin: "6px 0 0" }}>«{fb.comment}»</p>}
     </div>
   );
+  // 047 (PO 30.11.2026): before confirming — would the customer's debt go above their limit?
+  const credit = order.status === "NEW" ? await creditInfo(ctx, order.orgId) : null;
+  const over = credit && credit.limitTiyin != null && credit.debtTiyin + order.totalTiyin > credit.limitTiyin;
+  const creditBox = credit && credit.limitTiyin != null && (
+    <div className={`credit-box${over ? " over" : ""}`}>
+      <strong>{over ? "⚠️ " + t("credit.overTitle") : "✓ " + t("credit.okTitle")}</strong>
+      <div className="small">{t("credit.line", { limit: formatUZS(credit.limitTiyin), debt: formatUZS(credit.debtTiyin), order: formatUZS(order.totalTiyin) })}</div>
+    </div>
+  );
   const actions = (hasPermission(s, "orders.manage") || paperBox || profitBox || fbBox) ? <>
+    {creditBox}
     {hasPermission(s, "orders.manage") && <OrderStatusActions key={order.status} orderId={order.id} status={order.status} next={STATUS_FLOW[order.status].filter((x) => x !== "CANCELLED" || hasPermission(s, "orders.delete"))} />}
     {paperBox}
     {profitBox}
