@@ -27,7 +27,8 @@ export default async function BooksPage({ searchParams }: { searchParams: Promis
   return (
     <>
       {sp.denied && <div className="alert error">{t("common.denied")}</div>}
-      <div className="page-head"><div><h1>{t("books.title")}</h1><div className="muted small">{t("catalog.count", { n: books.length })}</div></div></div>
+      <div className="page-head"><div><h1>{t("books.title")}</h1><div className="muted small">{t("catalog.count", { n: books.length })}</div></div>
+        <a className="btn secondary" href="/pricelist">📄 {t("pl.open")}</a></div>
       <div className="toolbar">
         <form action="/internal/books" role="search" className="search-box">
           {subject && <input type="hidden" name="subject" value={subject} />}

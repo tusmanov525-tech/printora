@@ -26,6 +26,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
           <h1>{t("catalog.title")}</h1>
           <div className="muted small">{t("catalog.count", { n: books.length })}</div>
         </div>
+        <a className="btn secondary" href="/pricelist">📄 {t("pl.open")}</a>
       </div>
       <form action="/workspace/catalog" role="search" className="search-box big">
         {subject && <input type="hidden" name="subject" value={subject} />}

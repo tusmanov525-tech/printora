@@ -38,7 +38,8 @@ export default async function CustomerPage({ params, searchParams }: { params: P
       <p className="small back-link"><Link href="/internal/customers">← {t("admin.customers.back")}</Link></p>
       <div className="page-head">
         <div><h1>{c.name} {c.isTest && <span className="badge test">{t("books.test")}</span>}</h1><div className="muted small"><code className="prefix">{c.orderPrefix}</code> {t(`admin.customers.types.${c.orgType}`)} · {t("customers.created")}: {formatDate(c.createdAt)}</div></div>
-        <Link className="btn secondary" href={`/statement/${id}`}>📄 {t("stmt.open")}</Link>
+        <span className="status-buttons"><Link className="btn secondary" href={`/statement/${id}`}>📄 {t("stmt.open")}</Link>
+          <a className="btn secondary" href={`/pricelist?org=${id}`}>🏷️ {t("pl.open")}</a></span>
       </div>
       <section className="kpis kpis-4">
         <div className="kpi"><span className="kpi-label">{t("admin.customers.orders")}</span><span className="kpi-value">{c.orders}</span></div>

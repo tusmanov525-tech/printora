@@ -1294,3 +1294,9 @@ tr.att-late td { background: #fff7f7; }
 .cmp-status { font-weight: 600; font-size: 13px; white-space: nowrap; }
 .cmp-actions, .cmp-decide { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .reprint-card { margin-bottom: 16px; border-left: 4px solid #f59e0b; }
+
+/* PO 30.11.2026: «Prays-list» */
+.pl-org { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.pl-table .pl-subject td { background: #f2f5f8; font-weight: 700; }
+.pl-terms { margin: 14px 0 0; padding-left: 18px; color: var(--muted, #475569); }
+@media print { .pl-table { font-size: 11px; } .pl-table th, .pl-table td { padding: 4px 6px; } }

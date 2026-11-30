@@ -589,6 +589,14 @@ const uzLatn = {
     tgRejected: "So‘rovingiz rad etildi. Sababi: {reason}",
   },
   books2: { owner: "Kimga tegishli", everyone: "Hamma uchun (PRINTORA katalogi)", privateFor: "Faqat: {org}", privateBadge: "Faqat siz uchun", private: "Shaxsiy", ownerHint: "Mijozning shaxsiy kitobini faqat o‘sha mijoz ko‘radi va buyurtma qiladi.", mine: "Sizning kitoblaringiz" },
+  // PO 30.11.2026: «Prays-list»
+  pl: {
+    open: "Prays-list", title: "Narxlar ro‘yxati", back: "Orqaga", forCustomer: "Qaysi mijoz uchun", general: "Umumiy narxlar", show: "Ko‘rsatish",
+    withDiscount: "shaxsiy chegirma {p}% hisobga olingan", empty: "Katalogda kitob yo‘q.", book: "Kitob", pages: "Bet", own: "faqat siz uchun",
+    termPrice: "Narx — bir dona kitob uchun, muqovasi bilan ({papers}). Boshqa qog‘oz turi tanlansa narx o‘zgaradi.",
+    termDelivery: "{n} dona va undan ko‘p buyurtmani PRINTORA o‘zi yetkazadi (Namangan viloyati ichida).",
+    termOrder: "Buyurtma — saytdagi kabinet yoki Telegram bot orqali. Narxlar o‘zgarishi mumkin; berilgan buyurtma narxi o‘zgarmaydi.",
+  },
   // 056 (PO 30.11.2026): complaints
   cmp: {
     nav: "Shikoyatlar", title: "Mijoz shikoyatlari", subtitle: "Yetkazilgan kitoblar bo‘yicha muammolar. Har birini bitta tugma bilan hal qiling — mijozga Telegramda xabar boradi.",
