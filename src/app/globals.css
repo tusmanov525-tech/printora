@@ -1088,3 +1088,18 @@ a.lp-contact:hover { border-color: var(--primary); }
 .due-badge.due-late { background: #fde8e8; color: var(--danger); border-color: #f3b4b4; }
 .due-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
 .due-editor { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+/* 043 (PO 30.11.2026): ratings */
+.feedback-box .stars { display: flex; align-items: center; gap: 4px; margin-bottom: 10px; }
+.feedback-box .star { font-size: 30px; line-height: 1; background: none; border: 0; cursor: pointer; color: #c9d1dc; padding: 2px; }
+.feedback-box .star.on { color: #f5a623; }
+.feedback-box .star:focus-visible { outline: 2px solid var(--primary); border-radius: 6px; }
+.stars-static { color: #f5a623; letter-spacing: 1px; }
+.stars-static.r1, .stars-static.r2 { color: var(--danger); }
+.feedback-view { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
+.feedback-view h3 { margin: 0 0 4px; font-size: 15px; }
+.fb-bars { display: grid; gap: 8px; }
+.fb-bar { display: grid; grid-template-columns: 44px 1fr 40px; align-items: center; gap: 10px; }
+.fb-bar-track { height: 10px; background: var(--bg); border-radius: 999px; overflow: hidden; }
+.fb-bar-fill { display: block; height: 100%; background: #f5a623; }
+.fb-bar-fill.r1, .fb-bar-fill.r2 { background: var(--danger); }
+.fb-bar-n { text-align: right; font-weight: 600; }

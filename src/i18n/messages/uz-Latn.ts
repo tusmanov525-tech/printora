@@ -327,6 +327,17 @@ const uzLatn = {
       done: "✅ {who} ishni bajardi — tasdiqlang:\n{what}",
     },
   },
+  feedback: {
+    title: "Mijoz bahosi", ask: "Buyurtmangiz sizga yoqdimi?", yours: "Sizning bahoyingiz", starN: "{n} yulduz",
+    word: { 1: "Juda yomon", 2: "Yomon", 3: "O‘rtacha", 4: "Yaxshi", 5: "A’lo" }, via: { SITE: "saytdan", TELEGRAM: "Telegram’dan" },
+    comment: "Fikringiz", commentPh: "Ixtiyoriy: nima yoqdi, nimani yaxshilash kerak?", send: "Bahoni yuborish", update: "O‘zgartirish", saved: "Rahmat! Bahoingiz saqlandi.",
+    avg: "O‘rtacha baho", count: "Baholar soni", low: "Past baho (1–2)", high: "Yaxshi baho (4–5)", list: "Baholar (pastlari tepada)", none: "Bu davrda baho yo‘q.",
+    order: "Buyurtma", rating: "Baho",
+    tgAsk: "📦 {code} buyurtmangiz yetkazildi. Sizga yoqdimi? Baholang:",
+    tgThanksShort: "Rahmat!", tgThanks: "Rahmat! Bahoingiz: {stars}\nFikringizni yozmoqchi bo‘lsangiz: {url}",
+    tg: { denied: "Bu buyurtmani baholab bo‘lmaydi", not_delivered: "Buyurtma hali yetkazilmagan" },
+    tgLow: "⚠️ Past baho: {stars}\n{code} · {org}{comment}\n{url}",
+  },
   due: {
     ask: "Qachongacha kerak?", label: "Muddati", left: "{n} kun qoldi", today: "bugun", tomorrow: "ertaga", late: "{n} kun kechikdi",
     set: "Muddat qo‘yish", change: "Muddatni o‘zgartirish", clear: "Muddatni olib tashlash",
@@ -513,7 +524,7 @@ const uzLatn = {
     history: "Yuborilgan xabarlar", historyEmpty: "Hali xabar yuborilmagan", type: "Turi", recipients: "Mijozlar",
   },
   rep: {
-    view: { sales: "Savdo", profit: "Foyda", finance: "Moliya", payroll: "Ish haqi", warehouse: "Ombor sarfi" },
+    view: { sales: "Savdo", profit: "Foyda", feedback: "Baholar", finance: "Moliya", payroll: "Ish haqi", warehouse: "Ombor sarfi" },
     paidSalary: "Shu davrda to‘langan", toPayroll: "Ish haqi bo‘limida batafsil va to‘lash",
     from: "Qaysi sanadan", to: "Qaysi sanagacha", groupBy: "Ko‘rinish", show: "Ko‘rsatish",
     group: { day: "Kunlar bo‘yicha", month: "Oylar bo‘yicha", year: "Yillar bo‘yicha" }, col: { day: "Kun", month: "Oy", year: "Yil" },

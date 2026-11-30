@@ -18,7 +18,7 @@ if (!secret) {
   fs.writeFileSync(FILE, text.replace(/\n*$/, "\n") + `TELEGRAM_WEBHOOK_SECRET=${secret}\n`, { mode: 0o600 });
 }
 const api = (m, body) => fetch(`https://api.telegram.org/bot${token}/${m}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json());
-const r = await api("setWebhook", { url: `${base}/api/v1/telegram/webhook`, secret_token: secret, allowed_updates: ["message"], drop_pending_updates: true });
+const r = await api("setWebhook", { url: `${base}/api/v1/telegram/webhook`, secret_token: secret, allowed_updates: ["message", "callback_query"], drop_pending_updates: true });
 console.log("setWebhook:", r.ok ? "ok" : r.description);
 await api("setMyDescription", { description: "PRINTORA — kitob buyurtmalari: holat va to‘lovlar haqida xabarlar." });
 // 020 (PO 15.11.2026): the store opens inside Telegram from the menu button; three quick commands

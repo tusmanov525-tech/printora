@@ -178,7 +178,28 @@ export function filesMessageLink(chatId: number | string | null, messageId: numb
  *  - "/start login" or "/login" asks for the phone number (PO 13.11.2026: login code via Telegram instead of SMS);
  *  - a shared contact gets a login code — only for the sender's OWN contact (Telegram-confirmed number).
  */
+/** 043: closes the «loading» state of an inline button, with a short note */
+async function answerCallback(id: string, text: string): Promise<void> {
+  if (!process.env.TELEGRAM_BOT_TOKEN) return;
+  try {
+    await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/answerCallbackQuery`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ callback_query_id: id, text }), signal: AbortSignal.timeout(SEND_TIMEOUT_MS) });
+  } catch { /* best effort */ }
+}
+
 export async function handleUpdate(update: unknown): Promise<void> {
+  // 043 (PO 30.11.2026): a «★» button under «Buyurtmangiz sizga yoqdimi?»
+  const cb = (update as { callback_query?: { id?: string; data?: string; from?: { id?: number }; message?: { chat?: { id?: number; type?: string } } } })?.callback_query;
+  if (cb?.id && typeof cb.data === "string") {
+    const m = /^rate:([0-9a-f-]{36}):([1-5])$/.exec(cb.data);
+    const chat = cb.message?.chat;
+    if (!m || typeof chat?.id !== "number" || chat.type !== "private") { await answerCallback(cb.id, ""); return; }
+    const { rateFromTelegram } = await import("@/lib/services/feedback");
+    const r = await rateFromTelegram(chat.id, m[1], Number(m[2]));
+    await answerCallback(cb.id, r === "ok" ? t("feedback.tgThanksShort") : t(`feedback.tg.${r}`));
+    if (r === "ok") await sendMessage(chat.id, t("feedback.tgThanks", { stars: "★".repeat(Number(m[2])), url: `${baseUrl()}/workspace/orders/${m[1]}#baho` }));
+    return;
+  }
   const msg = (update as { message?: TgMessage & { message_id?: number } })?.message;
   const chatId = msg?.chat?.id;
   if (typeof chatId !== "number" || !msg) return;
@@ -290,6 +311,11 @@ export async function notifyOrder(ctx: Ctx, orderId: string, ev: OrderEvent): Pr
       : ev.type === "payment" ? t("telegram.msg.payment", { code, amount: formatUZS(ev.amountTiyin), remaining: formatUZS(remaining), url: `${baseUrl()}/workspace/orders/${orderId}` })
       : t("telegram.msg.status", { code, status: t(`orders.statusLabels.${ev.status}`), extra: t(`telegram.msg.statusHint.${ev.status}`), url: `${baseUrl()}/workspace/orders/${orderId}` });
     await Promise.all(info.chats.map((c) => sendMessage(c, text)));
+    // PO 30.11.2026 (043): after delivery the customer is asked to rate the order — one tap
+    if (ev.type === "status" && ev.status === "DELIVERED" && !toStaff) {
+      const stars = { inline_keyboard: [[1, 2, 3, 4, 5].map((n) => ({ text: "★".repeat(n), callback_data: `rate:${orderId}:${n}` }))] };
+      await Promise.all(info.chats.map((c) => sendMessage(c, t("feedback.tgAsk", { code }), stars)));
+    }
   } catch (e) {
     console.warn("telegram notify failed:", (e as Error).message);
   }

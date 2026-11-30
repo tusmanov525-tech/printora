@@ -12,9 +12,11 @@ import UsageCheckPanel from "@/app/internal/warehouse/UsageCheckPanel";
 import { financeReport } from "@/lib/services/finance";
 import { getPayroll } from "@/lib/services/payroll";
 import { profitReport, usageCheck } from "@/lib/services/bookCost";
+import { feedbackReport } from "@/lib/services/feedback";
+import { formatDate } from "@/lib/date";
 
 export const dynamic = "force-dynamic";
-type View = "sales" | "profit" | "finance" | "payroll" | "warehouse";
+type View = "sales" | "profit" | "feedback" | "finance" | "payroll" | "warehouse";
 
 /**
  * Sales reports with an interval (PO 14.11.2026): choose the dates; view by days, by months or by years;
@@ -31,6 +33,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     { v: "payroll", icon: "users", ok: hasPermission(s, "payroll.view") },
     { v: "warehouse", icon: "box", ok: hasPermission(s, "warehouse.view") },
     { v: "profit", icon: "chart", ok: true }, // PO 29.11.2026: «Foyda»
+    { v: "feedback", icon: "check", ok: true }, // PO 30.11.2026: «Baholar»
   ];
   const view: View = views.find((x) => x.v === sp.view && x.ok)?.v ?? "sales";
   const qs = (from: string, to: string, group: Group, v: View = view) => `?view=${v}&from=${from}&to=${to}&group=${group}`;
@@ -39,6 +42,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const pay = view === "payroll" ? await getPayroll(ctx, range) : null;
   const use = view === "warehouse" ? await usageCheck(ctx, range) : null;
   const prof = view === "profit" ? await profitReport(ctx, range) : null;
+  const fbr = view === "feedback" ? await feedbackReport(ctx, range) : null;
   const exportHref = view === "sales" ? `/api/v1/internal/export/reports?from=${range.from}&to=${range.to}&group=${range.group}` : null;
   const r = await salesReport({ zone: "internal", userId: s.userId }, range);
   const today = todayYmd();
@@ -158,6 +162,37 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       </>)}
 
       {use && <UsageCheckPanel data={use} canManage={false} today={today} months={[]} hideFilter />}
+
+      {fbr && (<>
+        <h2 className="report-title">{periodLabel(range.from)} — {periodLabel(range.to)}</h2>
+        <section className="kpis kpis-4">
+          <div className="kpi"><span className="kpi-label">{t("feedback.avg")}</span><span className="kpi-value">{fbr.average ?? "—"}{fbr.average != null && <small> / 5</small>}</span></div>
+          <div className="kpi"><span className="kpi-label">{t("feedback.count")}</span><span className="kpi-value">{fbr.count}</span></div>
+          <div className="kpi"><span className="kpi-label">{t("feedback.low")}</span><span className={`kpi-value${fbr.byRating[1] + fbr.byRating[2] ? " owed" : ""}`}>{fbr.byRating[1] + fbr.byRating[2]}</span></div>
+          <div className="kpi"><span className="kpi-label">{t("feedback.high")}</span><span className="kpi-value">{fbr.byRating[4] + fbr.byRating[5]}</span></div>
+        </section>
+        <section className="card">
+          <div className="fb-bars">{([5, 4, 3, 2, 1] as const).map((n) => (
+            <div key={n} className="fb-bar"><span className="fb-bar-l">{n} ★</span>
+              <span className="fb-bar-track"><span className={`fb-bar-fill r${n}`} style={{ width: `${fbr.count ? (fbr.byRating[n] / fbr.count) * 100 : 0}%` }} /></span>
+              <span className="fb-bar-n">{fbr.byRating[n]}</span></div>))}</div>
+        </section>
+        <section className="card">
+          <div className="card-head"><h2>{t("feedback.list")}</h2></div>
+          {fbr.rows.length === 0 ? <p className="muted">{t("feedback.none")}</p> : (
+            <div className="table-wrap"><table className="stack stack-title">
+              <thead><tr><th>{t("orders.date")}</th><th>{t("feedback.order")}</th><th>{t("feedback.rating")}</th><th>{t("feedback.comment")}</th></tr></thead>
+              <tbody>{fbr.rows.map((r) => (
+                <tr key={r.orderId}>
+                  <td data-label={t("orders.date")} className="small nowrap">{formatDate(r.date)}</td>
+                  <td data-label={t("feedback.order")}><Link href={`/internal/orders/${r.orderId}`}>{r.code}</Link><div className="small muted">{r.org}</div></td>
+                  <td data-label={t("feedback.rating")}><span className={`stars-static r${r.rating}`}>{"★".repeat(r.rating)}{"☆".repeat(5 - r.rating)}</span></td>
+                  <td data-label={t("feedback.comment")} className="small note-text">{r.comment ?? "—"}</td>
+                </tr>))}</tbody>
+            </table></div>
+          )}
+        </section>
+      </>)}
 
       {prof && (<>
         <h2 className="report-title">{periodLabel(range.from)} — {periodLabel(range.to)}</h2>

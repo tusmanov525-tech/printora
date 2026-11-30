@@ -41,6 +41,7 @@ export const TABLE_CHECKS = {
   backup_runs: null, // 034: nightly backup log (dates and sizes only)
   site_settings: null, // 038: landing page contacts and texts (PRINTORA's own, no customer data)
   signup_requests: "select count(*) from signup_requests where not is_test",
+  order_feedback: "select count(*) from order_feedback where not is_test",
   monthly_salaries: "select count(*) from monthly_salaries where not is_test",
   salary_accruals: "select count(*) from salary_accruals where not is_test",
   staff_archive: "select count(*) from staff_archive a join users u on u.id = a.user_id where not u.is_test",

@@ -11,6 +11,7 @@ import { listPayments, orderBalance } from "@/lib/services/payments";
 import { orderPaper } from "@/lib/services/paperOut";
 import { orderProfits } from "@/lib/services/bookCost";
 import DueEditor from "@/components/DueEditor";
+import { getFeedback } from "@/lib/services/feedback";
 import { todayYmd } from "@/lib/services/finance";
 import { formatUZS } from "@/lib/money";
 import Link from "next/link";
@@ -56,10 +57,20 @@ export default async function InternalOrderPage({ params, searchParams }: { para
       {pr.payTiyin === 0 && <p className="small muted" style={{ margin: "4px 0 0" }}>{t("profit.noPay")}</p>}
     </div>
   );
-  const actions = (hasPermission(s, "orders.manage") || paperBox || profitBox) ? <>
+  // 043: the customer's rating and comment
+  const fb = order.status === "DELIVERED" ? await getFeedback(ctx, id) : null;
+  const fbBox = fb && (
+    <div className="feedback-view">
+      <h3>{t("feedback.title")}</h3>
+      <div><span className={`stars-static r${fb.rating}`}>{"★".repeat(fb.rating)}{"☆".repeat(5 - fb.rating)}</span> <span className="small muted">{t(`feedback.word.${fb.rating}`)} · {t(`feedback.via.${fb.via}`)}</span></div>
+      {fb.comment && <p className="note-text" style={{ margin: "6px 0 0" }}>«{fb.comment}»</p>}
+    </div>
+  );
+  const actions = (hasPermission(s, "orders.manage") || paperBox || profitBox || fbBox) ? <>
     {hasPermission(s, "orders.manage") && <OrderStatusActions key={order.status} orderId={order.id} status={order.status} next={STATUS_FLOW[order.status].filter((x) => x !== "CANCELLED" || hasPermission(s, "orders.delete"))} />}
     {paperBox}
     {profitBox}
+    {fbBox}
   </> : undefined;
   return (
     <OrderDetail order={order} back="/internal/orders" created={(await searchParams).created === "1"} showOrg actions={actions}

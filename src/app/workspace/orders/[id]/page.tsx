@@ -8,6 +8,8 @@ import { listCatalog } from "@/lib/services/books";
 import { requireWorkspace } from "@/lib/auth/server";
 import { getOrder } from "@/lib/services/orders";
 import { listPayments, orderBalance } from "@/lib/services/payments";
+import { getFeedback } from "@/lib/services/feedback";
+import FeedbackBox from "@/components/FeedbackBox";
 
 export const dynamic = "force-dynamic";
 export default async function MyOrderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string }> }) {
@@ -22,11 +24,13 @@ export default async function MyOrderPage({ params, searchParams }: { params: Pr
   // PO 14.11.2026: repeat order — only books this customer can order today
   const availableIds = (await listCatalog(ctx, {})).books.map((b) => b.id);
   const created = (await searchParams).created === "1";
+  const fb = order.status === "DELIVERED" ? await getFeedback(ctx, id) : null; // 043
   return (
     <OrderDetail order={order} back="/workspace/orders" created={created}
       headExtra={created ? undefined : <ReorderButton orgId={s.activeOrgId} code={order.code} availableIds={availableIds}
         items={order.items.map((i) => ({ bookId: i.bookId, quantity: i.quantity }))} />}
-      actions={order.status === "READY" ? <ReceiptConfirm orderId={order.id} defaultName={order.delivery?.name ?? s.fullName} /> : undefined}
+      actions={order.status === "READY" ? <ReceiptConfirm orderId={order.id} defaultName={order.delivery?.name ?? s.fullName} />
+        : order.status === "DELIVERED" ? <FeedbackBox orderId={order.id} rating={fb?.rating ?? null} comment={fb?.comment ?? null} /> : undefined}
       payments={<PaymentsPanel orderId={order.id} status={order.status} totalTiyin={order.totalTiyin} {...balance} payments={payments} canManage={false} />} />
   );
 }
