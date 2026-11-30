@@ -18,7 +18,7 @@ const money = (n: number) => formatUZS(n);
 
 /** PO 18.11.2026 (022): «Moliya» — Kassa (balances, transfers, starting balance), Kirim, Chiqim. */
 type StaffOwed = { id: string; name: string; position: string | null; owedTiyin: number };
-export default function FinancePanel({ data, tab, canManage, canDelete = canManage, today, staff = [], canPay = false }: { data: FinanceData; tab: Tab; canManage: boolean; canDelete?: boolean; today: string; staff?: StaffOwed[]; canPay?: boolean }) {
+export default function FinancePanel({ data, tab, canManage, canDelete = canManage, today, staff = [], canPay = false, cashExtra }: { cashExtra?: React.ReactNode; data: FinanceData; tab: Tab; canManage: boolean; canDelete?: boolean; today: string; staff?: StaffOwed[]; canPay?: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -163,6 +163,7 @@ export default function FinancePanel({ data, tab, canManage, canDelete = canMana
           </section>
         </div>
         <p className="small muted">{t("fin.cashHint")}</p>
+        {cashExtra}
         {canManage && !form && <div className="fin-actions"><button type="button" className="btn" onClick={() => openForm("transfer")}>{t("fin.form.transfer")}</button></div>}
         {form && formCard}
         <h2>{t("fin.moves")}</h2>

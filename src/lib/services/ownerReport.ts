@@ -6,6 +6,7 @@ import { formatUZS } from "@/lib/money";
 import { formatDate } from "@/lib/date";
 import { t } from "@/i18n";
 import { getFinance } from "@/lib/services/finance";
+import { dayCashCount } from "@/lib/services/cashCount";
 import { listDebts } from "@/lib/services/payments";
 import { getProductionQueue } from "@/lib/services/production";
 import { getTaskBoard, getPayroll } from "@/lib/services/payroll";
@@ -28,6 +29,8 @@ export interface OwnerReport {
   lowStock: string[]; salaryOwedTiyin: number;
   /** 042: open orders due today or tomorrow, and those already late */
   dueSoon: number; dueLate: number;
+  /** 046: was the cash counted that day, and the difference of the last count */
+  cashCount?: { diffTiyin: number } | null;
 }
 
 export async function buildOwnerReport(ctx: Ctx, date: string): Promise<OwnerReport> {
@@ -61,6 +64,7 @@ export async function buildOwnerReport(ctx: Ctx, date: string): Promise<OwnerRep
     lowStock: wh.items.filter((i) => i.low).map((i) => `${i.name} (${i.stock} ${i.unit})`),
     salaryOwedTiyin: pay.people.reduce((s, p) => s + Math.max(0, p.owedTiyin), 0),
     dueSoon: Number(counts.due_soon), dueLate: Number(counts.due_late),
+    cashCount: await dayCashCount(ctx, date),
   };
 }
 
@@ -75,6 +79,8 @@ export function ownerReportText(r: OwnerReport): string {
     ...(r.otherIncomeTiyin ? [L("otherIncome", { sum: formatUZS(r.otherIncomeTiyin) })] : []),
     "",
     L("cash", { sum: formatUZS(r.cashTiyin) }),
+    ...(r.cashCount === undefined ? [] : [!r.cashCount ? L("cashNone") : r.cashCount.diffTiyin === 0 ? L("cashOk")
+      : L("cashDiff", { sum: (r.cashCount.diffTiyin > 0 ? "+" : "−") + formatUZS(Math.abs(r.cashCount.diffTiyin)) })]),
     L("debts", { sum: formatUZS(r.debtTiyin), n: r.debtOrgs }),
     L("salary", { sum: formatUZS(r.salaryOwedTiyin) }),
     "",

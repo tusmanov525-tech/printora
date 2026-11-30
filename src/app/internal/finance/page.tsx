@@ -8,6 +8,8 @@ import { financeRange, financeReport, getFinance, todayYmd } from "@/lib/service
 import { staffWithOwed } from "@/lib/services/payroll";
 import { normalizeRange } from "@/lib/services/salesReport";
 import { t } from "@/i18n";
+import CashCountBox from "./CashCountBox";
+import { listCashCounts } from "@/lib/services/cashCount";
 
 export const dynamic = "force-dynamic";
 /** PO 18.11.2026 (022): «Moliya» — Kassa, Kirim, Chiqim, Hisobot. */
@@ -25,5 +27,9 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   // PO 27.11.2026: «Ish haqi» in Chiqim asks whom it was paid to — staff with what is owed to each
   const canPay = hasPermission(s, "finance.manage") && hasPermission(s, "payroll.manage");
   const staff = tab === "expense" && hasPermission(s, "finance.manage") ? await staffWithOwed(ctx) : [];
-  return <>{head}<FinancePanel data={data} tab={tab} canManage={hasPermission(s, "finance.manage")} canDelete={hasPermission(s, "finance.delete")} today={todayYmd()} staff={staff} canPay={canPay} /></>;
+  // 046 (PO 30.11.2026): «Kassani yopish» — expected = the «Naqd pul» balance now
+  const cashExtra = tab === "cash"
+    ? <CashCountBox expected={data.accounts.find((a) => a.code === "CASH")?.balanceTiyin ?? 0} counts={await listCashCounts(ctx)} canManage={hasPermission(s, "finance.manage")} today={todayYmd()} />
+    : undefined;
+  return <>{head}<FinancePanel cashExtra={cashExtra} data={data} tab={tab} canManage={hasPermission(s, "finance.manage")} canDelete={hasPermission(s, "finance.delete")} today={todayYmd()} staff={staff} canPay={canPay} /></>;
 }

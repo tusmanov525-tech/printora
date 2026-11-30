@@ -414,6 +414,7 @@ const uzLatn = {
     money: "💰 Bugun tushgan pul: {in} · Chiqim: {out}",
     otherIncome: "   (shundan boshqa kirim: {sum})",
     cash: "🏦 Kassalarda hozir: {sum}",
+    cashOk: "✅ Naqd kassa sanaldi — to‘g‘ri", cashDiff: "⚠️ Naqd kassa sanaldi — farq {sum}", cashNone: "❔ Bugun naqd kassa sanalmadi",
     debts: "📒 Mijozlar qarzi: {sum} ({n} ta mijoz)",
     salary: "👷 Ish haqi qarzi: {sum}",
     production: "🖨 Navbatda: {waiting} · Bosmada: {printing} · Bugun tayyor: {ready}",
@@ -583,6 +584,17 @@ const uzLatn = {
     tgRejected: "So‘rovingiz rad etildi. Sababi: {reason}",
   },
   books2: { owner: "Kimga tegishli", everyone: "Hamma uchun (PRINTORA katalogi)", privateFor: "Faqat: {org}", privateBadge: "Faqat siz uchun", private: "Shaxsiy", ownerHint: "Mijozning shaxsiy kitobini faqat o‘sha mijoz ko‘radi va buyurtma qiladi.", mine: "Sizning kitoblaringiz" },
+  // 046 (PO 30.11.2026): «Kassani yopish»
+  cash: {
+    title: "Kassani yopish (naqd pul)", hint: "Kun oxirida qutidagi naqd pulni sanab yozing — dastur o‘zi solishtiradi.",
+    todayOk: "✅ Bugun sanaldi — to‘g‘ri", todayDiff: "⚠️ Bugun sanaldi — farq {sum}", todayNone: "Bugun hali sanalmagan",
+    close: "Kassani yopish", recount: "Qayta sanash", expected: "Dastur bo‘yicha naqd kassada bo‘lishi kerak", counted: "Qutida sanaldi (so‘m)",
+    match: "Kassa to‘g‘ri", short: "{sum} kam", over: "{sum} ortiqcha", reason: "Farq sababi", reasonPh: "Masalan: qaytim berildi, chiqim yozilmagan",
+    save: "Saqlash", cancel: "Bekor", savedOk: "Saqlandi — kassa to‘g‘ri.", savedDiff: "Saqlandi — farq {sum}. Owner’ga xabar berildi.",
+    history: "Oldingi sanashlar", expectedCol: "Bo‘lishi kerak", countedCol: "Sanaldi", diffCol: "Farq",
+    tgShort: "⚠️ Naqd kassada {sum} KAM chiqdi.\nSanaldi: {counted}, bo‘lishi kerak: {expected}.\nSanagan: {by}\nSabab: {note}",
+    tgOver: "⚠️ Naqd kassada {sum} ortiqcha chiqdi.\nSanaldi: {counted}, bo‘lishi kerak: {expected}.\nSanagan: {by}\nSabab: {note}",
+  },
   // PO 30.11.2026: «Hisob-kitob varag‘i» (akt sverka)
   stmt: {
     open: "Hisob-kitob varag‘i", title: "Hisob-kitob varag‘i", period: "{from} — {to}", back: "Orqaga",
