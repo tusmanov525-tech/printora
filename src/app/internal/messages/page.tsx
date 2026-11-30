@@ -1,3 +1,5 @@
+import Link from "next/link";
+import Icon from "@/components/Icon";
 import MessagesPanel from "./MessagesPanel";
 import { requireInternal } from "@/lib/auth/server";
 import { hasPermission } from "@/lib/auth/permissions";
@@ -11,22 +13,34 @@ import { t } from "@/i18n";
 
 export const dynamic = "force-dynamic";
 /** PO 14.11.2026: messages to customers through the Telegram bot — managed by the admin. */
-export default async function MessagesPage() {
+type Tab = "send" | "auto" | "term" | "owner" | "history";
+/** PO 14.11.2026: messages to customers through the Telegram bot. PO 30.11.2026: «har bir kichik bo‘limcha uchun BUTTONlar» — one part at a time. */
+export default async function MessagesPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const s = await requireInternal("messages.manage");
-  const m = await getMessagesAdmin({ zone: "internal", userId: s.userId });
-  const owner = hasPermission(s, "staff.manage") ? await getOwnerReportSettings({ zone: "internal", userId: s.userId }) : null;
+  const ctx = { zone: "internal" as const, userId: s.userId };
+  const owner = hasPermission(s, "staff.manage");
+  const tabs: { k: Tab; icon: string; ok: boolean }[] = [
+    { k: "send", icon: "send", ok: true }, { k: "auto", icon: "check", ok: true }, { k: "term", icon: "book", ok: true },
+    { k: "owner", icon: "chart", ok: owner }, { k: "history", icon: "inbox", ok: true },
+  ];
+  const asked = (await searchParams).tab;
+  const tab: Tab = tabs.find((x) => x.k === asked && x.ok)?.k ?? "send";
+  const m = await getMessagesAdmin(ctx);
   return (
     <>
       <div className="page-head"><div><h1>{t("msg.title")}</h1><div className="muted small">{t("msg.subtitle")}</div></div></div>
       {!m.configured && <div className="alert info">{t("msg.notConfigured")}</div>}
-      {owner && <OwnerReportCard s={owner} />}
+      <div className="staff-tabs msg-tabs" role="tablist">
+        {tabs.filter((x) => x.ok).map((x) => (
+          <Link key={x.k} role="tab" aria-selected={tab === x.k} className={`tab-btn${tab === x.k ? " active" : ""}`} href={x.k === "send" ? "/internal/messages" : `/internal/messages?tab=${x.k}`}>
+            <Icon name={x.icon} size={18} />{t(`msg.tabs.${x.k}`)}</Link>
+        ))}
+      </div>
+      {tab === "owner" && <OwnerReportCard s={await getOwnerReportSettings(ctx)} />}
       {/* 053 (PO 30.11.2026) */}
-      <TermReminderCard s={await getTermSettings({ zone: "internal", userId: s.userId })} stats={await termStats({ zone: "internal", userId: s.userId })} />
-      {hasPermission(s, "messages.manage")
-        ? <MessagesPanel auto={m.auto} customers={m.customers} />
-        : <div className="alert info">{t("common.denied")}</div>}
-      <h2 style={{ marginTop: 24 }}>{t("msg.history")}</h2>
-      {m.history.length === 0 ? <div className="card muted">{t("msg.historyEmpty")}</div> : (
+      {tab === "term" && <TermReminderCard s={await getTermSettings(ctx)} stats={await termStats(ctx)} />}
+      {(tab === "send" || tab === "auto") && <MessagesPanel auto={m.auto} customers={m.customers} part={tab === "send" ? "manual" : "auto"} />}
+      {tab === "history" && (m.history.length === 0 ? <div className="card muted">{t("msg.historyEmpty")}</div> : (
         <div className="table-wrap">
           <table className="stack">
             <thead><tr><th>{t("orders.date")}</th><th>{t("msg.type")}</th><th>{t("msg.text")}</th><th className="num">{t("msg.recipients")}</th></tr></thead>
@@ -42,7 +56,7 @@ export default async function MessagesPage() {
             </tbody>
           </table>
         </div>
-      )}
+      ))}
     </>
   );
 }

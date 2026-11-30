@@ -9,7 +9,7 @@ import { SEND_TIMES } from "@/lib/sendTimes";
 const DAYS = [1, 2, 3, 4, 5, 6, 7];
 
 /** PO 14.11.2026: send a text to all customers now; switch the automatic messages on/off and edit them. */
-export default function MessagesPanel({ auto, customers }: { auto: AutoMessage[]; customers: number }) {
+export default function MessagesPanel({ auto, customers, part = "all" }: { auto: AutoMessage[]; customers: number; part?: "all" | "manual" | "auto" }) {
   const router = useRouter();
   const [body, setBody] = useState("");
   const [confirming, setConfirming] = useState(false);
@@ -35,7 +35,7 @@ export default function MessagesPanel({ auto, customers }: { auto: AutoMessage[]
   return (
     <>
       {msg && <div className={`alert ${msg.kind}`} role="status">{msg.text}</div>}
-      <section className="card msg-card">
+      {part !== "auto" && <section className="card msg-card">
         <h2>{t("msg.manualTitle")}</h2>
         <p className="small muted" style={{ marginTop: 0 }}>{t("msg.manualHint", { n: customers })}</p>
         <div className="field">
@@ -52,8 +52,9 @@ export default function MessagesPanel({ auto, customers }: { auto: AutoMessage[]
                 <button type="button" className="btn secondary" disabled={busy} onClick={() => setConfirming(false)}>{t("orders.cancelBack")}</button>
               </div>
             </div>}
-      </section>
+      </section>}
 
+      {part !== "manual" && <>
       <h2>{t("msg.autoTitle")}</h2>
       <p className="small muted" style={{ marginTop: -6 }}>{t("msg.autoHint")}</p>
       <div className="msg-auto">
@@ -99,6 +100,7 @@ export default function MessagesPanel({ auto, customers }: { auto: AutoMessage[]
           );
         })}
       </div>
+      </>}
     </>
   );
 }

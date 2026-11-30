@@ -516,6 +516,7 @@ const uzLatn = {
     categoriesHint: "Tur o‘chirilmaydi — yashirilgan tur yangi yozuvda chiqmaydi, eski yozuvlarda qoladi.",
   },
   msg: {
+    tabs: { send: "Hozir yuborish", auto: "Avtomatik xabarlar", term: "Chorak eslatmasi", owner: "Owner hisoboti", history: "Yuborilganlar" }, // PO 30.11.2026
     title: "Mijozlarga xabarlar", nav: "Xabarlar", subtitle: "Telegram bot orqali: bayram tabriklari va avtomatik eslatmalar. Xabar Telegram’ini ulagan mijozlarga boradi.",
     notConfigured: "Bu yerda Telegram bot ulanmagan — xabar yuborilmaydi. Bot internetdagi saytda ishlaydi.",
     manualTitle: "Hozir xabar yuborish (masalan, bayram tabrigi)", manualHint: "Telegram’i ulangan mijozlar: {n} ta. Xabar hammasiga bir vaqtda boradi.",
