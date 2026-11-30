@@ -56,6 +56,7 @@ export default function PayrollPanel({ data, canManage, canPay, canDelete = canM
       <button type="button" className={`btn${showRates ? "" : " secondary"} pay-rates-btn`} aria-expanded={showRates} onClick={() => setShowRates(!showRates)}>
         <Icon name="calc" size={18} /> {t("pay.ratesBtn")}</button>
       <a className="btn secondary pay-rates-btn" href={`/internal/payroll/sheet?from=${data.range.from}&to=${data.range.to}`}><Icon name="printer" size={18} /> {t("sheet.open")}</a>
+      <a className="btn secondary pay-rates-btn" href="/internal/payroll/payslips">🧾 {t("slip.open")}</a>
       </div>
       {showRates && <section className="card pay-rates">
         <h2>{t("pay.ratesTitle")}</h2>

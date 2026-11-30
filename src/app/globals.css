@@ -1317,3 +1317,11 @@ tr.att-late td { background: #fff7f7; }
 
 /* 060 (PO 1.12.2026): when it will be ready */
 .eta-line { color: #0369a1; margin: 4px 0; }
+
+/* PO 1.12.2026: «Ish haqi varag‘i» */
+.slip-page .inv-tools { flex-wrap: wrap; align-items: center; gap: 8px; }
+.slip { margin-bottom: 14px; padding: 20px 24px; break-inside: avoid; }
+.slip-head { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.slip-table td:first-child { width: 60%; }
+.slip-table .slip-sum td { font-weight: 700; }
+.slip-foot { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 10px; align-items: center; }

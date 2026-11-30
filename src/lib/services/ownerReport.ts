@@ -12,6 +12,7 @@ import { monthSummary, monthSummaryText, prevMonth } from "@/lib/services/monthS
 import { priceCheck } from "@/lib/services/bookCost";
 import { actionButtons, todayActions, type TodayAction } from "@/lib/services/todayActions";
 import { dayBoard } from "@/lib/services/attendance";
+import { sendPayslips } from "@/lib/services/payslips";
 import { listDebts } from "@/lib/services/payments";
 import { getProductionQueue } from "@/lib/services/production";
 import { getTaskBoard, getPayroll } from "@/lib/services/payroll";
@@ -125,6 +126,7 @@ export async function runOwnerReport(at: { date: string; time: string } = { date
     (await db.query("select user_id, chat_id from owner_report_start($1::date, $2::time)", [at.date, at.time])).rows as { user_id: string; chat_id: string }[]);
   if (!owners.length) return null;
   let failed = 0;
+  let slipsSent = false;
   for (const o of owners) {
     try {
       const rep = await buildOwnerReport({ zone: "internal", userId: o.user_id }, at.date);
@@ -132,6 +134,8 @@ export async function runOwnerReport(at: { date: string; time: string } = { date
       // PO 30.11.2026: on the 1st — «Oy yakuni» of the month that just ended
       if (at.date.endsWith("-01")) {
         await sendMessage(String(o.chat_id), monthSummaryText(await monthSummary({ zone: "internal", userId: o.user_id }, prevMonth(at.date.slice(0, 7)), at.date)));
+        // PO 1.12.2026: and every staff member's payslip of that month — once, whoever the Owners are
+        if (!slipsSent) { slipsSent = true; await sendPayslips({ zone: "internal", userId: o.user_id }, prevMonth(at.date.slice(0, 7))).catch((e) => console.warn("payslips failed:", (e as Error).message)); }
       }
     } catch (e) {
       failed++;

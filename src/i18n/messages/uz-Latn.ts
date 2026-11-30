@@ -589,6 +589,15 @@ const uzLatn = {
     tgRejected: "So‘rovingiz rad etildi. Sababi: {reason}",
   },
   books2: { owner: "Kimga tegishli", everyone: "Hamma uchun (PRINTORA katalogi)", privateFor: "Faqat: {org}", privateBadge: "Faqat siz uchun", private: "Shaxsiy", ownerHint: "Mijozning shaxsiy kitobini faqat o‘sha mijoz ko‘radi va buyurtma qiladi.", mine: "Sizning kitoblaringiz" },
+  // PO 1.12.2026: «Ish haqi varag‘i»
+  slip: {
+    open: "Oylik varaqlar", back: "Ish haqi", title: "Ish haqi varag‘i — {m}", none: "Bu oyda ish haqi yozilmagan.",
+    days: "Ishga kelgan kunlar", lateN: "kechikish {n}", earned: "Jami yozildi", paid: "Shu oyda to‘landi", owed: "Qoldiq (hozir beriladi)",
+    sign: "Tanishdim (imzo)", send: "Qayta yuborish", sendAll: "Hammaga Telegramda yuborish", sentN: "Yuborildi: {n}, yuborilmadi: {s}",
+    noTg: "Telegram ulanmagan", rule: "Varaqlar har oyning 1-sanasida kechqurun (Owner hisoboti bilan) har bir xodimning Telegramiga o‘tgan oy uchun o‘zi yuboriladi. Qoldiq — hozirgi holat.",
+    tgTitle: "🧾 {m} — ish haqi varag‘i", tgName: "👤 {name}", tgDays: "📅 Ishga kelgan kunlar: {d} · Kechikish: {l}", tgWork: "🖨️ Bajarilgan ishlar: {sum} ({list})",
+    tgMonthly: "💼 Oylik maosh: {sum}", tgEarned: "➕ Jami yozildi: {sum}", tgPaid: "✅ To‘landi: {sum}", tgOwed: "💰 Qoldiq (beriladi): {sum}",
+  },
   // 060 (PO 1.12.2026): when it will be ready
   eta: {
     cart: "Taxminan {d} kuni tayyor bo‘ladi (hozirgi navbat bo‘yicha).", order: "Taxminan {d} kuni tayyor bo‘ladi", tg: "Taxminan {d} kuni tayyor bo‘ladi.",
