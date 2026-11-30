@@ -20,11 +20,12 @@ export async function publicCatalog(q = ""): Promise<{ books: PublicBook[]; all:
 
 // ---- 038 (PO 27.11.2026): contacts and texts of the landing page, edited by the Owner ----
 
-export interface SiteSettings { phone: string | null; address: string | null; hours: string | null; telegramUrl: string | null; instagramUrl: string | null; heroTitle: string | null; heroLead: string | null; showPrices: boolean; deliveryFreeFrom: number }
+export interface SiteSettings { phone: string | null; address: string | null; hours: string | null; telegramUrl: string | null; instagramUrl: string | null; heroTitle: string | null; heroLead: string | null; showPrices: boolean; deliveryFreeFrom: number; creditMarkupPct: number; fastPayDays: number }
 const toSite = (r: Record<string, unknown> | undefined): SiteSettings => ({
   phone: (r?.phone as string) ?? null, address: (r?.address as string) ?? null, hours: (r?.hours as string) ?? null,
   telegramUrl: (r?.telegram_url as string) ?? null, instagramUrl: (r?.instagram_url as string) ?? null,
-  heroTitle: (r?.hero_title as string) ?? null, heroLead: (r?.hero_lead as string) ?? null, showPrices: r?.show_prices !== false, deliveryFreeFrom: Number(r?.delivery_free_from ?? 100) });
+  heroTitle: (r?.hero_title as string) ?? null, heroLead: (r?.hero_lead as string) ?? null, showPrices: r?.show_prices !== false, deliveryFreeFrom: Number(r?.delivery_free_from ?? 100),
+    creditMarkupPct: Number(r?.credit_markup_pct ?? 0), fastPayDays: Number(r?.fast_pay_days ?? 7) });
 
 export async function publicSite(): Promise<SiteSettings> {
   return withContext({ zone: "auth" }, async (db) => toSite((await db.query("select * from public_site()")).rows[0]));
@@ -38,6 +39,9 @@ export const siteInput = z.object({
   heroLead: opt(400).refine((x) => !x || x.length >= 10, "Matn kamida 10 belgi"),
   showPrices: z.boolean(),
   deliveryFreeFrom: z.coerce.number().int("Butun son").min(1, "Kamida 1").max(100000).optional(),
+  // 048 (PO 30.11.2026): nasiya surcharge % (0 = off) and the fast-payment days
+  creditMarkupPct: z.coerce.number().min(0, "0 dan kam bo‘lmaydi").max(50, "Ko‘pi bilan 50%").optional(),
+  fastPayDays: z.coerce.number().int("Butun son").min(1, "Kamida 1 kun").max(60, "Ko‘pi bilan 60 kun").optional(),
 });
 export async function getSiteSettings(ctx: Ctx): Promise<SiteSettings> {
   return withContext(ctx, async (db) => toSite((await db.query("select * from site_settings where id = 1")).rows[0]));
@@ -47,8 +51,9 @@ export async function saveSiteSettings(ctx: Ctx, a: z.infer<typeof siteInput>): 
   await withContext(ctx, async (db) => {
     await db.query(
       `update site_settings set phone = $1, address = $2, hours = $3, telegram_url = $4, instagram_url = $5, hero_title = $6, hero_lead = $7, show_prices = $8,
-         delivery_free_from = coalesce($10, delivery_free_from), updated_by = $9, updated_at = now() where id = 1`,
-      [a.phone, a.address, a.hours, a.telegramUrl, a.instagramUrl, a.heroTitle, a.heroLead, a.showPrices, ctx.userId, a.deliveryFreeFrom ?? null]);
+         delivery_free_from = coalesce($10, delivery_free_from), credit_markup_pct = coalesce($11, credit_markup_pct), fast_pay_days = coalesce($12, fast_pay_days),
+         updated_by = $9, updated_at = now() where id = 1`,
+      [a.phone, a.address, a.hours, a.telegramUrl, a.instagramUrl, a.heroTitle, a.heroLead, a.showPrices, ctx.userId, a.deliveryFreeFrom ?? null, a.creditMarkupPct ?? null, a.fastPayDays ?? null]);
     await audit(db, { zone: "internal", actorUserId: ctx.userId, action: "site.settings", entity: "site_settings", entityId: "1", details: { ...a } });
   });
 }

@@ -20,7 +20,7 @@ interface Profile { name: string; phone: string; address: string }
  * Cart → checkout (presentation demo, PO 10.11.2026). The browser sends only book ids, quantities and
  * delivery details; the server takes prices from the database and assigns the order number (D-37, D-66).
  */
-export default function CartView({ orgId, books, papers: allPapers = [], formats = [], profile, reorder, discountPct = 0, deliveryFreeFrom = 100 }: { deliveryFreeFrom?: number; orgId: string; books: B[]; papers?: P[]; formats?: F[]; profile: Profile; reorder?: { code: string; skipped: number } | null; discountPct?: number }) {
+export default function CartView({ orgId, books, papers: allPapers = [], formats = [], profile, reorder, discountPct = 0, site }: { site?: { deliveryFreeFrom: number; creditMarkupPct: number; fastPayDays: number }; orgId: string; books: B[]; papers?: P[]; formats?: F[]; profile: Profile; reorder?: { code: string; skipped: number } | null; discountPct?: number }) {
   const fmts = formats.filter((f) => allPapers.some((p) => p.formatId === f.id)); // a format is offered only with its papers
   const papers = allPapers.filter((p) => fmts.some((f) => f.id === p.formatId));
   const cart = useCart(orgId);
@@ -53,6 +53,13 @@ export default function CartView({ orgId, books, papers: allPapers = [], formats
   // 044: the customer's own discount (the server applies it per line, rounded; this is the estimate)
   const estimate = discountPct > 0 ? available.reduce((s, l) => s + Math.round((unit(l.book!) * (100 - discountPct)) / 100 / 100) * 100 * l.q, 0) : listTotal;
   const copies = available.reduce((s, l) => s + l.q, 0);
+  const deliveryFreeFrom = site?.deliveryFreeFrom ?? 100;
+  // 048 (PO 30.11.2026): «Tez to‘lov» keeps the price; «Nasiya» costs more (estimate; the server prices each line the same way)
+  const markup = site?.creditMarkupPct ?? 0;
+  const [payTerm, setPayTerm] = useState<"FAST" | "CREDIT">("FAST");
+  const lineFast = (b: B) => (discountPct > 0 ? Math.round((unit(b) * (100 - discountPct)) / 100 / 100) * 100 : unit(b));
+  const creditTotal = available.reduce((s, l) => s + Math.round((lineFast(l.book!) * (100 + markup)) / 10000) * 100 * l.q, 0);
+  const shown = markup > 0 && payTerm === "CREDIT" ? creditTotal : estimate;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -69,6 +76,7 @@ export default function CartView({ orgId, books, papers: allPapers = [], formats
       items: available.map((l) => ({ bookId: l.id, quantity: l.q, ...(paperOf(l.book!) ? { paperTypeId: paperOf(l.book!)!.id } : {}) })),
       note: form.note,
       dueDate: form.dueDate,
+      ...(markup > 0 ? { payTerm } : {}),
       delivery: { name: form.name, phone: form.phone, address: form.address },
     });
     if (!r.ok) {
@@ -97,7 +105,16 @@ export default function CartView({ orgId, books, papers: allPapers = [], formats
         </ul>
       )}
       {discountPct > 0 && <div className="sum-row ok-text"><span>{t("discount.applied", { p: discountPct })}</span><span>−{formatUZS(listTotal - estimate)}</span></div>}
-      <div className="sum-row total-row"><span>{t("store.checkout.total")}</span><span className="total">{formatUZS(estimate)}</span></div>
+      {markup > 0 && available.length > 0 && (
+        <fieldset className="pay-terms">
+          <legend>{t("term.choose")}</legend>
+          <label className={`pay-term${payTerm === "FAST" ? " on" : ""}`}><input type="radio" name="payTerm" checked={payTerm === "FAST"} onChange={() => setPayTerm("FAST")} />
+            <span><strong>{t("term.fast")}</strong> — {formatUZS(estimate)}<br /><span className="small muted">{t("term.fastHint", { n: site!.fastPayDays })}</span></span></label>
+          <label className={`pay-term${payTerm === "CREDIT" ? " on" : ""}`}><input type="radio" name="payTerm" checked={payTerm === "CREDIT"} onChange={() => setPayTerm("CREDIT")} />
+            <span><strong>{t("term.credit")}</strong> — {formatUZS(creditTotal)}<br /><span className="small muted">{t("term.creditHint", { p: markup })}</span></span></label>
+        </fieldset>
+      )}
+      <div className="sum-row total-row"><span>{t("store.checkout.total")}</span><span className="total">{formatUZS(shown)}</span></div>
       <p className="small muted">{t("cart.priceNote")}</p>
       {available.length > 0 && <p className={`small dlv-note ${copies >= deliveryFreeFrom ? "own" : "taxi"}`}>{copies >= deliveryFreeFrom ? "🚚 " + t("delivery2.cartOwn", { n: deliveryFreeFrom }) : "🚕 " + t("delivery2.cartTaxi", { n: deliveryFreeFrom })}</p>}
       {step === "cart"

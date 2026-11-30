@@ -4,7 +4,7 @@ import StatusBadge from "./StatusBadge";
 import OrderHistory from "./OrderHistory";
 import Icon from "./Icon";
 import { formatUZS } from "@/lib/money";
-import { formatDateTime } from "@/lib/date";
+import { formatDate, formatDateTime } from "@/lib/date";
 import { formatPhone } from "@/lib/phone";
 import { t } from "@/i18n";
 import type { getOrder } from "@/lib/services/orders";
@@ -61,6 +61,17 @@ export default function OrderDetail({ order, back, created, showOrg, actions, pa
               </tfoot>
             </table>
           </div>
+          {order.payTerm && order.status !== "CANCELLED" && (
+            <div className={`card term-box ${order.payTerm.toLowerCase()}${order.repricedAt ? " late" : ""}`}>
+              <div className="card-head"><h2>{t("term.title")}: {order.payTerm === "FAST" ? t("term.fast") : t("term.credit")}</h2></div>
+              <p className="small" style={{ margin: 0 }}>
+                {order.repricedAt ? t("term.repriced", { d: formatDateTime(order.repricedAt), p: order.creditPct, fast: formatUZS(order.fastTotalTiyin) })
+                  : order.payTerm === "CREDIT" ? t("term.creditOrder", { p: order.creditPct, fast: formatUZS(order.fastTotalTiyin) })
+                  : order.payDue ? t("term.fastDue", { d: formatDate(order.payDue), p: order.creditPct })
+                  : t("term.fastWait", { n: order.payDays ?? 0, p: order.creditPct })}
+              </p>
+            </div>
+          )}
           {order.deliveryMethod && order.status !== "CANCELLED" && (
             <div className={`card dlv-box ${order.deliveryMethod.toLowerCase()}`}>
               <div className="card-head"><h2>{order.deliveryMethod === "PRINTORA" ? "🚚" : "🚕"} {t("delivery2.deliveryBlock")}: {t(`delivery2.method.${order.deliveryMethod}`)}</h2></div>

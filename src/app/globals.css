@@ -1153,3 +1153,12 @@ a.lp-contact:hover { border-color: var(--primary); }
 .credit-box { padding: 10px 12px; border-radius: 10px; background: #ecfdf5; color: #065f46; margin-bottom: 12px; }
 .credit-box.over { background: #fef2f2; color: #991b1b; }
 .credit-banner { margin-top: 14px; }
+
+/* 048 (PO 30.11.2026): «Tez to‘lov» / «Nasiya» */
+.pay-terms { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px 10px; margin: 10px 0; display: flex; flex-direction: column; gap: 8px; }
+.pay-terms legend { font-weight: 600; padding: 0 4px; }
+.pay-term { display: flex; gap: 8px; align-items: flex-start; padding: 8px; border-radius: 8px; cursor: pointer; }
+.pay-term.on { background: #eef2ff; }
+.term-box.fast { border-left: 4px solid #10b981; }
+.term-box.credit { border-left: 4px solid #f59e0b; }
+.term-box.late { border-left-color: #ef4444; }

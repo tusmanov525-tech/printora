@@ -8,7 +8,7 @@ import type { SiteSettings } from "@/lib/services/landing";
 export default function SiteForm({ s }: { s: SiteSettings }) {
   const router = useRouter();
   const [f, setF] = useState({ phone: s.phone ?? "", address: s.address ?? "", hours: s.hours ?? "", telegramUrl: s.telegramUrl ?? "", instagramUrl: s.instagramUrl ?? "",
-    heroTitle: s.heroTitle ?? "", heroLead: s.heroLead ?? "", showPrices: s.showPrices, deliveryFreeFrom: String(s.deliveryFreeFrom) });
+    heroTitle: s.heroTitle ?? "", heroLead: s.heroLead ?? "", showPrices: s.showPrices, deliveryFreeFrom: String(s.deliveryFreeFrom), creditMarkupPct: String(s.creditMarkupPct), fastPayDays: String(s.fastPayDays) });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   async function save() {
@@ -51,6 +51,15 @@ export default function SiteForm({ s }: { s: SiteSettings }) {
         <div className="field"><label htmlFor="site-free">{t("delivery2.freeFrom")}</label>
           <input id="site-free" inputMode="numeric" style={{ maxWidth: 160 }} value={f.deliveryFreeFrom} onChange={(e) => setF({ ...f, deliveryFreeFrom: e.target.value.replace(/\D/g, "") })} />
           <div className="small muted">{t("delivery2.freeFromHint")}</div></div>
+      </section>
+      <section className="card">
+        <h2 style={{ marginTop: 0 }}>{t("term.settings")}</h2>
+        <p className="small muted" style={{ marginTop: -6 }}>{t("term.settingsHint")}</p>
+        <div className="field"><label htmlFor="site-markup">{t("term.markup")}</label>
+          <input id="site-markup" inputMode="decimal" style={{ maxWidth: 160 }} value={f.creditMarkupPct} onChange={(e) => setF({ ...f, creditMarkupPct: e.target.value.replace(/[^\d.,]/g, "").replace(",", ".") })} />
+          <div className="small muted">{t("term.markupHint")}</div></div>
+        <div className="field"><label htmlFor="site-days">{t("term.days")}</label>
+          <input id="site-days" inputMode="numeric" style={{ maxWidth: 160 }} value={f.fastPayDays} onChange={(e) => setF({ ...f, fastPayDays: e.target.value.replace(/\D/g, "") })} /></div>
       </section>
       <div className="status-buttons"><button type="button" className="btn" disabled={busy} onClick={save}>{busy ? "…" : t("books.save")}</button></div>
     </div>

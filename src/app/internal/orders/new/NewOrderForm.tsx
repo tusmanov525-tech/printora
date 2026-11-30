@@ -9,11 +9,12 @@ import { t } from "@/i18n";
 interface B { id: string; title: string; subject: string; level: string | null; priceTiyin: number; orgId: string | null }
 interface L { bookId: string; quantity: number }
 
-export default function NewOrderForm({ orgs, books }: { orgs: { id: string; name: string }[]; books: B[] }) {
+export default function NewOrderForm({ orgs, books, creditPct = 0 }: { orgs: { id: string; name: string }[]; books: B[]; creditPct?: number }) {
   const [orgId, setOrgId] = useState("");
   const [lines, setLines] = useState<L[]>([{ bookId: "", quantity: 1 }]);
   const [note, setNote] = useState("");
   const [dueDate, setDueDate] = useState(""); // 042
+  const [payTerm, setPayTerm] = useState<"FAST" | "CREDIT">("FAST"); // 048
   const todayDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tashkent" }).format(new Date());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -26,7 +27,7 @@ export default function NewOrderForm({ orgs, books }: { orgs: { id: string; name
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setError(null);
-    const r = await callApi<{ id: string }>("/api/v1/internal/orders", { orgId, items: valid, note, dueDate });
+    const r = await callApi<{ id: string }>("/api/v1/internal/orders", { orgId, items: valid, note, dueDate, ...(creditPct > 0 ? { payTerm } : {}) });
     if (!r.ok) {
       setBusy(false);
       const d = r.error.details ? Object.values(r.error.details).flat()[0] : null;
@@ -75,6 +76,13 @@ export default function NewOrderForm({ orgs, books }: { orgs: { id: string; name
         <div className="field">
           <label htmlFor="due">{t("due.ask")}</label>
           <DateField id="due" min={todayDate} value={dueDate} onChange={setDueDate} />
+          {creditPct > 0 && (<>
+            <label htmlFor="term">{t("term.staffTerm")}</label>
+            <select id="term" value={payTerm} onChange={(e) => setPayTerm(e.target.value as "FAST" | "CREDIT")}>
+              <option value="FAST">{t("term.fast")}</option>
+              <option value="CREDIT">{t("term.credit")} (+{creditPct}%)</option>
+            </select>
+          </>)}
           <label htmlFor="note">{t("cart.note")}</label>
           <textarea id="note" value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} placeholder={t("cart.notePlaceholder")} />
         </div>

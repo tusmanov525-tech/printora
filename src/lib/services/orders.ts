@@ -41,12 +41,17 @@ const todayTash = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tashk
 export const dueDateInput = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Sanani tanlang")
   .refine((d) => d >= todayTash(), "O‘tgan sanani tanlab bo‘lmaydi")
   .refine((d) => d <= new Date(Date.now() + 366 * 86400000).toISOString().slice(0, 10), "Ko‘pi bilan bir yil oldinga");
+/** 048: the nasiya price of a line from its fast-payment price — whole so‘m (same rule as the database's reprice) */
+export const creditUnit = (fastTiyin: number, pct: number) => Math.round((fastTiyin * (100 + pct)) / 10000) * 100;
+
 export const orderInput = z.object({
   items: z.array(line).min(1, "Kamida bitta kitob tanlang").max(MAX_LINES, `Ko‘pi bilan ${MAX_LINES} xil kitob`)
     .refine((a) => new Set(a.map((x) => x.bookId)).size === a.length, "Bir kitob ikki marta kiritilgan"),
   note: z.string().trim().max(MAX_NOTE).optional().transform((s) => (s ? s : null)),
   delivery: deliveryInput.optional(),
   dueDate: z.union([z.literal(""), dueDateInput]).optional().transform((x) => x || null),
+  /** 048 (PO 30.11.2026): «Tez to‘lov» (the usual price) or «Nasiya» (+ the surcharge); used only when the surcharge is on */
+  payTerm: z.enum(["FAST", "CREDIT"]).optional(),
 });
 export type OrderInput = z.infer<typeof orderInput>;
 
@@ -223,32 +228,43 @@ export async function placeOrder(ctx: Ctx, orgId: string, input: OrderInput): Pr
         paperId: paper?.id ?? null, paperName: (paper?.name as string) ?? null, surcharge, formatCode: (fmt?.code as string) ?? null, formatPct: fmt ? pct : null,
         coverName: cover > 0n ? ((fmt?.cover_name as string) ?? null) : null, cover };
     });
-    const total = lines.reduce((s, l) => s + l.total, 0n);
     // 045 (PO 30.11.2026): from N copies PRINTORA delivers itself, below that by taxi (the customer pays the driver)
-    const freeFrom = Number((await db.query("select delivery_free_from from public_site()")).rows[0]?.delivery_free_from ?? 100);
+    const site = (await db.query("select delivery_free_from, credit_markup_pct, fast_pay_days from public_site()")).rows[0];
+    const freeFrom = Number(site?.delivery_free_from ?? 100);
+    // 048 (PO 30.11.2026): nasiya costs more; a fast payment keeps the usual price (only while the surcharge is switched on)
+    const markup = Number(site?.credit_markup_pct ?? 0);
+    const term: "FAST" | "CREDIT" | null = markup > 0 ? (input.payTerm ?? "FAST") : null;
+    if (term) {
+      for (const l of lines) {
+        (l as { fast?: bigint }).fast = l.unit;
+        if (term === "CREDIT") { l.unit = BigInt(creditUnit(Number(l.unit), markup)); l.total = l.unit * BigInt(l.qty); }
+      }
+    }
+    const grand = lines.reduce((s, l) => s + l.total, 0n);
     const copiesAll = lines.reduce((s, l) => s + l.qty, 0);
     const method = copiesAll >= freeFrom ? "PRINTORA" : "TAXI";
 
     const o = await db.query(
-      `insert into orders(org_id, total_tiyin, note, created_by, placed_via, delivery_name, delivery_phone, delivery_address, due_date, discount_pct, delivery_method)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9::date,$10,$11) returning id, org_number`,
-      [orgId, total.toString(), input.note, ctx.userId, ctx.zone === "internal" ? "PRINTORA" : "WORKSPACE",
-        input.delivery?.name ?? null, input.delivery?.phone ?? null, input.delivery?.address ?? null, input.dueDate ?? null, disc, method],
+      `insert into orders(org_id, total_tiyin, note, created_by, placed_via, delivery_name, delivery_phone, delivery_address, due_date, discount_pct, delivery_method,
+                          pay_term, credit_pct, pay_days)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9::date,$10,$11,$12,$13,$14) returning id, org_number`,
+      [orgId, grand.toString(), input.note, ctx.userId, ctx.zone === "internal" ? "PRINTORA" : "WORKSPACE",
+        input.delivery?.name ?? null, input.delivery?.phone ?? null, input.delivery?.address ?? null, input.dueDate ?? null, disc, method, term, term ? markup : 0, term ? Number(site?.fast_pay_days ?? 7) : null],
     );
     const { id, org_number: orgNumber } = o.rows[0]; // D-66: assigned by the database (per organisation)
     const code = orderCode(org.rows[0].order_prefix, orgNumber);
     for (const l of lines) {
       await db.query(
-        `insert into order_items(order_id, org_id, book_id, title_snapshot, unit_price_tiyin, quantity, line_total_tiyin, paper_type_id, paper_name, paper_surcharge_tiyin, format_code, format_pct, cover_name, cover_tiyin, list_unit_tiyin)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
-        [id, orgId, l.bookId, l.title, l.unit.toString(), l.qty, l.total.toString(), l.paperId, l.paperName, l.surcharge.toString(), l.formatCode, l.formatPct, l.coverName, l.cover.toString(), l.list?.toString() ?? null],
+        `insert into order_items(order_id, org_id, book_id, title_snapshot, unit_price_tiyin, quantity, line_total_tiyin, paper_type_id, paper_name, paper_surcharge_tiyin, format_code, format_pct, cover_name, cover_tiyin, list_unit_tiyin, fast_unit_tiyin)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+        [id, orgId, l.bookId, l.title, l.unit.toString(), l.qty, l.total.toString(), l.paperId, l.paperName, l.surcharge.toString(), l.formatCode, l.formatPct, l.coverName, l.cover.toString(), l.list?.toString() ?? null, (l as { fast?: bigint }).fast?.toString() ?? null],
       );
     }
     await audit(db, {
       zone: ctx.zone, actorUserId: ctx.userId, orgId, action: "order.create", entity: "order", entityId: id,
-      details: { code, total_tiyin: total.toString(), lines: lines.length, placed_via: ctx.zone === "internal" ? "PRINTORA" : "WORKSPACE" },
+      details: { code, total_tiyin: grand.toString(), pay_term: term, lines: lines.length, placed_via: ctx.zone === "internal" ? "PRINTORA" : "WORKSPACE" },
     });
-    return { id, code, orgNumber, totalTiyin: Number(total) };
+    return { id, code, orgNumber, totalTiyin: Number(grand) };
   });
 }
 
@@ -326,7 +342,8 @@ export async function listOrders(ctx: Ctx, filter: OrderFilter = {}): Promise<Or
 export async function getOrder(ctx: Ctx, id: string) {
   return withContext(ctx, async (db) => {
     const o = await db.query(
-      `select o.*, to_char(o.due_date, 'YYYY-MM-DD') as due_ymd, g.name as org_name, g.order_prefix, g.contact_phone as org_phone, g.address as org_address, u.full_name as creator
+      `select o.*, to_char(o.due_date, 'YYYY-MM-DD') as due_ymd,
+              to_char((o.received_at at time zone 'Asia/Tashkent')::date + o.pay_days, 'YYYY-MM-DD') as pay_due_ymd, g.name as org_name, g.order_prefix, g.contact_phone as org_phone, g.address as org_address, u.full_name as creator
          from orders o join organizations g on g.id = o.org_id
          left join users u on u.id = o.created_by
         where o.id = $1`,
@@ -334,7 +351,7 @@ export async function getOrder(ctx: Ctx, id: string) {
     );
     if (!o.rowCount) return null;
     const items = await db.query(
-      "select book_id, title_snapshot, unit_price_tiyin, quantity, line_total_tiyin, paper_name, paper_surcharge_tiyin, format_code, format_pct, cover_name, cover_tiyin, list_unit_tiyin from order_items where order_id = $1 order by title_snapshot",
+      "select book_id, title_snapshot, unit_price_tiyin, quantity, line_total_tiyin, paper_name, paper_surcharge_tiyin, format_code, format_pct, cover_name, cover_tiyin, list_unit_tiyin, fast_unit_tiyin from order_items where order_id = $1 order by title_snapshot",
       [id],
     );
     // Status history. Staff names are shown only inside PRINTORA (like `creator`, which RLS already hides from customers).
@@ -368,6 +385,10 @@ export async function getOrder(ctx: Ctx, id: string) {
       receipt,
       dueDate: (x.due_ymd as string) ?? null, // 042
       discountPct: Number(x.discount_pct ?? 0), // 044
+      // 048: «Tez to‘lov» / «Nasiya»; payDue = received + days (null until received)
+      payTerm: (x.pay_term as "FAST" | "CREDIT" | null) ?? null, creditPct: Number(x.credit_pct ?? 0), payDays: (x.pay_days as number) ?? null,
+      payDue: (x.pay_due_ymd as string) ?? null, repricedAt: (x.repriced_at as Date) ?? null,
+      fastTotalTiyin: items.rows.reduce((s, i) => s + Number(i.fast_unit_tiyin ?? i.unit_price_tiyin) * i.quantity, 0),
       // 045: how it reaches the customer
       deliveryMethod: (x.delivery_method as "PRINTORA" | "TAXI" | null) ?? null,
       dispatch: x.dispatched_at ? { at: x.dispatched_at as Date, courier: (x.courier_name as string) ?? null, taxiPhone: (x.taxi_phone as string) ?? null, taxiCar: (x.taxi_car as string) ?? null } : null,

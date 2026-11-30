@@ -584,6 +584,19 @@ const uzLatn = {
     tgRejected: "So‘rovingiz rad etildi. Sababi: {reason}",
   },
   books2: { owner: "Kimga tegishli", everyone: "Hamma uchun (PRINTORA katalogi)", privateFor: "Faqat: {org}", privateBadge: "Faqat siz uchun", private: "Shaxsiy", ownerHint: "Mijozning shaxsiy kitobini faqat o‘sha mijoz ko‘radi va buyurtma qiladi.", mine: "Sizning kitoblaringiz" },
+  // 048 (PO 30.11.2026): «Tez to‘lov» / «Nasiya»
+  term: {
+    settings: "To‘lov sharti (tez to‘lov / nasiya)", settingsHint: "Mijoz buyurtmada tanlaydi: tez to‘lasa — oddiy narx, nasiyaga olsa — qimmatroq. 0% — o‘chirilgan.",
+    markup: "Nasiya ustamasi (%)", markupHint: "Masalan 8% — beti 120 so‘m bo‘lsa, nasiyada ≈130 so‘m.", days: "Tez to‘lov muddati (kitobni olgandan keyin, kun)",
+    choose: "To‘lov sharti", fast: "Tez to‘lov", credit: "Nasiya",
+    fastHint: "Kitobni olgach {n} kun ichida to‘liq to‘laysiz. Muddat o‘tsa, buyurtma nasiya narxiga o‘tadi.", creditHint: "Keyinroq to‘laysiz, narx {p}% qimmatroq.",
+    title: "To‘lov sharti", fastWait: "Kitobni olgach {n} kun ichida to‘liq to‘lang. Aks holda buyurtma nasiya narxiga (+{p}%) o‘tadi.",
+    fastDue: "{d} gacha to‘liq to‘lang. Aks holda buyurtma nasiya narxiga (+{p}%) o‘tadi.",
+    creditOrder: "Nasiya narxi (+{p}%). Tez to‘lov narxi {fast} edi.",
+    repriced: "To‘lov muddati o‘tdi — {d} da nasiya narxiga (+{p}%) o‘tkazildi. Tez to‘lov narxi {fast} edi.",
+    tgRepriced: "⏰ {code} — tez to‘lov muddati ({due}) o‘tdi, buyurtma nasiya narxiga o‘tkazildi: {old} → {now}.",
+    staffTerm: "To‘lov sharti",
+  },
   // 047 (PO 30.11.2026): «Qarz limiti»
   credit: {
     title: "Qarz limiti", hint: "Faqat PRINTORA uchun — mijozga ko‘rinmaydi. Qarz + yangi buyurtma limitdan oshsa, buyurtma tasdiqlanmaydi. Bo‘sh — limitsiz.",
