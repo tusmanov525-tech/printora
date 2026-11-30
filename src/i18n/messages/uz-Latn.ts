@@ -423,6 +423,7 @@ const uzLatn = {
     stockOk: "📦 Omborda kam qolgan mahsulot yo‘q",
     quiet: "😴 {n} ta doimiy mijoz jim qoldi — «Jim qolgan mijozlar»da qo‘ng‘iroq qiling",
     thinMargin: "🏷️ {n} ta kitob foydasi {p}% dan past (shundan zararda: {loss}) — «Narxlarni tekshirish»",
+    attendance: "👥 Bugun {n} xodimdan {c} tasi keldi, {l} tasi kechikdi",
     todo: "📋 Bugungi ishlar:", todoNone: "📋 Bugun shoshilinch ish yo‘q 👍",
     due: "⏰ Bugun-ertaga topshirilishi kerak: {soon} ta · Muddati o‘tgan: {late} ta",
     cardTitle: "Owner uchun kunlik hisobot (Telegram)", cardHint: "Har kuni tanlangan soatda bot sizga kun natijasi va umumiy holatni yuboradi: buyurtmalar, pul, kassa, qarzlar, ishlab chiqarish, ombor.",
@@ -588,6 +589,21 @@ const uzLatn = {
     tgRejected: "So‘rovingiz rad etildi. Sababi: {reason}",
   },
   books2: { owner: "Kimga tegishli", everyone: "Hamma uchun (PRINTORA katalogi)", privateFor: "Faqat: {org}", privateBadge: "Faqat siz uchun", private: "Shaxsiy", ownerHint: "Mijozning shaxsiy kitobini faqat o‘sha mijoz ko‘radi va buyurtma qiladi.", mine: "Sizning kitoblaringiz" },
+  // 055 (PO 30.11.2026): attendance
+  att: {
+    nav: "Davomat", title: "Davomat", subtitle: "Xodimlar ishga qachon keldi va ketdi. Xodim botda yoki «Mening ishlarim»da tugmani bosadi.",
+    tabDay: "Kun", tabMonth: "Oy bo‘yicha", today: "bugun", summary: "{n} xodimdan {c} tasi keldi · {l} tasi kechikdi (ish {s} da boshlanadi)",
+    came: "Keldi", left: "Ketdi", hours: "Soat", late: "kechikdi", notCame: "kelmagan", fix: "To‘g‘rilash", cancel: "Bekor",
+    reasonPh: "Sababi (masalan: tugmani bosishni unutdi)", settings: "Ish kuni:", start: "boshlanishi", grace: "kechikish hisoblanmaydi (daqiqa)",
+    days: "Kelgan kunlar", lateN: "Kechikish", openN: "Ketish yozilmagan",
+    rule: "Kechikish — ish boshlanishidan belgilangan daqiqadan keyin kelgan. Soat — kelgan va ketgan vaqt orasi. To‘g‘rilangan kun ✎ belgisi va sababi bilan ko‘rinadi.",
+    myTitle: "Davomat", myIn: "Bugun {t} da keldingiz", myNotIn: "Bugun hali «Ishga keldim» bosilmagan", myOut: "{t} da ketdingiz",
+    in: "Ishga keldim", out: "Ketdim", myMonth: "Shu oy: {d} kun, {h} soat, kechikish: {l}",
+    r: { in: "Yozildi: {time} da keldingiz.", already_in: "Bugun {time} da kelganingiz yozilgan.", out: "Yozildi: {time} da ketdingiz.", not_in: "Avval «Ishga keldim»ni bosing." },
+    tgMenu: "Davomat tugmalari pastda: «Ishga keldim» va «Ketdim».",
+    tg: { in: "🟢 {name}, xush kelibsiz! {time} da keldingiz.", already_in: "Bugun {time} da kelganingiz yozilgan.", out: "🔴 {name}, {time} da ketdingiz. Yaxshi dam oling!",
+      not_in: "Avval «🟢 Ishga keldim»ni bosing.", not_staff: "Bu tugmalar faqat PRINTORA xodimlari uchun. Avval kabinetingizdan Telegramni ulang." },
+  },
   // 054 (PO 30.11.2026): advance
   adv: {
     title: "Avans", hint: "Mijoz oldindan to‘lagan pul. Buyurtmasi tasdiqlanganda puli avansdan o‘zi yechiladi.",

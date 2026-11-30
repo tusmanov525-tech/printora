@@ -48,6 +48,8 @@ export const TABLE_CHECKS = {
   staff_positions: null, // positions and their rights (configuration)
   finance_entries: "select count(*) from finance_entries where not is_test",
   cash_counts: "select count(*) from cash_counts c join users u on u.id = c.created_by where not (c.is_test and u.is_test)", // 046
+  attendance_settings: null, // 055: one setting row
+  attendance: "select count(*) from attendance a join users u on u.id = a.user_id where not (a.is_test and u.is_test)", // 055
   customer_advances: "select count(*) from customer_advances a join organizations g on g.id = a.org_id join users u on u.id = a.created_by where not (a.is_test and g.is_test and u.is_test)", // 054
   term_reminder_settings: null, // 053: one setting row (no customer data)
   term_reminders_sent: "select count(*) from term_reminders_sent t join organizations g on g.id = t.org_id where not (t.is_test and g.is_test)", // 053

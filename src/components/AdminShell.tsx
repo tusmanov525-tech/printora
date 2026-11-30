@@ -50,6 +50,7 @@ export default function AdminShell({ who, permissions, children }: { who: { name
     { key: "manage", label: t("admin.sections.manage"), icon: "users", items: [
       item("/internal/staff", t("staff.nav"), "users", "staff.manage"),
       item("/internal/payroll", t("pay.nav"), "wallet", "payroll.view"),
+      item("/internal/attendance", t("att.nav"), "check", "payroll.view"), // 055 (PO 30.11.2026)
       item("/internal/messages", t("msg.nav"), "send", "messages.manage"),
       item("/internal/backup", t("backup.nav"), "inbox", "staff.manage"), // 034 (PO 27.11.2026): the Owner only
       item("/internal/site", t("site.nav"), "home", "staff.manage"), // 038 (PO 27.11.2026): the landing page, the Owner only

@@ -1270,3 +1270,13 @@ tr.plan-soon td { background: #fffbeb; }
 .adv-list li { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: baseline; border-top: 1px solid var(--line); padding-top: 6px; }
 .adv-list li.voided { opacity: .55; }
 .adv-void { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+
+/* 055 (PO 30.11.2026): attendance */
+.att-card { margin-bottom: 14px; display: flex; flex-direction: column; gap: 8px; }
+.att-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: center; }
+.att-nav { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 6px 0 12px; }
+tr.att-absent td { background: #f8fafc; }
+tr.att-late td { background: #fff7f7; }
+.att-edit { display: inline-flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.att-settings { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+.att-settings label { display: inline-flex; gap: 6px; align-items: center; }

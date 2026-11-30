@@ -11,6 +11,7 @@ import { quietCustomers } from "@/lib/services/quietCustomers";
 import { monthSummary, monthSummaryText, prevMonth } from "@/lib/services/monthSummary";
 import { priceCheck } from "@/lib/services/bookCost";
 import { actionButtons, todayActions, type TodayAction } from "@/lib/services/todayActions";
+import { dayBoard } from "@/lib/services/attendance";
 import { listDebts } from "@/lib/services/payments";
 import { getProductionQueue } from "@/lib/services/production";
 import { getTaskBoard, getPayroll } from "@/lib/services/payroll";
@@ -41,6 +42,8 @@ export interface OwnerReport {
   thinMargin?: { loss: number; low: number; minPct: number };
   /** PO 30.11.2026: «Bugungi ishlar» — what to do, most urgent first */
   actions?: TodayAction[];
+  /** 055: who came today */
+  attendance?: { came: number; total: number; late: number };
 }
 
 export async function buildOwnerReport(ctx: Ctx, date: string): Promise<OwnerReport> {
@@ -77,6 +80,7 @@ export async function buildOwnerReport(ctx: Ctx, date: string): Promise<OwnerRep
     cashCount: await dayCashCount(ctx, date),
     quietToCall: (await quietCustomers(ctx, date)).filter((c) => !c.calledRecently).length,
     actions: await todayActions(ctx, date),
+    attendance: await dayBoard(ctx, date).then((d) => ({ came: d.rows.filter((r) => r.checkIn).length, total: d.rows.length, late: d.rows.filter((r) => r.late).length })),
     thinMargin: await priceCheck(ctx).then((p) => ({ loss: p.rows.filter((x) => x.level === "LOSS").length, low: p.rows.filter((x) => x.level === "LOW").length, minPct: p.minMarginPct })),
   };
 }
@@ -99,6 +103,7 @@ export function ownerReportText(r: OwnerReport): string {
     "",
     L("production", { waiting: r.waiting, printing: r.printing, ready: r.readyToday }),
     L("tasks", { waiting: r.tasksWaiting, late: r.tasksLate }),
+    ...(r.attendance && r.attendance.came > 0 ? [L("attendance", { c: r.attendance.came, n: r.attendance.total, l: r.attendance.late })] : []),
     ...(r.dueSoon || r.dueLate ? [L("due", { soon: r.dueSoon, late: r.dueLate })] : []),
     ...(r.quietToCall ? [L("quiet", { n: r.quietToCall })] : []),
     ...(r.thinMargin && r.thinMargin.loss + r.thinMargin.low > 0 ? [L("thinMargin", { n: r.thinMargin.loss + r.thinMargin.low, p: r.thinMargin.minPct, loss: r.thinMargin.loss })] : []),

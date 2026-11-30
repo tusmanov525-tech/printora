@@ -85,6 +85,17 @@ const NO_KEYBOARD = { remove_keyboard: true };
 
 // ---- 020 (PO 15.11.2026): the store inside Telegram + three quick buttons ----
 const BTN = { orders: "📦 Buyurtmalarim", debt: "💰 Qarzim", reorder: "🔁 Qayta buyurtma" };
+// 055 (PO 30.11.2026): staff attendance buttons
+const STAFF_BTN = { in: "🟢 Ishga keldim", out: "🔴 Ketdim" };
+const STAFF_KEYBOARD = { keyboard: [[{ text: STAFF_BTN.in }, { text: STAFF_BTN.out }]], resize_keyboard: true, is_persistent: true };
+async function attendanceButton(chatId: number, text: string): Promise<boolean> {
+  const what = text === STAFF_BTN.in || /^\/keldim$/i.test(text) ? "IN" : text === STAFF_BTN.out || /^\/ketdim$/i.test(text) ? "OUT" : /^\/davomat$/i.test(text) ? "MENU" : null;
+  if (!what) return false;
+  if (what === "MENU") { await sendMessage(chatId, t("att.tgMenu"), STAFF_KEYBOARD); return true; }
+  const r = await withContext({ zone: "auth" }, async (db) => (await db.query("select * from telegram_attendance($1, $2)", [chatId, what])).rows[0]);
+  await sendMessage(chatId, t(`att.tg.${r?.result ?? "not_staff"}`, { time: r?.at_time ?? "", name: r?.full_name ?? "" }), r?.result === "not_staff" ? undefined : STAFF_KEYBOARD);
+  return true;
+}
 const MAIN_KEYBOARD = { keyboard: [[{ text: BTN.orders }, { text: BTN.debt }], [{ text: BTN.reorder }]], resize_keyboard: true, is_persistent: true };
 /** Telegram opens Mini Apps only over https; on a local http address the buttons are plain links in the text. */
 const webAppUrl = (next?: string): string | null => {
@@ -266,6 +277,7 @@ export async function handleUpdate(update: unknown): Promise<void> {
   if (typeof msg.text !== "string") return;
   const text = msg.text.trim();
   if (await quickButton(chatId, text)) return;
+  if (await attendanceButton(chatId, text)) return; // 055
   if (/^\/(start\s+login|login)$/i.test(text) || /^kirish$/i.test(text)) { await sendMessage(chatId, t("telegram.login.ask"), ASK_CONTACT); return; }
   const m = /^\/start(?:\s+([A-Za-z0-9_-]{16,64}))?\s*$/.exec(text);
   if (!m) { await sendMessage(chatId, t("telegram.bot.help")); return; }
@@ -280,7 +292,7 @@ export async function handleUpdate(update: unknown): Promise<void> {
   const r = await withContext({ zone: "auth" }, async (db) =>
     (await db.query("select linked, org_name from telegram_claim_link($1, $2)", [m[1], chatId])).rows[0]);
   await sendMessage(chatId, !r?.linked ? t("telegram.bot.expired")
-    : r.org_name ? t("telegram.bot.linkedCustomer", { org: r.org_name }) : t("telegram.bot.linkedStaff"));
+    : r.org_name ? t("telegram.bot.linkedCustomer", { org: r.org_name }) : t("telegram.bot.linkedStaff"), r?.linked && !r.org_name ? STAFF_KEYBOARD : undefined);
 }
 
 export type OrderEvent =
