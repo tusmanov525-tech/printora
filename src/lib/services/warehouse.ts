@@ -174,7 +174,9 @@ export const warehouseAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("in"), itemId: z.string().uuid(), qty, date, supplierId: z.string().uuid().optional(),
     newSupplier: z.object({ name: z.string().trim().min(2, "Yetkazib beruvchi nomi — kamida 2 belgi").max(120), phone: text(30) }).optional(),
     supplier: text(200), note: text(500), cost: som,
-    toFinance: z.object({ account: z.enum(["CASH", "BANK", "CARD"]), categoryId: z.string().uuid("Chiqim turini tanlang") }).optional() }),
+    toFinance: z.object({ account: z.enum(["CASH", "BANK", "CARD"]), categoryId: z.string().uuid("Chiqim turini tanlang") }).optional(),
+    /** 058: the arrival of an order line («Kutilayotgan kirimlar → Keldi») */
+    poLineId: z.string().regex(/^\d{1,18}$/).optional() }),
   z.object({ action: z.literal("setRule"), id: z.string().uuid(), usageBasis: z.enum(["PAGE", "BOOK"]), usageYield: z.union([z.string(), z.number()]) }),
   z.object({ action: z.literal("addSupplier"), name: z.string().trim().min(2, "Kamida 2 belgi").max(120), phone: text(30), note: text(300) }),
   z.object({ action: z.literal("editSupplier"), id: z.string().uuid(), name: z.string().trim().min(2, "Kamida 2 belgi").max(120), phone: text(30), note: text(300), isActive: z.boolean() }),
@@ -270,6 +272,12 @@ export async function applyWarehouseAction(ctx: Ctx, a: WarehouseAction, opts: {
             if (!s.rowCount) throw new WarehouseError("not_found", "Yetkazib beruvchi topilmadi");
             supplierId = s.rows[0].id; supplierName = s.rows[0].name;
           }
+          // 058: an arrival of an ordered line — the line must be open and of this material
+          if (a.poLineId) {
+            const l = (await db.query(
+              `select l.item_id, p.status, p.is_test from purchase_order_lines l join purchase_orders p on p.id = l.po_id where l.id = $1 for update of p`, [a.poLineId])).rows[0];
+            if (!l || l.is_test !== isTest || l.status !== "OPEN" || l.item_id !== a.itemId) throw new WarehouseError("invalid", "Bu buyurtma qatori ochiq emas");
+          }
           const onCredit = a.cost != null && !a.toFinance;
           if (onCredit && !supplierId) throw new WarehouseError("invalid", "Qarzga yozish uchun kimdan olinganini tanlang (yetkazib beruvchi)");
           let fin: string | null = null;
@@ -282,9 +290,15 @@ export async function applyWarehouseAction(ctx: Ctx, a: WarehouseAction, opts: {
               [a.toFinance.account, a.toFinance.categoryId, a.cost, a.date, `Omborga kirim${supplierName ? ` · ${supplierName}` : ""}${a.note ? ` · ${a.note}` : ""}`.slice(0, 500), isTest, ctx.userId])).rows[0].id);
           }
           const id = (await db.query(
-            `insert into wh_moves(item_id, kind, qty, cost_tiyin, supplier, supplier_id, on_credit, finance_entry_id, move_date, note, is_test, created_by)
-             values ($1, 'IN', $2, $3, $4, $5, $6, $7, $8::date, $9, $10, $11) returning id`,
-            [a.itemId, a.qty, a.cost, supplierName, supplierId, onCredit, fin, a.date, a.note, isTest, ctx.userId])).rows[0].id;
+            `insert into wh_moves(item_id, kind, qty, cost_tiyin, supplier, supplier_id, on_credit, finance_entry_id, move_date, note, is_test, created_by, po_line_id)
+             values ($1, 'IN', $2, $3, $4, $5, $6, $7, $8::date, $9, $10, $11, $12) returning id`,
+            [a.itemId, a.qty, a.cost, supplierName, supplierId, onCredit, fin, a.date, a.note, isTest, ctx.userId, a.poLineId ?? null])).rows[0].id;
+          // 058: everything of the order has come → it closes
+          if (a.poLineId) await db.query(
+            `update purchase_orders p set status = 'CLOSED', closed_at = now()
+              where p.id = (select po_id from purchase_order_lines where id = $1) and p.status = 'OPEN'
+                and not exists (select 1 from purchase_order_lines l where l.po_id = p.id
+                                 and l.qty > coalesce((select sum(m.qty) from wh_moves m where m.po_line_id = l.id and m.voided_at is null), 0))`, [a.poLineId]);
           await log("in", "wh_moves", String(id), { item_id: a.itemId, qty: a.qty, finance_entry_id: fin, supplier_id: supplierId, on_credit: onCredit });
           break;
         }

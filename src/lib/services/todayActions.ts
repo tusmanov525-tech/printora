@@ -11,6 +11,7 @@ import { getTaskBoard } from "@/lib/services/payroll";
 import { dayCashCount } from "@/lib/services/cashCount";
 import { purchasePlan } from "@/lib/services/purchasePlan";
 import { listComplaints } from "@/lib/services/complaints";
+import { listPurchaseOrders } from "@/lib/services/purchaseOrders";
 import { t } from "@/i18n";
 
 /**
@@ -82,6 +83,8 @@ export async function todayActions(ctx: Ctx, date: string): Promise<TodayAction[
   const urgent = (await purchasePlan(ctx, date).catch(() => [])).filter((r) => r.level === "URGENT" && r.buy > 0);
   if (urgent.length) add("buy", "🛒", { n: urgent.length,
     list: list(urgent.map((r) => t("today.buyItem", { name: r.name, d: r.daysLeft ?? 0, q: r.buy, unit: r.unit })), 2) }, "/internal/purchase-plan");
+  const latePo = (await listPurchaseOrders(ctx, true).catch(() => [])).filter((p) => p.late);
+  if (latePo.length) add("po", "🚛", { n: latePo.length, list: list(latePo.map((p) => `№${p.id} ${p.supplierName}`), 2) }, "/internal/purchase-orders");
   const low = ((await getWarehouse(ctx, "MATERIAL").catch(() => null))?.items.filter((i) => i.low) ?? []).filter((i) => !urgent.some((u) => u.itemId === i.id));
   if (low.length) add("stock", "📦", { n: low.length, list: list(low.map((i) => i.name)) }, "/internal/warehouse");
   // 8. books sold at a loss

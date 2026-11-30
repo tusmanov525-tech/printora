@@ -1300,3 +1300,17 @@ tr.att-late td { background: #fff7f7; }
 .pl-table .pl-subject td { background: #f2f5f8; font-weight: 700; }
 .pl-terms { margin: 14px 0 0; padding-left: 18px; color: var(--muted, #475569); }
 @media print { .pl-table { font-size: 11px; } .pl-table th, .pl-table td { padding: 4px 6px; } }
+
+/* 058 (PO 30.11.2026): orders to suppliers */
+.po-form { margin: 12px 0; display: flex; flex-direction: column; gap: 10px; }
+.po-head-fields { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.po-head-fields .field { display: flex; flex-direction: column; gap: 4px; margin: 0; }
+.po-head-fields .field.grow { flex: 1; min-width: 200px; }
+.po-card { display: flex; flex-direction: column; gap: 8px; }
+.po-card.late { border-left: 4px solid #ef4444; }
+.po-card.closed, .po-card.cancelled { opacity: .75; }
+.po-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.po-items { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+.po-items li { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: center; }
+.po-receive { display: inline-flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.po-tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }

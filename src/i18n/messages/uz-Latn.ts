@@ -639,6 +639,17 @@ const uzLatn = {
     customer: "Sizning avansingiz: {sum}. Keyingi buyurtmalaringiz puli shundan yechiladi.",
     tgIn: "💰 Avans qabul qilindi: {sum}. Avans qoldig‘i: {left}. Buyurtmalaringiz puli shundan yechiladi.", tgRefund: "↩️ Avansdan {sum} qaytarildi. Avans qoldig‘i: {left}.",
   },
+  // 058 (PO 30.11.2026): orders to suppliers
+  po: {
+    nav: "Kutilayotgan kirimlar", title: "Kutilayotgan kirimlar", subtitle: "Yetkazib beruvchilarga buyurtmalar: nima, kimdan, qachon. Mol kelganda «Keldi» — omborga kirim o‘zi yoziladi.",
+    tabOpen: "Kutilmoqda", tabAll: "Hammasi", none: "Ochiq buyurtma yo‘q.", make: "Buyurtma tayyorlash", qty: "Miqdor", price: "Narxi", perUnit: "so‘m / {unit}",
+    supplier: "Yetkazib beruvchi", newSupplier: "— yangi —", newSupplierName: "Yangi yetkazib beruvchi nomi", expected: "Qachongacha kerak", note: "Izoh",
+    create: "Buyurtma qilish ({n} ta)", cancel: "Bekor", save: "Saqlash", orderedN: "buyurtma qilingan: {n} {unit}",
+    expectedOn: "kerak: {d}", late: "kechikmoqda", status: { OPEN: "Kutilmoqda", CLOSED: "Keldi", CANCELLED: "Bekor qilindi" },
+    allCame: "hammasi keldi ✓", came: "keldi {r}, qoldi {left} {unit}", arrived: "Keldi", onCredit: "Qarzga (yetkazib beruvchiga)", paidNow: "Kassadan to‘landi",
+    copy: "Matnni nusxalash", copied: "Nusxalandi", cancelOrder: "Buyurtmani bekor qilish", cancelPh: "Bekor qilish sababi", cancelled: "Bekor qilindi: {r}",
+    rule: "«Keldi» — omborga oddiy kirim (narx × kelgan miqdor): qarzga bo‘lsa yetkazib beruvchiga qarz bo‘lib, kassadan bo‘lsa Moliyaga chiqim bo‘lib yoziladi. Hammasi kelgach buyurtma o‘zi yopiladi.",
+  },
   // PO 30.11.2026: «Xarid rejasi»
   plan: {
     nav: "Xarid rejasi", title: "Xarid rejasi", toWarehouse: "Omborga",
@@ -657,10 +668,10 @@ const uzLatn = {
     debt: "{n} ta mijozning qarzi {d} kundan oshdi: {list} — eslating", call: "{n} ta doimiy mijoz jim qoldi — qo‘ng‘iroq qiling: {list}",
     approve: "{n} ta bajarilgan ish tasdiqlashni kutyapti", stock: "Omborda kam qoldi: {list} — kirim kerak",
     price: "{n} ta kitob zararga sotilyapti: {list} — narxni ko‘ring", cash: "Bugun naqd kassa hali sanalmagan",
-    complaint: "{n} ta mijoz shikoyati javobsiz: {list}",
+    complaint: "{n} ta mijoz shikoyati javobsiz: {list}", po: "{n} ta xarid buyurtmasi kechikmoqda: {list} — yetkazib beruvchiga qo‘ng‘iroq qiling",
     buy: "Tez tugaydi: {list}", buyItem: "{name} ≈ {d} kunga yetadi — {q} {unit} oling",
     btn: { late: "Navbat", soon: "Navbat", confirm: "Buyurtmalar", dispatch: "Yetkazish", debt: "Qarzlar", call: "Jim qolganlar",
-      approve: "Ish taqsimoti", stock: "Ombor", price: "Narxlar", cash: "Kassa", buy: "Xarid rejasi", complaint: "Shikoyatlar" },
+      approve: "Ish taqsimoti", stock: "Ombor", price: "Narxlar", cash: "Kassa", buy: "Xarid rejasi", complaint: "Shikoyatlar", po: "Kutilayotgan kirimlar" },
   },
   // 053 (PO 30.11.2026): «Chorak oldidan eslatma»
   term2: {

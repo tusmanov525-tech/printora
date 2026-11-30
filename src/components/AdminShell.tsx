@@ -40,6 +40,7 @@ export default function AdminShell({ who, permissions, children }: { who: { name
       item("/internal/warehouse?tab=debts", t("wh.tabDebts"), "wallet", "warehouse.view", { tab: "debts" }),
       item("/internal/warehouse?tab=check", t("check.tab"), "chart", "warehouse.view", { tab: "check" }),
       item("/internal/purchase-plan", t("plan.nav"), "calc", "warehouse.view"), // PO 30.11.2026
+      item("/internal/purchase-orders", t("po.nav"), "inbox", "warehouse.view"), // 058 (PO 30.11.2026)
     ] },
     { key: "money", label: t("fin.nav"), icon: "wallet", items: [
       item("/internal/finance", t("fin.tabCash"), "wallet", "finance.view", { tab: "" }),
