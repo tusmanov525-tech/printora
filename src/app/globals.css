@@ -1209,3 +1209,14 @@ a.lp-contact:hover { border-color: var(--primary); }
 .batch-copies { color: #4338ca; white-space: nowrap; }
 .batch-due { display: inline-flex; gap: 4px; align-items: center; }
 @media print { .batches { break-inside: avoid; } }
+
+/* PO 30.11.2026: «Narxlarni tekshirish» */
+.report-links { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
+.price-margin { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.pc-badge { font-weight: 700; white-space: nowrap; }
+.pc-badge.loss { color: #b91c1c; }
+.pc-badge.low { color: #b45309; }
+.pc-badge.ok { color: #047857; }
+tr.pc-loss td { background: #fff7f7; }
+tr.pc-low td { background: #fffbeb; }
+.pc-suggest { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }

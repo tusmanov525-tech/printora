@@ -422,6 +422,7 @@ const uzLatn = {
     lowStock: "⚠️ Omborda kam qolgan: {list}",
     stockOk: "📦 Omborda kam qolgan mahsulot yo‘q",
     quiet: "😴 {n} ta doimiy mijoz jim qoldi — «Jim qolgan mijozlar»da qo‘ng‘iroq qiling",
+    thinMargin: "🏷️ {n} ta kitob foydasi {p}% dan past (shundan zararda: {loss}) — «Narxlarni tekshirish»",
     due: "⏰ Bugun-ertaga topshirilishi kerak: {soon} ta · Muddati o‘tgan: {late} ta",
     cardTitle: "Owner uchun kunlik hisobot (Telegram)", cardHint: "Har kuni tanlangan soatda bot sizga kun natijasi va umumiy holatni yuboradi: buyurtmalar, pul, kassa, qarzlar, ishlab chiqarish, ombor.",
     notLinked: "Hisobot kelishi uchun Telegramni ulang: «Mening ish haqim» yoki «Bosh sahifa»dagi «Telegramga ulash» tugmasi.",
@@ -585,6 +586,17 @@ const uzLatn = {
     tgRejected: "So‘rovingiz rad etildi. Sababi: {reason}",
   },
   books2: { owner: "Kimga tegishli", everyone: "Hamma uchun (PRINTORA katalogi)", privateFor: "Faqat: {org}", privateBadge: "Faqat siz uchun", private: "Shaxsiy", ownerHint: "Mijozning shaxsiy kitobini faqat o‘sha mijoz ko‘radi va buyurtma qiladi.", mine: "Sizning kitoblaringiz" },
+  // PO 30.11.2026: «Narxlarni tekshirish»
+  pc: {
+    open: "Narxlarni tekshirish", title: "Narxlarni tekshirish",
+    subtitle: "Har bir kitob narxi bugungi tannarx bilan: materiallar (omborga oxirgi kirim narxida) + ishlab chiqarish ish haqi.",
+    kLoss: "Zararda", kLow: "Foydasi {p}% dan past", kOk: "Yaxshi", kUnknown: "Tannarxi noma’lum",
+    margin: "Kerakli foyda:", marginHint: "Shundan past foydali kitoblar 🟠 bilan belgilanadi, tavsiya narx shu foyda bo‘yicha hisoblanadi.",
+    price: "Narxi (A4)", cost: "Tannarx", marginCol: "Foyda", suggest: "Tavsiya narx", pages: "{n} bet", split: "material {m} + ish haqi {p}",
+    unknown: "—", level: { LOSS: "🔴", LOW: "🟠", OK: "🟢", UNKNOWN: "" },
+    noRecipe: "Retsept yoki material narxi yo‘q", apply: "Shu narxni qo‘yish", priceSet: "«{title}» narxi {sum} qilib o‘zgartirildi. Berilgan buyurtmalar o‘zgarmaydi.",
+    rule: "Narx — A4 narxi (A5 va qog‘oz ustamalari bundan hisoblanadi). Tavsiya narx 1 000 so‘mga yaxlitlanadi. Yangi narx faqat yangi buyurtmalarga ta’sir qiladi.",
+  },
   // PO 30.11.2026: «Birga bosish»
   batch: {
     title: "Birga bosish mumkin", hint: "Bosmani kutayotgan bir nechta buyurtmada bir xil kitob (formati va qog‘ozi bir xil) — printerni bir marta sozlab, birga bosing.",

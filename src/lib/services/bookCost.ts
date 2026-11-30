@@ -92,6 +92,74 @@ export async function getBookCost(ctx: Ctx, bookId: string): Promise<BookCost & 
   });
 }
 
+// ---- PO 30.11.2026: «Narxlarni tekshirish» ----
+export interface PriceCheckRow {
+  bookId: string; title: string; subject: string; pages: number | null; priceTiyin: number;
+  materialsTiyin: number; payTiyin: number; costTiyin: number; complete: boolean;
+  marginPct: number | null; level: "LOSS" | "LOW" | "OK" | "UNKNOWN"; suggestedTiyin: number | null;
+}
+/** the price that gives the wanted margin, rounded up to 1 000 so‘m */
+export const suggestPrice = (costTiyin: number, marginPct: number) => Math.ceil(costTiyin / (1 - marginPct / 100) / 100_000) * 100_000;
+/**
+ * Each active book (A4 price) against what one copy costs today: the recipe at the latest purchase prices (as everywhere)
+ * plus the production pay per copy at today's A4 rates (printing and the two shares per page, cover, binding, cutting).
+ */
+export async function priceCheck(ctx: Ctx): Promise<{ minMarginPct: number; rows: PriceCheckRow[] }> {
+  staffOnly(ctx);
+  const isTest = localTestMode();
+  return withContext(ctx, async (db) => {
+    const minMarginPct = n((await db.query("select min_margin_pct from site_settings where id = 1")).rows[0]?.min_margin_pct ?? 25);
+    const mats = new Map((await materials(db, isTest)).map((m) => [m.id, m]));
+    const papers = await loadPapers(db);
+    const books = (await db.query(
+      "select id, regexp_replace(title, '\\s*\\(TEST\\)$', '') as title, subject, pages, price_tiyin, paper_type_id from books where is_active and is_test = $1 order by subject, title", [isTest])).rows;
+    const recipe = (await db.query("select r.id, r.book_id, r.item_id, r.factor from book_recipe r join books b on b.id = r.book_id where b.is_test = $1 order by r.created_at", [isTest])).rows;
+    const rates = new Map((await db.query("select stage, rate_tiyin, recipient_user_id from pay_rates where format_code = 'A4'")).rows.map((r) => [r.stage as string, r]));
+    const rate = (s: string) => n(rates.get(s)?.rate_tiyin);
+    const share = (s: string) => (rates.get(s)?.recipient_user_id ? rate(s) : 0);
+    const rows = books.map((b): PriceCheckRow => {
+      const c = costOf(recipe.filter((r) => r.book_id === b.id), b.pages ?? null, mats, paperFor(papers, b.paper_type_id ?? null));
+      const pages = b.pages ?? 0;
+      const pay = (rate("PRINT") + share("HEAD") + share("TYPO")) * pages + rate("COVER") + rate("BIND") + rate("CUT");
+      const cost = Math.round((c.costTiyin + pay) / 100) * 100;
+      const price = n(b.price_tiyin);
+      const margin = c.complete && price > 0 ? Math.round(((price - cost) / price) * 1000) / 10 : null;
+      return {
+        bookId: b.id, title: b.title, subject: b.subject, pages: b.pages ?? null, priceTiyin: price, materialsTiyin: Math.round(c.costTiyin), payTiyin: pay, costTiyin: cost,
+        complete: c.complete, marginPct: margin,
+        level: margin == null ? "UNKNOWN" : margin < 0 ? "LOSS" : margin < minMarginPct ? "LOW" : "OK",
+        suggestedTiyin: c.complete && cost > 0 ? suggestPrice(cost, minMarginPct) : null,
+      };
+    });
+    const order = { LOSS: 0, LOW: 1, OK: 2, UNKNOWN: 3 };
+    return { minMarginPct, rows: rows.sort((a, b) => order[a.level] - order[b.level] || (a.marginPct ?? 0) - (b.marginPct ?? 0)) };
+  });
+}
+
+export const priceCheckAction = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("setPrice"), bookId: z.string().uuid(), priceTiyin: z.number().int().min(100).max(10_000_000_000) }),
+  z.object({ action: z.literal("setMargin"), minMarginPct: z.coerce.number().min(0, "0 dan kam bo‘lmaydi").max(90, "Ko‘pi bilan 90%") }),
+]);
+export async function applyPriceCheckAction(ctx: Ctx, a: z.infer<typeof priceCheckAction>): Promise<void> {
+  staffOnly(ctx);
+  await withContext(ctx, async (db) => {
+    if (a.action === "setMargin") {
+      await db.query("update site_settings set min_margin_pct = $1, updated_by = $2, updated_at = now() where id = 1", [a.minMarginPct, ctx.userId]);
+      await audit(db, { zone: "internal", actorUserId: ctx.userId, action: "prices.min_margin", entity: "site_settings", entityId: "1", details: { min_margin_pct: a.minMarginPct } });
+      return;
+    }
+    // K-13: the same exclusive lock as a book edit — an order being placed finishes first; placed orders keep their prices (D-37)
+    await db.query("select pg_advisory_xact_lock(hashtextextended('book:' || $1::text, 0))", [a.bookId]);
+    const cur = (await db.query("select price_tiyin from books where id = $1 and is_test = $2 for update", [a.bookId, localTestMode()])).rows[0];
+    if (!cur) throw new BookCostError("not_found", "Kitob topilmadi");
+    if (n(cur.price_tiyin) === a.priceTiyin) return;
+    await db.query("update books set price_tiyin = $2, updated_at = now() where id = $1", [a.bookId, a.priceTiyin]);
+    await db.query("insert into book_prices(book_id, price_tiyin, set_by) values ($1, $2, $3)", [a.bookId, a.priceTiyin, ctx.userId]);
+    await audit(db, { zone: "internal", actorUserId: ctx.userId, action: "book.update", entity: "book", entityId: a.bookId,
+      details: { old_price_tiyin: n(cur.price_tiyin), new_price_tiyin: a.priceTiyin, via: "price_check" } });
+  });
+}
+
 /** cost of many books at once (books list) */
 export async function bookCosts(ctx: Ctx): Promise<Map<string, { costTiyin: number; complete: boolean }>> {
   staffOnly(ctx);

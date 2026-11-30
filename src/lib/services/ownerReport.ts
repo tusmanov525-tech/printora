@@ -9,6 +9,7 @@ import { getFinance } from "@/lib/services/finance";
 import { dayCashCount } from "@/lib/services/cashCount";
 import { quietCustomers } from "@/lib/services/quietCustomers";
 import { monthSummary, monthSummaryText, prevMonth } from "@/lib/services/monthSummary";
+import { priceCheck } from "@/lib/services/bookCost";
 import { listDebts } from "@/lib/services/payments";
 import { getProductionQueue } from "@/lib/services/production";
 import { getTaskBoard, getPayroll } from "@/lib/services/payroll";
@@ -35,6 +36,8 @@ export interface OwnerReport {
   cashCount?: { diffTiyin: number } | null;
   /** 049: regular customers who went quiet and were not called in the last two weeks */
   quietToCall?: number;
+  /** PO 30.11.2026: books selling at a loss or below the wanted margin at today's costs */
+  thinMargin?: { loss: number; low: number; minPct: number };
 }
 
 export async function buildOwnerReport(ctx: Ctx, date: string): Promise<OwnerReport> {
@@ -70,6 +73,7 @@ export async function buildOwnerReport(ctx: Ctx, date: string): Promise<OwnerRep
     dueSoon: Number(counts.due_soon), dueLate: Number(counts.due_late),
     cashCount: await dayCashCount(ctx, date),
     quietToCall: (await quietCustomers(ctx, date)).filter((c) => !c.calledRecently).length,
+    thinMargin: await priceCheck(ctx).then((p) => ({ loss: p.rows.filter((x) => x.level === "LOSS").length, low: p.rows.filter((x) => x.level === "LOW").length, minPct: p.minMarginPct })),
   };
 }
 
@@ -93,6 +97,7 @@ export function ownerReportText(r: OwnerReport): string {
     L("tasks", { waiting: r.tasksWaiting, late: r.tasksLate }),
     ...(r.dueSoon || r.dueLate ? [L("due", { soon: r.dueSoon, late: r.dueLate })] : []),
     ...(r.quietToCall ? [L("quiet", { n: r.quietToCall })] : []),
+    ...(r.thinMargin && r.thinMargin.loss + r.thinMargin.low > 0 ? [L("thinMargin", { n: r.thinMargin.loss + r.thinMargin.low, p: r.thinMargin.minPct, loss: r.thinMargin.loss })] : []),
     r.lowStock.length ? L("lowStock", { list: r.lowStock.slice(0, 5).join(", ") + (r.lowStock.length > 5 ? " …" : "") }) : L("stockOk"),
     "",
     `${base()}/internal`,
