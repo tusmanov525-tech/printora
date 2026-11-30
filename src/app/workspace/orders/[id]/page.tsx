@@ -12,7 +12,7 @@ import { getFeedback } from "@/lib/services/feedback";
 import FeedbackBox from "@/components/FeedbackBox";
 
 export const dynamic = "force-dynamic";
-export default async function MyOrderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string }> }) {
+export default async function MyOrderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string; reorder?: string }> }) {
   const s = await requireWorkspace();
   const { id } = await params;
   if (!z.string().uuid().safeParse(id).success) notFound();
@@ -24,10 +24,11 @@ export default async function MyOrderPage({ params, searchParams }: { params: Pr
   // PO 14.11.2026: repeat order — only books this customer can order today
   const availableIds = (await listCatalog(ctx, {})).books.map((b) => b.id);
   const created = (await searchParams).created === "1";
+  const autoReorder = (await searchParams).reorder === "1"; // 053: from the term reminder
   const fb = order.status === "DELIVERED" ? await getFeedback(ctx, id) : null; // 043
   return (
     <OrderDetail order={order} back="/workspace/orders" created={created}
-      headExtra={created ? undefined : <ReorderButton orgId={s.activeOrgId} code={order.code} availableIds={availableIds}
+      headExtra={created ? undefined : <ReorderButton auto={autoReorder} orgId={s.activeOrgId} code={order.code} availableIds={availableIds}
         items={order.items.map((i) => ({ bookId: i.bookId, quantity: i.quantity }))} />}
       actions={order.status === "READY" ? <ReceiptConfirm orderId={order.id} defaultName={order.delivery?.name ?? s.fullName} />
         : order.status === "DELIVERED" ? <FeedbackBox orderId={order.id} rating={fb?.rating ?? null} comment={fb?.comment ?? null} /> : undefined}

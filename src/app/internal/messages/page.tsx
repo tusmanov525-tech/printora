@@ -4,6 +4,8 @@ import { hasPermission } from "@/lib/auth/permissions";
 import { getMessagesAdmin } from "@/lib/services/messages";
 import { getOwnerReportSettings } from "@/lib/services/ownerReport";
 import OwnerReportCard from "./OwnerReportCard";
+import TermReminderCard from "./TermReminderCard";
+import { getTermSettings, termStats } from "@/lib/services/termReminders";
 import { formatDateTime } from "@/lib/date";
 import { t } from "@/i18n";
 
@@ -18,6 +20,8 @@ export default async function MessagesPage() {
       <div className="page-head"><div><h1>{t("msg.title")}</h1><div className="muted small">{t("msg.subtitle")}</div></div></div>
       {!m.configured && <div className="alert info">{t("msg.notConfigured")}</div>}
       {owner && <OwnerReportCard s={owner} />}
+      {/* 053 (PO 30.11.2026) */}
+      <TermReminderCard s={await getTermSettings({ zone: "internal", userId: s.userId })} stats={await termStats({ zone: "internal", userId: s.userId })} />
       {hasPermission(s, "messages.manage")
         ? <MessagesPanel auto={m.auto} customers={m.customers} />
         : <div className="alert info">{t("common.denied")}</div>}

@@ -1233,3 +1233,10 @@ tr.pc-low td { background: #fffbeb; }
 .kpi-hero > .kpi-big { min-width: 0; }
 .kpi-hero .kpi-mid { overflow-wrap: anywhere; }
 @media (max-width: 520px) { .kpi-hero > .kpi-big:first-child { grid-column: 1 / -1; } .kpi-big-value { font-size: 26px; } .kpi-hero .kpi-mid { font-size: 17px; } .kpi-big { padding: 14px; } }
+
+/* 053 (PO 30.11.2026): «Chorak oldidan eslatma» */
+.term-card { margin-bottom: 16px; display: flex; flex-direction: column; gap: 8px; }
+.term-card .field { margin: 0; }
+.term-stats summary { cursor: pointer; font-weight: 600; }
+.term-stats ul { margin: 8px 0 0; padding-left: 4px; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.term-card > .status-buttons, .term-card > .check { align-self: flex-start; }

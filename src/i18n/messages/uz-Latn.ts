@@ -586,6 +586,15 @@ const uzLatn = {
     tgRejected: "So‘rovingiz rad etildi. Sababi: {reason}",
   },
   books2: { owner: "Kimga tegishli", everyone: "Hamma uchun (PRINTORA katalogi)", privateFor: "Faqat: {org}", privateBadge: "Faqat siz uchun", private: "Shaxsiy", ownerHint: "Mijozning shaxsiy kitobini faqat o‘sha mijoz ko‘radi va buyurtma qiladi.", mine: "Sizning kitoblaringiz" },
+  // 053 (PO 30.11.2026): «Chorak oldidan eslatma»
+  term2: {
+    title: "Chorak oldidan eslatma", hint: "Yangi chorakdan oldin har bir mijozga o‘zining oxirgi buyurtmasidagi kitoblar va bir bosishda takroriy buyurtma havolasi Telegramda boradi (ertalab 09:00 dan, har chorakda bir marta).",
+    enabled: "Yoqilgan", dates: "Chorak boshlanish sanalari (kun.oy)", datesHint: "Vergul bilan: masalan 02.09, 10.11, 12.01, 30.03 — har yili takrorlanadi.",
+    days: "Necha kun oldin yuborilsin", last: "Oxirgisi: {d} chorak uchun — {sent} ta mijozga yuborildi, {ordered} tasi keyin buyurtma berdi",
+    sentAt: "yuborildi {d}", orderedAt: "buyurtma {d}",
+    tgHello: "📚 {org}, yangi chorak ({d}) yaqinlashmoqda!", tgLast: "O‘tgan safar siz olgan kitoblar:", tgBook: "• {title} — {n} dona",
+    tgLink: "Takroriy buyurtma bir bosishda (sonini o‘zgartirishingiz mumkin):",
+  },
   // PO 30.11.2026: «Narxlarni tekshirish»
   pc: {
     open: "Narxlarni tekshirish", title: "Narxlarni tekshirish",
