@@ -1240,3 +1240,9 @@ tr.pc-low td { background: #fffbeb; }
 .term-stats summary { cursor: pointer; font-weight: 600; }
 .term-stats ul { margin: 8px 0 0; padding-left: 4px; list-style: none; display: flex; flex-direction: column; gap: 4px; }
 .term-card > .status-buttons, .term-card > .check { align-self: flex-start; }
+
+/* PO 30.11.2026: «Bugungi ishlar» */
+.today-card { margin-bottom: 14px; border-left: 4px solid var(--brand, #0ea5e9); }
+.today-list { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 8px; }
+.today-list li { display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; }
+.today-text { flex: 1; min-width: 200px; }

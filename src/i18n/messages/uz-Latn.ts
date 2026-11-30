@@ -423,6 +423,7 @@ const uzLatn = {
     stockOk: "📦 Omborda kam qolgan mahsulot yo‘q",
     quiet: "😴 {n} ta doimiy mijoz jim qoldi — «Jim qolgan mijozlar»da qo‘ng‘iroq qiling",
     thinMargin: "🏷️ {n} ta kitob foydasi {p}% dan past (shundan zararda: {loss}) — «Narxlarni tekshirish»",
+    todo: "📋 Bugungi ishlar:", todoNone: "📋 Bugun shoshilinch ish yo‘q 👍",
     due: "⏰ Bugun-ertaga topshirilishi kerak: {soon} ta · Muddati o‘tgan: {late} ta",
     cardTitle: "Owner uchun kunlik hisobot (Telegram)", cardHint: "Har kuni tanlangan soatda bot sizga kun natijasi va umumiy holatni yuboradi: buyurtmalar, pul, kassa, qarzlar, ishlab chiqarish, ombor.",
     notLinked: "Hisobot kelishi uchun Telegramni ulang: «Mening ish haqim» yoki «Bosh sahifa»dagi «Telegramga ulash» tugmasi.",
@@ -586,6 +587,17 @@ const uzLatn = {
     tgRejected: "So‘rovingiz rad etildi. Sababi: {reason}",
   },
   books2: { owner: "Kimga tegishli", everyone: "Hamma uchun (PRINTORA katalogi)", privateFor: "Faqat: {org}", privateBadge: "Faqat siz uchun", private: "Shaxsiy", ownerHint: "Mijozning shaxsiy kitobini faqat o‘sha mijoz ko‘radi va buyurtma qiladi.", mine: "Sizning kitoblaringiz" },
+  // PO 30.11.2026: «Bugungi ishlar»
+  today: {
+    title: "Bugungi ishlar", none: "Bugun shoshilinch ish yo‘q 👍",
+    late: "{n} ta buyurtmaning muddati o‘tgan: {list}", soon: "{n} ta buyurtma bugun-ertaga topshirilishi kerak, hali tayyor emas: {list}",
+    confirm: "{n} ta yangi buyurtma tasdiqlanmay turibdi: {list}", dispatch: "{n} ta tayyor buyurtma 2 kundan beri jo‘natilmagan: {list}",
+    debt: "{n} ta mijozning qarzi {d} kundan oshdi: {list} — eslating", call: "{n} ta doimiy mijoz jim qoldi — qo‘ng‘iroq qiling: {list}",
+    approve: "{n} ta bajarilgan ish tasdiqlashni kutyapti", stock: "Omborda kam qoldi: {list} — kirim kerak",
+    price: "{n} ta kitob zararga sotilyapti: {list} — narxni ko‘ring", cash: "Bugun naqd kassa hali sanalmagan",
+    btn: { late: "Navbat", soon: "Navbat", confirm: "Buyurtmalar", dispatch: "Yetkazish", debt: "Qarzlar", call: "Jim qolganlar",
+      approve: "Ish taqsimoti", stock: "Ombor", price: "Narxlar", cash: "Kassa" },
+  },
   // 053 (PO 30.11.2026): «Chorak oldidan eslatma»
   term2: {
     title: "Chorak oldidan eslatma", hint: "Yangi chorakdan oldin har bir mijozga o‘zining oxirgi buyurtmasidagi kitoblar va bir bosishda takroriy buyurtma havolasi Telegramda boradi (ertalab 09:00 dan, har chorakda bir marta).",

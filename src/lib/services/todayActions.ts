@@ -1,0 +1,92 @@
+import { withContext, type Ctx } from "@/lib/db";
+import { localTestMode } from "@/lib/testMode";
+import { orderCode } from "@/lib/orderNumber";
+import { formatUZS } from "@/lib/money";
+import { formatPhone } from "@/lib/phone";
+import { DEBT_STATUSES } from "@/lib/services/payments";
+import { quietCustomers } from "@/lib/services/quietCustomers";
+import { getWarehouse } from "@/lib/services/warehouse";
+import { priceCheck } from "@/lib/services/bookCost";
+import { getTaskBoard } from "@/lib/services/payroll";
+import { dayCashCount } from "@/lib/services/cashCount";
+import { t } from "@/i18n";
+
+/**
+ * PO 30.11.2026 («1-yo‘l: Bugungi ishlar»): the Owner's report says not only the numbers but what to do — each item is one
+ * concrete step with the page that does it. Rules only (no AI, nothing leaves the app). Most urgent first, at most 8.
+ */
+export interface TodayAction { key: string; icon: string; text: string; href: string; button: string }
+
+export const OLD_DEBT_DAYS = 30;
+export const WAITING_NEW_DAYS = 1;
+export const READY_UNSENT_DAYS = 2;
+const MAX = 8;
+const list = (a: string[], n = 3) => a.slice(0, n).join(", ") + (a.length > n ? " …" : "");
+
+export async function todayActions(ctx: Ctx, date: string): Promise<TodayAction[]> {
+  if (ctx.zone !== "internal" || !ctx.userId) return [];
+  const isTest = localTestMode();
+  const out: TodayAction[] = [];
+  const add = (key: string, icon: string, params: Record<string, string | number>, href: string) =>
+    out.push({ key, icon, text: t(`today.${key}`, params), href, button: t(`today.btn.${key}`) });
+
+  const q = await withContext(ctx, async (db) => {
+    const orders = (await db.query(
+      `select o.id, g.order_prefix, o.org_number, o.status, o.due_date::text as due,
+              (o.created_at at time zone 'Asia/Tashkent')::date::text as placed,
+              coalesce((select max(e.changed_at) from order_status_events e where e.order_id = o.id and e.to_status = 'READY'), o.updated_at) as ready_at,
+              o.dispatched_at
+         from orders o join organizations g on g.id = o.org_id
+        where g.is_test = $1 and o.status in ('NEW', 'CONFIRMED', 'PRINTING', 'READY')`, [isTest])).rows;
+    const debts = (await db.query(
+      `select g.id, g.name, sum(o.total_tiyin - (select coalesce(sum(p.amount_tiyin), 0) from payments p where p.order_id = o.id and p.voided_at is null)) as owed
+         from orders o join organizations g on g.id = o.org_id
+        where g.is_test = $1 and o.status = any($2::text[]) and (o.created_at at time zone 'Asia/Tashkent')::date < $3::date - $4::int
+        group by g.id, g.name having sum(o.total_tiyin - (select coalesce(sum(p.amount_tiyin), 0) from payments p where p.order_id = o.id and p.voided_at is null)) > 0
+        order by 3 desc`, [isTest, DEBT_STATUSES, date, OLD_DEBT_DAYS])).rows;
+    return { orders, debts };
+  });
+  const code = (r: { order_prefix: string; org_number: number }) => orderCode(r.order_prefix, r.org_number);
+  const days = (from: string) => Math.round((Date.parse(date + "T00:00:00Z") - Date.parse(from + "T00:00:00Z")) / 86400000);
+  const tomorrow = new Date(Date.parse(date + "T00:00:00Z") + 86400000).toISOString().slice(0, 10);
+
+  // 1. late, and due today/tomorrow but not ready yet
+  const open = q.orders.filter((o) => ["NEW", "CONFIRMED", "PRINTING"].includes(o.status));
+  const late = open.filter((o) => o.due && o.due < date);
+  if (late.length) add("late", "⏰", { n: late.length, list: list(late.map(code)) }, "/internal/production");
+  const soon = open.filter((o) => o.due && o.due >= date && o.due <= tomorrow);
+  if (soon.length) add("soon", "🔜", { n: soon.length, list: list(soon.map(code)) }, "/internal/production");
+  // 2. new orders nobody confirmed
+  const waiting = q.orders.filter((o) => o.status === "NEW" && days(o.placed) >= WAITING_NEW_DAYS);
+  if (waiting.length) add("confirm", "🆕", { n: waiting.length, list: list(waiting.map(code)) }, "/internal/orders?status=NEW");
+  // 3. ready but not sent
+  const unsent = q.orders.filter((o) => o.status === "READY" && !o.dispatched_at && days(new Date(o.ready_at).toISOString().slice(0, 10)) >= READY_UNSENT_DAYS);
+  if (unsent.length) add("dispatch", "🚚", { n: unsent.length, list: list(unsent.map(code)) }, "/internal/delivery");
+  // 4. old debts
+  if (q.debts.length) add("debt", "💰", { n: q.debts.length, d: OLD_DEBT_DAYS,
+    list: list(q.debts.map((d) => `${String(d.name).replace(/\s*\(TEST\)$/, "")} ${formatUZS(Number(d.owed))}`), 2) }, "/internal/debts");
+  // 5. quiet customers to call
+  const quiet = (await quietCustomers(ctx, date)).filter((c) => !c.calledRecently);
+  if (quiet.length) add("call", "📞", { n: quiet.length,
+    list: list(quiet.map((c) => `${c.name.replace(/\s*\(TEST\)$/, "")}${c.phone ? ` (${formatPhone(c.phone)})` : ""}`), 2) }, "/internal/quiet-customers");
+  // 6. work waiting for approval
+  const board = await getTaskBoard(ctx).catch(() => null);
+  const toApprove = board ? board.tasks.filter((x) => x.status === "DONE").length : 0;
+  if (toApprove) add("approve", "✅", { n: toApprove }, "/internal/tasks");
+  // 7. low stock
+  const low = (await getWarehouse(ctx, "MATERIAL").catch(() => null))?.items.filter((i) => i.low) ?? [];
+  if (low.length) add("stock", "📦", { n: low.length, list: list(low.map((i) => i.name)) }, "/internal/warehouse");
+  // 8. books sold at a loss
+  const loss = (await priceCheck(ctx).catch(() => null))?.rows.filter((r) => r.level === "LOSS") ?? [];
+  if (loss.length) add("price", "🏷️", { n: loss.length, list: list(loss.map((r) => r.title), 2) }, "/internal/reports/prices");
+  // 9. the cash box was not counted today
+  if ((await dayCashCount(ctx, date)) === null) add("cash", "🧮", {}, "/internal/finance");
+  return out.slice(0, MAX);
+}
+
+/** Telegram buttons (one per row) — only for a real https address (Telegram refuses others) */
+export function actionButtons(actions: TodayAction[]): unknown | undefined {
+  const base = (process.env.APP_BASE_URL ?? "").replace(/\/+$/, "");
+  if (!/^https:\/\//.test(base) || !actions.length) return undefined;
+  return { inline_keyboard: actions.map((a) => [{ text: `${a.icon} ${a.button}`, url: base + a.href }]) };
+}

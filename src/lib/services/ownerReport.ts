@@ -10,6 +10,7 @@ import { dayCashCount } from "@/lib/services/cashCount";
 import { quietCustomers } from "@/lib/services/quietCustomers";
 import { monthSummary, monthSummaryText, prevMonth } from "@/lib/services/monthSummary";
 import { priceCheck } from "@/lib/services/bookCost";
+import { actionButtons, todayActions, type TodayAction } from "@/lib/services/todayActions";
 import { listDebts } from "@/lib/services/payments";
 import { getProductionQueue } from "@/lib/services/production";
 import { getTaskBoard, getPayroll } from "@/lib/services/payroll";
@@ -38,6 +39,8 @@ export interface OwnerReport {
   quietToCall?: number;
   /** PO 30.11.2026: books selling at a loss or below the wanted margin at today's costs */
   thinMargin?: { loss: number; low: number; minPct: number };
+  /** PO 30.11.2026: «Bugungi ishlar» — what to do, most urgent first */
+  actions?: TodayAction[];
 }
 
 export async function buildOwnerReport(ctx: Ctx, date: string): Promise<OwnerReport> {
@@ -73,6 +76,7 @@ export async function buildOwnerReport(ctx: Ctx, date: string): Promise<OwnerRep
     dueSoon: Number(counts.due_soon), dueLate: Number(counts.due_late),
     cashCount: await dayCashCount(ctx, date),
     quietToCall: (await quietCustomers(ctx, date)).filter((c) => !c.calledRecently).length,
+    actions: await todayActions(ctx, date),
     thinMargin: await priceCheck(ctx).then((p) => ({ loss: p.rows.filter((x) => x.level === "LOSS").length, low: p.rows.filter((x) => x.level === "LOW").length, minPct: p.minMarginPct })),
   };
 }
@@ -100,6 +104,9 @@ export function ownerReportText(r: OwnerReport): string {
     ...(r.thinMargin && r.thinMargin.loss + r.thinMargin.low > 0 ? [L("thinMargin", { n: r.thinMargin.loss + r.thinMargin.low, p: r.thinMargin.minPct, loss: r.thinMargin.loss })] : []),
     r.lowStock.length ? L("lowStock", { list: r.lowStock.slice(0, 5).join(", ") + (r.lowStock.length > 5 ? " …" : "") }) : L("stockOk"),
     "",
+    ...(r.actions && r.actions.length
+      ? [L("todo"), ...r.actions.map((a, k) => `${k + 1}. ${a.icon} ${a.text}`), ""]
+      : r.actions ? [L("todoNone"), ""] : []),
     `${base()}/internal`,
   ];
   return lines.join("\n");
@@ -115,8 +122,8 @@ export async function runOwnerReport(at: { date: string; time: string } = { date
   let failed = 0;
   for (const o of owners) {
     try {
-      const text = ownerReportText(await buildOwnerReport({ zone: "internal", userId: o.user_id }, at.date));
-      if (!(await sendMessage(String(o.chat_id), text))) failed++;
+      const rep = await buildOwnerReport({ zone: "internal", userId: o.user_id }, at.date);
+      if (!(await sendMessage(String(o.chat_id), ownerReportText(rep), actionButtons(rep.actions ?? [])))) failed++;
       // PO 30.11.2026: on the 1st — «Oy yakuni» of the month that just ended
       if (at.date.endsWith("-01")) {
         await sendMessage(String(o.chat_id), monthSummaryText(await monthSummary({ zone: "internal", userId: o.user_id }, prevMonth(at.date.slice(0, 7)), at.date)));
@@ -156,5 +163,6 @@ export async function applyOwnerReport(ctx: Ctx, a: z.infer<typeof ownerReportIn
   // «Hozir sinab ko‘rish»: today's report to the person's own chat now (the evening one still goes as usual)
   const chat = await withContext(ctx, async (db) => (await db.query("select chat_id from telegram_links where user_id = $1 and org_id is null", [ctx.userId])).rows[0]?.chat_id);
   if (!chat) return { sent: false };
-  return { sent: await sendMessage(String(chat), ownerReportText(await buildOwnerReport(ctx, todayTashkent()))) };
+  const rep = await buildOwnerReport(ctx, todayTashkent());
+  return { sent: await sendMessage(String(chat), ownerReportText(rep), actionButtons(rep.actions ?? [])) };
 }

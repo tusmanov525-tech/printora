@@ -10,6 +10,9 @@ import { formatDateTime } from "@/lib/date";
 import { t } from "@/i18n";
 import { hasPermission } from "@/lib/auth/permissions";
 import TelegramConnect from "@/components/TelegramConnect";
+import TodayActions from "@/components/TodayActions";
+import { todayActions } from "@/lib/services/todayActions";
+import { todayYmd } from "@/lib/services/finance";
 import { isLinked, telegramConfigured } from "@/lib/services/telegram";
 
 export const dynamic = "force-dynamic";
@@ -40,6 +43,8 @@ export default async function Dashboard() {
 
       <TelegramConnect endpoint="/api/v1/internal/telegram" linked={linked} configured={tg} hint={t("telegram.staffHint")} />
 
+      {/* PO 30.11.2026: «Bugungi ishlar» — for those who see the reports */}
+      {hasPermission(s, "reports.view") && <TodayActions actions={await todayActions({ zone: "internal", userId: s.userId }, todayYmd())} />}
       <section className="kpi-hero">
         <div className="kpi-big">
           <div className="kpi-label">{t("admin.dash.sales")}</div>
