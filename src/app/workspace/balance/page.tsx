@@ -1,3 +1,4 @@
+import Link from "next/link";
 import OrdersTable from "@/components/OrdersTable";
 import { requireWorkspace } from "@/lib/auth/server";
 import { listOrders } from "@/lib/services/orders";
@@ -14,7 +15,8 @@ export default async function BalancePage() {
   const open = await listOrders(ctx, { orgId: s.activeOrgId, onlyOpen: true, limit: 5000 }); // review 27.11.2026: every unpaid order, not only the newest 200
   return (
     <>
-      <div className="page-head"><div><h1>{t("debts.myTitle")}</h1><div className="muted small">{t("debts.rule")}</div></div></div>
+      <div className="page-head"><div><h1>{t("debts.myTitle")}</h1><div className="muted small">{t("debts.rule")}</div></div>
+        <Link className="btn secondary" href={`/statement/${s.activeOrgId}`} title={t("stmt.hint")}>📄 {t("stmt.open")}</Link></div>
       <div className="balance-cards">
         <div className="card"><div className="muted small">{t("debts.billed")}</div><div className="total">{formatUZS(mine?.billedTiyin ?? 0)}</div></div>
         <div className="card"><div className="muted small">{t("debts.paid")}</div><div className="total">{formatUZS(mine?.paidTiyin ?? 0)}</div></div>

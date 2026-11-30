@@ -583,6 +583,17 @@ const uzLatn = {
     tgRejected: "So‘rovingiz rad etildi. Sababi: {reason}",
   },
   books2: { owner: "Kimga tegishli", everyone: "Hamma uchun (PRINTORA katalogi)", privateFor: "Faqat: {org}", privateBadge: "Faqat siz uchun", private: "Shaxsiy", ownerHint: "Mijozning shaxsiy kitobini faqat o‘sha mijoz ko‘radi va buyurtma qiladi.", mine: "Sizning kitoblaringiz" },
+  // PO 30.11.2026: «Hisob-kitob varag‘i» (akt sverka)
+  stmt: {
+    open: "Hisob-kitob varag‘i", title: "Hisob-kitob varag‘i", period: "{from} — {to}", back: "Orqaga",
+    from: "Dan", to: "Gacha", show: "Ko‘rsatish", thisMonth: "Shu oy", lastMonth: "O‘tgan oy", thisYear: "Shu yil",
+    badPeriod: "Sana noto‘g‘ri — shu oy ko‘rsatildi",
+    date: "Sana", what: "Nima", billed: "Sotildi", paid: "To‘landi", balance: "Qarz", opening: "Davr boshidagi qarz",
+    order: "Buyurtma {code} ({n} dona)", payment: "To‘lov · {code} · {method}", empty: "Bu davrda buyurtma ham, to‘lov ham yo‘q",
+    turnover: "Davr bo‘yicha jami", closing: "{d} holatiga qarz", closingOver: "{d} holatiga ortiqcha to‘lov",
+    rule: "Buyurtma berilgan sanasi bilan yoziladi; faqat PRINTORA tasdiqlagan buyurtmalar kiradi. Bekor qilingan buyurtma va to‘lovlar kirmaydi. Qarz minus bo‘lsa — oldindan to‘langan.",
+    signPrintora: "PRINTORA", signCustomer: "Mijoz", hint: "Davr uchun buyurtmalar, to‘lovlar va qarz — chop etish yoki PDF",
+  },
   invoice: {
     open: "Hisob (invoice)", title: "Hisob № {n}", date: "Sana", orderDate: "Buyurtma sanasi", seller: "Yetkazib beruvchi", buyer: "Xaridor",
     org: "Tashkilot", inn: "STIR (INN)", address: "Manzil", phone: "Telefon", account: "Hisob raqami", bank: "Bank",

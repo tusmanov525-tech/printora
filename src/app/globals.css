@@ -1122,3 +1122,10 @@ a.lp-contact:hover { border-color: var(--primary); }
 .dlv-box.printora { border-left: 4px solid #6366f1; }
 .dlv-note { padding: 8px 10px; border-radius: 8px; background: #eef2ff; }
 .dlv-note.taxi { background: #fef3c7; }
+
+/* PO 30.11.2026: «Hisob-kitob varag‘i» (akt sverka) */
+.stmt-period { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-bottom: 14px; }
+.stmt-period label { display: flex; gap: 6px; align-items: center; }
+.stmt-table .stmt-open td { background: #f8fafc; font-weight: 600; }
+.stmt-sign { grid-template-columns: 1fr 1fr !important; }
+@media print { .stmt { border: none !important; padding: 0 !important; } }
