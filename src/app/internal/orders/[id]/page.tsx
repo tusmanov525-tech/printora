@@ -15,6 +15,8 @@ import { getFeedback } from "@/lib/services/feedback";
 import { todayYmd } from "@/lib/services/finance";
 import { formatUZS } from "@/lib/money";
 import Link from "next/link";
+import DispatchForm from "@/components/DispatchForm";
+import { deliveryStaff } from "@/lib/services/delivery";
 import { t } from "@/i18n";
 
 export const dynamic = "force-dynamic";
@@ -74,6 +76,8 @@ export default async function InternalOrderPage({ params, searchParams }: { para
   </> : undefined;
   return (
     <OrderDetail order={order} back="/internal/orders" created={(await searchParams).created === "1"} showOrg actions={actions}
+      dispatchTools={hasPermission(s, "orders.manage") && !DELIVERY_FINAL.includes(order.status)
+        ? <DispatchForm orderId={order.id} method={order.deliveryMethod} status={order.status} sent={!!order.dispatch} staff={order.status === "READY" ? await deliveryStaff(ctx) : []} /> : undefined}
       dueEditor={hasPermission(s, "orders.manage") && !DELIVERY_FINAL.includes(order.status) ? <DueEditor orderId={order.id} due={order.dueDate} today={todayYmd()} /> : undefined}
       deliveryEditor={<DeliveryEditor key={order.updatedAt.toString()} orderId={order.id} delivery={order.delivery}
         canEdit={hasPermission(s, "orders.manage") && !DELIVERY_FINAL.includes(order.status)} />}

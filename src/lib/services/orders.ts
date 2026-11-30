@@ -208,12 +208,16 @@ export async function placeOrder(ctx: Ctx, orgId: string, input: OrderInput): Pr
         coverName: cover > 0n ? ((fmt?.cover_name as string) ?? null) : null, cover };
     });
     const total = lines.reduce((s, l) => s + l.total, 0n);
+    // 045 (PO 30.11.2026): from N copies PRINTORA delivers itself, below that by taxi (the customer pays the driver)
+    const freeFrom = Number((await db.query("select delivery_free_from from public_site()")).rows[0]?.delivery_free_from ?? 100);
+    const copiesAll = lines.reduce((s, l) => s + l.qty, 0);
+    const method = copiesAll >= freeFrom ? "PRINTORA" : "TAXI";
 
     const o = await db.query(
-      `insert into orders(org_id, total_tiyin, note, created_by, placed_via, delivery_name, delivery_phone, delivery_address, due_date, discount_pct)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9::date,$10) returning id, org_number`,
+      `insert into orders(org_id, total_tiyin, note, created_by, placed_via, delivery_name, delivery_phone, delivery_address, due_date, discount_pct, delivery_method)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9::date,$10,$11) returning id, org_number`,
       [orgId, total.toString(), input.note, ctx.userId, ctx.zone === "internal" ? "PRINTORA" : "WORKSPACE",
-        input.delivery?.name ?? null, input.delivery?.phone ?? null, input.delivery?.address ?? null, input.dueDate ?? null, disc],
+        input.delivery?.name ?? null, input.delivery?.phone ?? null, input.delivery?.address ?? null, input.dueDate ?? null, disc, method],
     );
     const { id, org_number: orgNumber } = o.rows[0]; // D-66: assigned by the database (per organisation)
     const code = orderCode(org.rows[0].order_prefix, orgNumber);
@@ -348,6 +352,9 @@ export async function getOrder(ctx: Ctx, id: string) {
       receipt,
       dueDate: (x.due_ymd as string) ?? null, // 042
       discountPct: Number(x.discount_pct ?? 0), // 044
+      // 045: how it reaches the customer
+      deliveryMethod: (x.delivery_method as "PRINTORA" | "TAXI" | null) ?? null,
+      dispatch: x.dispatched_at ? { at: x.dispatched_at as Date, courier: (x.courier_name as string) ?? null, taxiPhone: (x.taxi_phone as string) ?? null, taxiCar: (x.taxi_car as string) ?? null } : null,
       savedTiyin: items.rows.reduce((s, i) => s + (i.list_unit_tiyin != null ? (Number(i.list_unit_tiyin) - Number(i.unit_price_tiyin)) * i.quantity : 0), 0),
       delivery: dl(x.delivery_name, x.delivery_phone, x.delivery_address),
       deliveryHistory: dev.rows.map((e) => ({

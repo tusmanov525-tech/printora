@@ -8,7 +8,7 @@ import type { SiteSettings } from "@/lib/services/landing";
 export default function SiteForm({ s }: { s: SiteSettings }) {
   const router = useRouter();
   const [f, setF] = useState({ phone: s.phone ?? "", address: s.address ?? "", hours: s.hours ?? "", telegramUrl: s.telegramUrl ?? "", instagramUrl: s.instagramUrl ?? "",
-    heroTitle: s.heroTitle ?? "", heroLead: s.heroLead ?? "", showPrices: s.showPrices });
+    heroTitle: s.heroTitle ?? "", heroLead: s.heroLead ?? "", showPrices: s.showPrices, deliveryFreeFrom: String(s.deliveryFreeFrom) });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   async function save() {
@@ -45,6 +45,12 @@ export default function SiteForm({ s }: { s: SiteSettings }) {
         <div className="field"><label htmlFor="site-lead">{t("site.heroLead")}</label>
           <textarea id="site-lead" rows={3} maxLength={400} placeholder={t("lp.heroLead")} value={f.heroLead} onChange={(e) => setF({ ...f, heroLead: e.target.value })} /></div>
         <label className="check"><input type="checkbox" checked={f.showPrices} onChange={(e) => setF({ ...f, showPrices: e.target.checked })} /> {t("site.showPrices")}</label>
+      </section>
+      <section className="card">
+        <h2 style={{ marginTop: 0 }}>{t("delivery2.deliveryBlock")}</h2>
+        <div className="field"><label htmlFor="site-free">{t("delivery2.freeFrom")}</label>
+          <input id="site-free" inputMode="numeric" style={{ maxWidth: 160 }} value={f.deliveryFreeFrom} onChange={(e) => setF({ ...f, deliveryFreeFrom: e.target.value.replace(/\D/g, "") })} />
+          <div className="small muted">{t("delivery2.freeFromHint")}</div></div>
       </section>
       <div className="status-buttons"><button type="button" className="btn" disabled={busy} onClick={save}>{busy ? "…" : t("books.save")}</button></div>
     </div>

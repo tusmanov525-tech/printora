@@ -22,6 +22,7 @@ export default function AdminShell({ who, permissions, children }: { who: { name
     ] },
     { key: "sales", label: t("admin.sections.sales"), icon: "cart", items: [
       item("/internal/orders", t("nav.orders"), "orders", "orders.view"),
+      item("/internal/delivery", t("delivery2.nav"), "send", "orders.view"), // 045 (PO 30.11.2026)
       item("/internal/customers", t("nav.customers"), "users", "customers.view"),
       item("/internal/pricing", t("calc.nav"), "calc", "prices.view"),
     ] },

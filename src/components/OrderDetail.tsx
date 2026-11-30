@@ -10,9 +10,10 @@ import { t } from "@/i18n";
 import type { getOrder } from "@/lib/services/orders";
 
 type O = NonNullable<Awaited<ReturnType<typeof getOrder>>>;
-export default function OrderDetail({ order, back, created, showOrg, actions, payments, deliveryEditor, headExtra, dueEditor }: {
+export default function OrderDetail({ order, back, created, showOrg, actions, payments, deliveryEditor, headExtra, dueEditor, dispatchTools }: {
   /** 042: staff-only editor for the due date */
   dueEditor?: React.ReactNode;
+  dispatchTools?: React.ReactNode; // 045
   /** extra button next to "Hisob" (e.g. the customer's "Qayta buyurtma") */
   headExtra?: React.ReactNode;
   order: O; back: string; created?: boolean; showOrg?: boolean; actions?: React.ReactNode;
@@ -60,6 +61,20 @@ export default function OrderDetail({ order, back, created, showOrg, actions, pa
               </tfoot>
             </table>
           </div>
+          {order.deliveryMethod && order.status !== "CANCELLED" && (
+            <div className={`card dlv-box ${order.deliveryMethod.toLowerCase()}`}>
+              <div className="card-head"><h2>{order.deliveryMethod === "PRINTORA" ? "🚚" : "🚕"} {t("delivery2.deliveryBlock")}: {t(`delivery2.method.${order.deliveryMethod}`)}</h2></div>
+              {order.dispatch ? (
+                <dl className="kv">
+                  <dt>{t("orders.status")}</dt><dd><strong>{order.dispatch.taxiPhone ? t("delivery2.customerSentTaxi") : t("delivery2.customerSentOwn")}</strong> · {formatDateTime(order.dispatch.at)}</dd>
+                  {order.dispatch.courier && (<><dt>{t("delivery2.by")}</dt><dd>{order.dispatch.courier}</dd></>)}
+                  {order.dispatch.taxiPhone && (<><dt>{t("delivery2.driver")}</dt><dd><a href={`tel:${order.dispatch.taxiPhone}`}>{formatPhone(order.dispatch.taxiPhone)}</a></dd></>)}
+                  {order.dispatch.taxiCar && (<><dt>{t("delivery2.car")}</dt><dd>{order.dispatch.taxiCar}</dd></>)}
+                </dl>
+              ) : order.status !== "DELIVERED" && <p className="small muted" style={{ margin: 0 }}>{order.deliveryMethod === "TAXI" ? t("delivery2.customerTaxi") : t("delivery2.customerPrintora")}</p>}
+              {dispatchTools}
+            </div>
+          )}
           {order.receipt && (
             <div className="card receipt-done">
               <div className="card-head"><h2>{t("receipt.title")}</h2></div>

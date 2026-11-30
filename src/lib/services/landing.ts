@@ -20,11 +20,11 @@ export async function publicCatalog(q = ""): Promise<{ books: PublicBook[]; all:
 
 // ---- 038 (PO 27.11.2026): contacts and texts of the landing page, edited by the Owner ----
 
-export interface SiteSettings { phone: string | null; address: string | null; hours: string | null; telegramUrl: string | null; instagramUrl: string | null; heroTitle: string | null; heroLead: string | null; showPrices: boolean }
+export interface SiteSettings { phone: string | null; address: string | null; hours: string | null; telegramUrl: string | null; instagramUrl: string | null; heroTitle: string | null; heroLead: string | null; showPrices: boolean; deliveryFreeFrom: number }
 const toSite = (r: Record<string, unknown> | undefined): SiteSettings => ({
   phone: (r?.phone as string) ?? null, address: (r?.address as string) ?? null, hours: (r?.hours as string) ?? null,
   telegramUrl: (r?.telegram_url as string) ?? null, instagramUrl: (r?.instagram_url as string) ?? null,
-  heroTitle: (r?.hero_title as string) ?? null, heroLead: (r?.hero_lead as string) ?? null, showPrices: r?.show_prices !== false });
+  heroTitle: (r?.hero_title as string) ?? null, heroLead: (r?.hero_lead as string) ?? null, showPrices: r?.show_prices !== false, deliveryFreeFrom: Number(r?.delivery_free_from ?? 100) });
 
 export async function publicSite(): Promise<SiteSettings> {
   return withContext({ zone: "auth" }, async (db) => toSite((await db.query("select * from public_site()")).rows[0]));
@@ -37,6 +37,7 @@ export const siteInput = z.object({
   heroTitle: opt(120).refine((x) => !x || x.length >= 5, "Sarlavha kamida 5 belgi"),
   heroLead: opt(400).refine((x) => !x || x.length >= 10, "Matn kamida 10 belgi"),
   showPrices: z.boolean(),
+  deliveryFreeFrom: z.coerce.number().int("Butun son").min(1, "Kamida 1").max(100000).optional(),
 });
 export async function getSiteSettings(ctx: Ctx): Promise<SiteSettings> {
   return withContext(ctx, async (db) => toSite((await db.query("select * from site_settings where id = 1")).rows[0]));
@@ -46,8 +47,8 @@ export async function saveSiteSettings(ctx: Ctx, a: z.infer<typeof siteInput>): 
   await withContext(ctx, async (db) => {
     await db.query(
       `update site_settings set phone = $1, address = $2, hours = $3, telegram_url = $4, instagram_url = $5, hero_title = $6, hero_lead = $7, show_prices = $8,
-         updated_by = $9, updated_at = now() where id = 1`,
-      [a.phone, a.address, a.hours, a.telegramUrl, a.instagramUrl, a.heroTitle, a.heroLead, a.showPrices, ctx.userId]);
+         delivery_free_from = coalesce($10, delivery_free_from), updated_by = $9, updated_at = now() where id = 1`,
+      [a.phone, a.address, a.hours, a.telegramUrl, a.instagramUrl, a.heroTitle, a.heroLead, a.showPrices, ctx.userId, a.deliveryFreeFrom ?? null]);
     await audit(db, { zone: "internal", actorUserId: ctx.userId, action: "site.settings", entity: "site_settings", entityId: "1", details: { ...a } });
   });
 }

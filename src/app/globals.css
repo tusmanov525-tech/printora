@@ -1108,3 +1108,17 @@ a.lp-contact:hover { border-color: var(--primary); }
 .discount-row { display: flex; align-items: center; gap: 8px; }
 .discount-row input { width: 90px; text-align: right; }
 .discount-banner { margin-bottom: 14px; }
+
+/* 045 (PO 30.11.2026): delivery — Printora / taxi */
+.dlv-tag { display: inline-flex; gap: 4px; align-items: center; padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; background: #eef2ff; color: #3730a3; }
+.dlv-tag.taxi { background: #fef3c7; color: #92400e; }
+.dlv-info { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0; }
+.dlv-sent { padding: 8px 10px; border-radius: 8px; background: #ecfdf5; color: #065f46; margin-bottom: 8px; }
+.dispatch-form { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; margin-top: 8px; }
+.dispatch-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; width: 100%; }
+.dispatch-row .field { margin: 0; display: flex; flex-direction: column; gap: 4px; min-width: 180px; }
+.dispatch-row .field.grow { flex: 1; }
+.dlv-box.taxi { border-left: 4px solid #f59e0b; }
+.dlv-box.printora { border-left: 4px solid #6366f1; }
+.dlv-note { padding: 8px 10px; border-radius: 8px; background: #eef2ff; }
+.dlv-note.taxi { background: #fef3c7; }

@@ -20,7 +20,7 @@ interface Profile { name: string; phone: string; address: string }
  * Cart → checkout (presentation demo, PO 10.11.2026). The browser sends only book ids, quantities and
  * delivery details; the server takes prices from the database and assigns the order number (D-37, D-66).
  */
-export default function CartView({ orgId, books, papers: allPapers = [], formats = [], profile, reorder, discountPct = 0 }: { orgId: string; books: B[]; papers?: P[]; formats?: F[]; profile: Profile; reorder?: { code: string; skipped: number } | null; discountPct?: number }) {
+export default function CartView({ orgId, books, papers: allPapers = [], formats = [], profile, reorder, discountPct = 0, deliveryFreeFrom = 100 }: { deliveryFreeFrom?: number; orgId: string; books: B[]; papers?: P[]; formats?: F[]; profile: Profile; reorder?: { code: string; skipped: number } | null; discountPct?: number }) {
   const fmts = formats.filter((f) => allPapers.some((p) => p.formatId === f.id)); // a format is offered only with its papers
   const papers = allPapers.filter((p) => fmts.some((f) => f.id === p.formatId));
   const cart = useCart(orgId);
@@ -99,6 +99,7 @@ export default function CartView({ orgId, books, papers: allPapers = [], formats
       {discountPct > 0 && <div className="sum-row ok-text"><span>{t("discount.applied", { p: discountPct })}</span><span>−{formatUZS(listTotal - estimate)}</span></div>}
       <div className="sum-row total-row"><span>{t("store.checkout.total")}</span><span className="total">{formatUZS(estimate)}</span></div>
       <p className="small muted">{t("cart.priceNote")}</p>
+      {available.length > 0 && <p className={`small dlv-note ${copies >= deliveryFreeFrom ? "own" : "taxi"}`}>{copies >= deliveryFreeFrom ? "🚚 " + t("delivery2.cartOwn", { n: deliveryFreeFrom }) : "🚕 " + t("delivery2.cartTaxi", { n: deliveryFreeFrom })}</p>}
       {step === "cart"
         ? <button className="btn block big" disabled={!available.length} onClick={() => setStep("checkout")}>{t("store.checkout.go")}</button>
         : <p className="small muted" style={{ marginBottom: 0 }}>{t("store.checkout.payNote")}</p>}
