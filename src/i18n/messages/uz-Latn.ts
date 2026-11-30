@@ -421,6 +421,7 @@ const uzLatn = {
     tasks: "✅ Tasdiq kutayotgan ishlar: {waiting} · Kechikkan: {late}",
     lowStock: "⚠️ Omborda kam qolgan: {list}",
     stockOk: "📦 Omborda kam qolgan mahsulot yo‘q",
+    quiet: "😴 {n} ta doimiy mijoz jim qoldi — «Jim qolgan mijozlar»da qo‘ng‘iroq qiling",
     due: "⏰ Bugun-ertaga topshirilishi kerak: {soon} ta · Muddati o‘tgan: {late} ta",
     cardTitle: "Owner uchun kunlik hisobot (Telegram)", cardHint: "Har kuni tanlangan soatda bot sizga kun natijasi va umumiy holatni yuboradi: buyurtmalar, pul, kassa, qarzlar, ishlab chiqarish, ombor.",
     notLinked: "Hisobot kelishi uchun Telegramni ulang: «Mening ish haqim» yoki «Bosh sahifa»dagi «Telegramga ulash» tugmasi.",
@@ -584,9 +585,18 @@ const uzLatn = {
     tgRejected: "So‘rovingiz rad etildi. Sababi: {reason}",
   },
   books2: { owner: "Kimga tegishli", everyone: "Hamma uchun (PRINTORA katalogi)", privateFor: "Faqat: {org}", privateBadge: "Faqat siz uchun", private: "Shaxsiy", ownerHint: "Mijozning shaxsiy kitobini faqat o‘sha mijoz ko‘radi va buyurtma qiladi.", mine: "Sizning kitoblaringiz" },
+  // 049 (PO 30.11.2026): regular customers who went quiet
+  quiet: {
+    nav: "Jim qolgan mijozlar", title: "Jim qolgan mijozlar",
+    subtitle: "Kamida {n} marta buyurtma bergan, lekin odatdagidan ikki baravar uzoq (va kamida {d} kun) jim turgan mijozlar.",
+    kpiQuiet: "Jim qolgan", kpiToCall: "Qo‘ng‘iroq qilinmagan", empty: "Hozir jim qolgan doimiy mijoz yo‘q 👍",
+    rhythm: "Odatda har {gap} kunda buyurtma berardi — oxirgisi {since} kun oldin",
+    last: "Oxirgi buyurtma: {d}", orders: "Jami {n} ta buyurtma", avg: "O‘rtacha: {sum}", rating: "Oxirgi baho: {n}★", lowRating: "past baho ({n}★)",
+    called: "Qo‘ng‘iroq qilindi", notePh: "Nima dedi? Masalan: yangi chorakda buyurtma beradi", save: "Saqlash", cancel: "Bekor",
+  },
   // 048 (PO 30.11.2026): «Tez to‘lov» / «Nasiya»
   term: {
-    settings: "To‘lov sharti (tez to‘lov / nasiya)", settingsHint: "Mijoz buyurtmada tanlaydi: tez to‘lasa — oddiy narx, nasiyaga olsa — qimmatroq. 0% — o‘chirilgan.",
+    settings: "To‘lov sharti (tez to‘lov / nasiya)", settingsHint: "Faqat mijoz kartasida «Nasiyaga ruxsat» belgilangan ishonchli mijozlarga ko‘rinadi: tez to‘lasa — oddiy narx, nasiyaga olsa — qimmatroq. Saytda va boshqa mijozlarga ko‘rinmaydi. 0% — o‘chirilgan.",
     markup: "Nasiya ustamasi (%)", markupHint: "Masalan 8% — beti 120 so‘m bo‘lsa, nasiyada ≈130 so‘m.", days: "Tez to‘lov muddati (kitobni olgandan keyin, kun)",
     choose: "To‘lov sharti", fast: "Tez to‘lov", credit: "Nasiya",
     fastHint: "Kitobni olgach {n} kun ichida to‘liq to‘laysiz. Muddat o‘tsa, buyurtma nasiya narxiga o‘tadi.", creditHint: "Keyinroq to‘laysiz, narx {p}% qimmatroq.",
@@ -600,6 +610,7 @@ const uzLatn = {
   // 047 (PO 30.11.2026): «Qarz limiti»
   credit: {
     title: "Qarz limiti", hint: "Faqat PRINTORA uchun — mijozga ko‘rinmaydi. Qarz + yangi buyurtma limitdan oshsa, buyurtma tasdiqlanmaydi. Bo‘sh — limitsiz.",
+    trusted: "Nasiyaga ruxsat (ishonchli mijoz)", trustedHint: "Belgilansa, mijoz savatda «Tez to‘lov / Nasiya» tanlovini ko‘radi. Boshqalarga bu qoida ko‘rinmaydi.",
     none: "Limitsiz", remove: "Limitni olib tashlash", now: "Limit {limit}, hozirgi qarz {debt}.", free: "Yana {sum} gacha olishi mumkin.", overBy: "Limitdan {sum} oshgan!",
     suggest: "Tavsiya: {sum} — so‘nggi 3 oyda o‘rtacha bir oylik xaridi.", useSuggest: "Shuni qo‘yish",
     okTitle: "Qarz limiti ichida", overTitle: "Qarz limitidan oshadi — tasdiqlab bo‘lmaydi",

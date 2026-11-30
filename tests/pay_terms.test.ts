@@ -25,6 +25,7 @@ beforeEach(async () => {
   vi.stubGlobal("fetch", vi.fn(async (_u: string, init?: { body?: string }) => { try { sent.push(JSON.parse(init?.body ?? "{}")); } catch { /* not json */ } return new Response("{}", { status: 200 }); }));
   await resetDb(); f = await fixtures();
   await asMigrator("update site_settings set credit_markup_pct = 8, fast_pay_days = 7 where id = 1");
+  await asMigrator("update organizations set allow_credit = true where id = $1", [f.orgA]); // 050: a trusted customer
   await asMigrator("insert into telegram_links(user_id, org_id, chat_id) values ($1, $2, 501)", [f.userA, f.orgA]);
 });
 afterEach(async () => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); await asMigrator("update site_settings set credit_markup_pct = 0, fast_pay_days = 7 where id = 1"); });
@@ -52,7 +53,8 @@ describe("pay terms", () => {
     expect(o2).toMatchObject({ payTerm: "CREDIT", fastTotalTiyin: unit * 3 });
     expect(creditUnit(12_000, 8)).toBe(13_000); // 120 so‘m → 129.6 → 130 so‘m
     await asMigrator("update site_settings set credit_markup_pct = 0 where id = 1");
-    const off = await order("CREDIT");
+    await expect(order("CREDIT")).rejects.toThrow("nasiya ochilmagan"); // switched off: no nasiya
+    const off = await order("FAST");
     expect((await getOrder(A(), off.id))!).toMatchObject({ payTerm: null, totalTiyin: unit * 3 });
   });
 
@@ -84,5 +86,18 @@ describe("pay terms", () => {
     await expect(withContext(I(), (db) => db.query("update order_items set unit_price_tiyin = 1 where order_id = $1", [o.id]))).rejects.toThrow();
     await expect(withContext(I(), (db) => db.query("select * from reprice_late_fast_orders(current_date, true)"))).rejects.toThrow(/cron only/);
     await expect(withContext(I(), (db) => db.query("update orders set pay_term = 'CREDIT' where id = $1", [o.id]))).rejects.toThrow();
+  });
+
+  it("050: only a trusted customer gets the choice; others order as before and cannot order on nasiya; visitors never see the terms", async () => {
+    await asMigrator("update organizations set allow_credit = false where id = $1", [f.orgA]);
+    const plain = await order();
+    expect((await getOrder(A(), plain.id))!).toMatchObject({ payTerm: null });
+    await expect(order("CREDIT")).rejects.toThrow("nasiya ochilmagan");
+    const B = { zone: "workspace" as const, orgId: f.orgB, userId: f.userB };
+    expect((await withContext(B, (db) => db.query("select * from pay_terms_for($1)", [f.orgA]))).rowCount).toBe(0);
+    const pub = (await withContext({ zone: "auth" as const }, (db) => db.query("select * from public_site()"))).rows[0];
+    expect(pub).not.toHaveProperty("credit_markup_pct");
+    await expect(withContext(I(), (db) => db.query(
+      "insert into orders(org_id, total_tiyin, created_by, placed_via, pay_term, credit_pct, pay_days) values ($1, 0, $2, 'PRINTORA', 'CREDIT', 8, 7)", [f.orgA, f.admin]))).rejects.toThrow(/trusted/);
   });
 });

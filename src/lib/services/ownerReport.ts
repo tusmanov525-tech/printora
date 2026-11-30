@@ -7,6 +7,7 @@ import { formatDate } from "@/lib/date";
 import { t } from "@/i18n";
 import { getFinance } from "@/lib/services/finance";
 import { dayCashCount } from "@/lib/services/cashCount";
+import { quietCustomers } from "@/lib/services/quietCustomers";
 import { listDebts } from "@/lib/services/payments";
 import { getProductionQueue } from "@/lib/services/production";
 import { getTaskBoard, getPayroll } from "@/lib/services/payroll";
@@ -31,6 +32,8 @@ export interface OwnerReport {
   dueSoon: number; dueLate: number;
   /** 046: was the cash counted that day, and the difference of the last count */
   cashCount?: { diffTiyin: number } | null;
+  /** 049: regular customers who went quiet and were not called in the last two weeks */
+  quietToCall?: number;
 }
 
 export async function buildOwnerReport(ctx: Ctx, date: string): Promise<OwnerReport> {
@@ -65,6 +68,7 @@ export async function buildOwnerReport(ctx: Ctx, date: string): Promise<OwnerRep
     salaryOwedTiyin: pay.people.reduce((s, p) => s + Math.max(0, p.owedTiyin), 0),
     dueSoon: Number(counts.due_soon), dueLate: Number(counts.due_late),
     cashCount: await dayCashCount(ctx, date),
+    quietToCall: (await quietCustomers(ctx, date)).filter((c) => !c.calledRecently).length,
   };
 }
 
@@ -87,6 +91,7 @@ export function ownerReportText(r: OwnerReport): string {
     L("production", { waiting: r.waiting, printing: r.printing, ready: r.readyToday }),
     L("tasks", { waiting: r.tasksWaiting, late: r.tasksLate }),
     ...(r.dueSoon || r.dueLate ? [L("due", { soon: r.dueSoon, late: r.dueLate })] : []),
+    ...(r.quietToCall ? [L("quiet", { n: r.quietToCall })] : []),
     r.lowStock.length ? L("lowStock", { list: r.lowStock.slice(0, 5).join(", ") + (r.lowStock.length > 5 ? " …" : "") }) : L("stockOk"),
     "",
     `${base()}/internal`,

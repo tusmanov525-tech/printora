@@ -1162,3 +1162,17 @@ a.lp-contact:hover { border-color: var(--primary); }
 .term-box.fast { border-left: 4px solid #10b981; }
 .term-box.credit { border-left: 4px solid #f59e0b; }
 .term-box.late { border-left-color: #ef4444; }
+
+/* 049 (PO 30.11.2026): quiet customers */
+.quiet-card { display: flex; flex-direction: column; gap: 8px; }
+.quiet-card.called { opacity: .7; }
+.quiet-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: flex-start; }
+.quiet-warn { color: #b91c1c; font-weight: 600; font-size: 13px; }
+.quiet-info { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.quiet-call { padding: 6px 10px; border-radius: 8px; background: #f1f5f9; }
+.quiet-card > .btn { align-self: flex-start; }
+.call-note { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.call-note input { flex: 1; min-width: 220px; }
+
+/* 050: trusted customer */
+.trust-check { display: flex; gap: 8px; align-items: flex-start; margin: 4px 0 10px; }

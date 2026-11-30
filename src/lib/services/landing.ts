@@ -25,6 +25,7 @@ const toSite = (r: Record<string, unknown> | undefined): SiteSettings => ({
   phone: (r?.phone as string) ?? null, address: (r?.address as string) ?? null, hours: (r?.hours as string) ?? null,
   telegramUrl: (r?.telegram_url as string) ?? null, instagramUrl: (r?.instagram_url as string) ?? null,
   heroTitle: (r?.hero_title as string) ?? null, heroLead: (r?.hero_lead as string) ?? null, showPrices: r?.show_prices !== false, deliveryFreeFrom: Number(r?.delivery_free_from ?? 100),
+    // 048/050: the nasiya terms are read only by PRINTORA here (getSiteSettings); visitors never get them
     creditMarkupPct: Number(r?.credit_markup_pct ?? 0), fastPayDays: Number(r?.fast_pay_days ?? 7) });
 
 export async function publicSite(): Promise<SiteSettings> {

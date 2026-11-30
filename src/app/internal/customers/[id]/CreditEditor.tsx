@@ -13,6 +13,13 @@ export default function CreditEditor({ orgId, info, canEdit }: { orgId: string; 
   const [v, setV] = useState(som(info.limitTiyin));
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  async function trust(allowCredit: boolean) {
+    setBusy(true); setMsg(null);
+    const r = await callApi(`/api/v1/internal/customers/${orgId}/credit`, { allowCredit });
+    setBusy(false);
+    if (!r.ok) return setMsg({ kind: "error", text: r.error.message });
+    setMsg({ kind: "ok", text: t("books.saved") }); router.refresh();
+  }
   async function save(limit: string) {
     setBusy(true); setMsg(null);
     const r = await callApi(`/api/v1/internal/customers/${orgId}/credit`, { limit });
@@ -31,6 +38,11 @@ export default function CreditEditor({ orgId, info, canEdit }: { orgId: string; 
           <strong> {over ? t("credit.overBy", { sum: formatUZS(-info.freeTiyin!) }) : t("credit.free", { sum: formatUZS(info.freeTiyin!) })}</strong>
         </div>
       )}
+      {/* 050 (PO 30.11.2026): nasiya only for trusted customers */}
+      <label className="check trust-check">
+        <input type="checkbox" checked={info.allowCredit} disabled={!canEdit || busy} onChange={(e) => trust(e.target.checked)} />
+        <span><strong>{t("credit.trusted")}</strong><br /><span className="small muted">{t("credit.trustedHint")}</span></span>
+      </label>
       {canEdit ? (<>
         <div className="discount-row">
           <input type="text" inputMode="numeric" aria-label={t("credit.title")} placeholder={t("credit.none")} value={v} maxLength={20}

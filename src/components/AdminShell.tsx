@@ -24,6 +24,7 @@ export default function AdminShell({ who, permissions, children }: { who: { name
       item("/internal/orders", t("nav.orders"), "orders", "orders.view"),
       item("/internal/delivery", t("delivery2.nav"), "send", "orders.view"), // 045 (PO 30.11.2026)
       item("/internal/customers", t("nav.customers"), "users", "customers.view"),
+      item("/internal/quiet-customers", t("quiet.nav"), "users", "customers.view"), // 049 (PO 30.11.2026)
       item("/internal/pricing", t("calc.nav"), "calc", "prices.view"),
     ] },
     { key: "production", label: t("admin.sections.production"), icon: "printer", items: [

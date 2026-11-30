@@ -229,10 +229,12 @@ export async function placeOrder(ctx: Ctx, orgId: string, input: OrderInput): Pr
         coverName: cover > 0n ? ((fmt?.cover_name as string) ?? null) : null, cover };
     });
     // 045 (PO 30.11.2026): from N copies PRINTORA delivers itself, below that by taxi (the customer pays the driver)
-    const site = (await db.query("select delivery_free_from, credit_markup_pct, fast_pay_days from public_site()")).rows[0];
-    const freeFrom = Number(site?.delivery_free_from ?? 100);
+    const freeFrom = Number((await db.query("select delivery_free_from from public_site()")).rows[0]?.delivery_free_from ?? 100);
     // 048 (PO 30.11.2026): nasiya costs more; a fast payment keeps the usual price (only while the surcharge is switched on)
+    // 050: and only for a customer PRINTORA trusts — everyone else orders as before
+    const site = (await db.query("select credit_markup_pct, fast_pay_days from pay_terms_for($1)", [orgId])).rows[0];
     const markup = Number(site?.credit_markup_pct ?? 0);
+    if (input.payTerm === "CREDIT" && !(markup > 0)) throw new OrderError("credit_limit", "Bu mijozga nasiya ochilmagan");
     const term: "FAST" | "CREDIT" | null = markup > 0 ? (input.payTerm ?? "FAST") : null;
     if (term) {
       for (const l of lines) {
@@ -473,7 +475,8 @@ export async function confirmReceipt(ctx: Ctx, id: string, input: ReceiptInput):
 /** Active customers and active books for the PRINTORA "new order" form. */
 export async function orderFormData(ctx: Ctx) {
   return withContext(ctx, async (db) => ({
-    orgs: (await db.query("select id, name from organizations where status = 'ACTIVE' order by name")).rows as { id: string; name: string }[],
+    orgs: (await db.query("select id, name, allow_credit from organizations where status = 'ACTIVE' order by name")).rows
+      .map((o) => ({ id: o.id as string, name: o.name as string, allowCredit: !!o.allow_credit })),
     books: (await db.query("select id, title, subject, level, price_tiyin, org_id from books where is_active order by subject, title")).rows
       .map((b) => ({ id: b.id as string, title: b.title as string, subject: b.subject as string, level: (b.level as string) ?? null, priceTiyin: Number(b.price_tiyin), orgId: (b.org_id as string) ?? null })),
   }));
