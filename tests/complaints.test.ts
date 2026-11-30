@@ -88,3 +88,15 @@ describe("complaints", () => {
     expect(r.rowCount).toBe(0);
   });
 });
+
+describe("review 30.11.2026", () => {
+  it("a compensation of a complaint cannot be voided through the advance", async () => {
+    const { advanceAction, applyAdvanceAction, listAdvances } = await import("@/lib/services/advances");
+    const id = await delivered();
+    const { id: c } = await complain(id);
+    await decideComplaint(I(), decisionInput.parse({ action: "compensate", id: c, amount: "10000" }));
+    const credit = (await listAdvances(I(), f.orgA)).find((r) => r.kind === "CREDIT")!;
+    await expect(applyAdvanceAction(I(), f.orgA, advanceAction.parse({ action: "void", id: credit.id, reason: "xato" }))).rejects.toThrow("shikoyat");
+    await expect(withContext(I(), (db) => db.query("update customer_advances set voided_at = now(), voided_by = $2, void_reason = 'xato' where id = $1", [credit.id, f.admin]))).rejects.toThrow(/compensation/);
+  });
+});

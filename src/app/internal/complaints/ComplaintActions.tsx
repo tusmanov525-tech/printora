@@ -5,7 +5,7 @@ import { callApi } from "@/components/api";
 import { t } from "@/i18n";
 
 /** 056: the three decisions (and «reprinted») for one complaint */
-export default function ComplaintActions({ id, status, reprintDone }: { id: string; status: string; reprintDone: boolean }) {
+export default function ComplaintActions({ id, status, reprintDone, canPay = true }: { id: string; status: string; reprintDone: boolean; canPay?: boolean }) {
   const router = useRouter();
   const [mode, setMode] = useState<null | "compensate" | "reject">(null);
   const [amount, setAmount] = useState("");
@@ -26,7 +26,7 @@ export default function ComplaintActions({ id, status, reprintDone }: { id: stri
       {err && <div className="alert error" role="alert">{err}</div>}
       {!mode && <div className="status-buttons">
         <button type="button" className="btn small" disabled={busy} onClick={() => send({ action: "reprint" })}>🖨️ {t("cmp.reprint")}</button>
-        <button type="button" className="btn small secondary" disabled={busy} onClick={() => setMode("compensate")}>💰 {t("cmp.compensate")}</button>
+        {canPay && <button type="button" className="btn small secondary" disabled={busy} onClick={() => setMode("compensate")}>💰 {t("cmp.compensate")}</button>}
         <button type="button" className="btn small secondary danger" disabled={busy} onClick={() => setMode("reject")}>✕ {t("cmp.reject")}</button>
       </div>}
       {mode && <div className="cmp-decide">

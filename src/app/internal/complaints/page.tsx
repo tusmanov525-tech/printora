@@ -33,7 +33,7 @@ export default async function ComplaintsPage({ searchParams }: { searchParams: P
           <p className="note-text" style={{ margin: "4px 0" }}>«{c.body}»</p>
           {c.compensationTiyin != null && <div className="small ok-text">{t("cmp.compensated", { sum: formatUZS(c.compensationTiyin) })}</div>}
           {c.decisionNote && <div className="small muted">{c.decisionNote}</div>}
-          {canDecide && <ComplaintActions id={c.id} status={c.status} reprintDone={c.reprintDone} />}
+          {canDecide && <ComplaintActions id={c.id} status={c.status} reprintDone={c.reprintDone} canPay={hasPermission(s, "payments.manage")} />}
         </article>
       ))}
     </>

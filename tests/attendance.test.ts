@@ -75,3 +75,11 @@ describe("attendance", () => {
     expect(ownerReportText(await buildOwnerReport(I(), today))).toMatch(/Bugun \d+ xodimdan 1 tasi keldi/);
   });
 });
+
+describe("review 30.11.2026", () => {
+  it("in the database a staff member writes only their own day (a correction names its maker)", async () => {
+    const other = (await withContext(I(), (db) => db.query("select id from users where id <> $1 and exists (select 1 from internal_roles r where r.user_id = users.id) limit 1", [f.admin]))).rows[0]?.id
+      ?? (await withContext(I(), (db) => db.query("select $1::uuid as id", [f.userA]))).rows[0].id;
+    await expect(withContext(I(), (db) => db.query("insert into attendance(user_id, work_date, check_in, is_test) values ($1, current_date, now(), true)", [other]))).rejects.toThrow();
+  });
+});

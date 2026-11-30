@@ -64,6 +64,8 @@ export async function applyAdvanceAction(ctx: Ctx, orgId: string, a: z.infer<typ
     if (a.action === "void") {
       const row = (await db.query("select kind, amount_tiyin from customer_advances where id = $1 and org_id = $2 and voided_at is null", [a.id, orgId])).rows[0];
       if (!row) throw new AdvanceError("not_found", "Yozuv topilmadi yoki allaqachon bekor qilingan");
+      // review 30.11.2026: a compensation given on a complaint stays (057 refuses it in the database too)
+      if ((await db.query("select 1 from complaints where advance_id = $1", [a.id])).rowCount) throw new AdvanceError("invalid", "Bu shikoyat bo‘yicha berilgan kompensatsiya — bekor qilib bo‘lmaydi");
       if (row.kind !== "REFUND" && Number(row.amount_tiyin) > (await advanceLeftDb(db, orgId))) throw new AdvanceError("invalid", "Bu avansning bir qismi buyurtmalarga ishlatilgan — avval o‘sha to‘lovlarni bekor qiling");
       await db.query("update customer_advances set voided_at = now(), voided_by = $2, void_reason = $3 where id = $1", [a.id, ctx.userId, a.reason]);
       await audit(db, { zone: "internal", actorUserId: ctx.userId, orgId, action: "advance.void", entity: "customer_advances", entityId: a.id, details: { reason: a.reason } });
