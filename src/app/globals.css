@@ -1200,3 +1200,12 @@ a.lp-contact:hover { border-color: var(--primary); }
 .defect-list ul { margin: 0 0 8px; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
 .defect-list li.voided { opacity: .55; text-decoration: line-through; }
 .defect-void { display: inline-flex; gap: 6px; margin-left: 6px; flex-wrap: wrap; }
+
+/* PO 30.11.2026: «Birga bosish» */
+.batches { margin-bottom: 16px; border-left: 4px solid #6366f1; }
+.batch-row { padding: 10px 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
+.batch-row:first-of-type { border-top: none; }
+.batch-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.batch-copies { color: #4338ca; white-space: nowrap; }
+.batch-due { display: inline-flex; gap: 4px; align-items: center; }
+@media print { .batches { break-inside: avoid; } }

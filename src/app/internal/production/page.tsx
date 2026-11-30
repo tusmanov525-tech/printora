@@ -2,6 +2,8 @@ import Link from "next/link";
 import DueBadge from "@/components/DueBadge";
 import QueueAction from "./QueueAction";
 import DefectButton from "@/components/DefectButton";
+import Batches from "./Batches";
+import { printBatches } from "@/lib/services/printBatches";
 import StageBoxes from "./StageBoxes";
 import { getLineWork, STAGES, type LineWork, type StaffMember } from "@/lib/services/payroll";
 import PrintButton from "@/app/invoice/[id]/PrintButton";
@@ -85,6 +87,8 @@ export default async function ProductionPage() {
         <div><h1>{t("prod.title")}</h1><div className="muted small">{t("prod.subtitle")}</div></div>
         <PrintButton label={t("prod.print")} />
       </div>
+      {/* PO 30.11.2026: the same book waiting in several orders — print it once */}
+      <Batches rows={await printBatches({ zone: "internal", userId: s.userId })} canOpen={canOpen} />
       <div className="prod-grid">
         <section>
           <h2>{t("prod.printing")} <span className="badge st-print">{q.printing.length}</span></h2>

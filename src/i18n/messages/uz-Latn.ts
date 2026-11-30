@@ -585,6 +585,13 @@ const uzLatn = {
     tgRejected: "So‘rovingiz rad etildi. Sababi: {reason}",
   },
   books2: { owner: "Kimga tegishli", everyone: "Hamma uchun (PRINTORA katalogi)", privateFor: "Faqat: {org}", privateBadge: "Faqat siz uchun", private: "Shaxsiy", ownerHint: "Mijozning shaxsiy kitobini faqat o‘sha mijoz ko‘radi va buyurtma qiladi.", mine: "Sizning kitoblaringiz" },
+  // PO 30.11.2026: «Birga bosish»
+  batch: {
+    title: "Birga bosish mumkin", hint: "Bosmani kutayotgan bir nechta buyurtmada bir xil kitob (formati va qog‘ozi bir xil) — printerni bir marta sozlab, birga bosing.",
+    copies: "{n} dona", orders: "{n} ta buyurtma", first: "eng yaqin muddat",
+    paper: "Qog‘oz: ≈ {sheets} varaq = {needed} {unit} «{item}»", enough: "omborda {stock} {unit} — yetadi ✓", short: "omborda {stock} {unit} — yetmaydi, kirim kerak",
+    noPaper: "Qog‘ozi Omborga bog‘lanmagan yoki bet soni yo‘q — qog‘oz hisoblanmadi.",
+  },
   // 051 (PO 30.11.2026): «Brak»
   defect: {
     add: "Brak yozish", title: "Brak", book: "Kitob", pickBook: "Kitobni tanlang", stage: "Qaysi bosqichda", qty: "Necha dona", pcs: "dona",
