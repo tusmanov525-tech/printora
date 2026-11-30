@@ -588,6 +588,16 @@ const uzLatn = {
     tgRejected: "So‘rovingiz rad etildi. Sababi: {reason}",
   },
   books2: { owner: "Kimga tegishli", everyone: "Hamma uchun (PRINTORA katalogi)", privateFor: "Faqat: {org}", privateBadge: "Faqat siz uchun", private: "Shaxsiy", ownerHint: "Mijozning shaxsiy kitobini faqat o‘sha mijoz ko‘radi va buyurtma qiladi.", mine: "Sizning kitoblaringiz" },
+  // PO 30.11.2026: «Xarid rejasi»
+  plan: {
+    nav: "Xarid rejasi", title: "Xarid rejasi", toWarehouse: "Omborga",
+    subtitle: "Navbatdagi buyurtmalar va so‘nggi {d} kundagi sarf bo‘yicha: nima qancha kunga yetadi va qancha olish kerak ({r} kunlik zaxira bilan).",
+    kUrgent: "{n} kundan kam qolgan", kSoon: "{n} kundan kam", kBuy: "Olish kerak", kCost: "Taxminiy xarid summasi",
+    item: "Material", stock: "Omborda", queued: "Navbatga kerak", perDay: "Kuniga sarf", lasts: "Yetadi", buy: "Olish kerak",
+    supplier: "Oxirgi yetkazib beruvchi: {s}", days: "≈ {n} kun", year: "1 yildan ko‘p", level: { URGENT: "tugadi", SOON: "", OK: "yetadi", IDLE: "sarf yo‘q" },
+    empty: "Omborda material yo‘q.",
+    rule: "Navbatga kerak — bosmani kutayotgan buyurtmalarning qog‘ozi (bosma boshlanganda chiqim bo‘ladi). Kuniga sarf — so‘nggi {d} kundagi chiqim ÷ {d}. Olish kerak = navbat + {r} kunlik sarf − ombordagi qoldiq. Narx — oxirgi kirim narxi.",
+  },
   // PO 30.11.2026: «Bugungi ishlar»
   today: {
     title: "Bugungi ishlar", none: "Bugun shoshilinch ish yo‘q 👍",
@@ -596,8 +606,9 @@ const uzLatn = {
     debt: "{n} ta mijozning qarzi {d} kundan oshdi: {list} — eslating", call: "{n} ta doimiy mijoz jim qoldi — qo‘ng‘iroq qiling: {list}",
     approve: "{n} ta bajarilgan ish tasdiqlashni kutyapti", stock: "Omborda kam qoldi: {list} — kirim kerak",
     price: "{n} ta kitob zararga sotilyapti: {list} — narxni ko‘ring", cash: "Bugun naqd kassa hali sanalmagan",
+    buy: "Tez tugaydi: {list}", buyItem: "{name} ≈ {d} kunga yetadi — {q} {unit} oling",
     btn: { late: "Navbat", soon: "Navbat", confirm: "Buyurtmalar", dispatch: "Yetkazish", debt: "Qarzlar", call: "Jim qolganlar",
-      approve: "Ish taqsimoti", stock: "Ombor", price: "Narxlar", cash: "Kassa" },
+      approve: "Ish taqsimoti", stock: "Ombor", price: "Narxlar", cash: "Kassa", buy: "Xarid rejasi" },
   },
   // 053 (PO 30.11.2026): «Chorak oldidan eslatma»
   term2: {

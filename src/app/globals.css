@@ -1249,3 +1249,12 @@ tr.pc-low td { background: #fffbeb; }
 
 /* PO 30.11.2026: «Xabarlar» — one part at a time */
 .msg-tabs { margin-bottom: 14px; }
+
+/* PO 30.11.2026: «Xarid rejasi» */
+.plan-badge { font-weight: 700; white-space: nowrap; }
+.plan-badge.urgent { color: #b91c1c; }
+.plan-badge.soon { color: #b45309; }
+.plan-badge.ok { color: #047857; }
+.plan-badge.idle { color: var(--muted, #64748b); font-weight: 400; }
+tr.plan-urgent td { background: #fff7f7; }
+tr.plan-soon td { background: #fffbeb; }
