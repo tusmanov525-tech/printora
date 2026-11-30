@@ -39,9 +39,11 @@ describe("calculation", () => {
     expect(r.perCopyTiyin).toBe(96 * 25000 + 4 * 100000 + 500000); // 33 000 so'm
     expect([r.subtotalTiyin, r.discountTiyin, r.totalTiyin, r.notes]).toEqual([165_000_000, 0, 165_000_000, []]);
   });
-  it("PO 19.11.2026: the chosen paper adds its surcharge for every page; no surcharge — no line", () => {
-    const r = calculatePrice(items, rules, { pages: { p1: 96, p2: 4 }, chosen: ["c1"], copies: 10, paper: { name: "Qog‘oz: bo‘r 115 g", perPageTiyin: 5000 } });
-    expect(r.lines.at(-1)).toEqual({ name: "Qog‘oz: bo‘r 115 g", qty: 100, unitTiyin: 5000, totalTiyin: 500_000 });
+  it("PO 19.11.2026: the chosen paper adds its surcharge for every page; 30.11: inside each page line, never a second paper line", () => {
+    const r = calculatePrice(items, rules, { pages: { p1: 96, p2: 4 }, chosen: ["c1"], copies: 10, paper: { name: "bo‘r 115 g", perPageTiyin: 5000 } });
+    expect(r.lines.filter((l) => /bo‘r/.test(l.name))).toHaveLength(2); // the two page lines, each with the paper
+    expect(r.lines.find((l) => l.qty === 96)).toMatchObject({ unitTiyin: 25000 + 5000, totalTiyin: 96 * 30000 });
+    expect(r.lines.some((l) => l.name === "bo‘r 115 g")).toBe(false);
     expect(r.perCopyTiyin).toBe(96 * 25000 + 4 * 100000 + 500000 + 100 * 5000); // 38 000 so‘m
     expect(calculatePrice(items, rules, { pages: { p1: 10 }, chosen: [], copies: 1, paper: { name: "Ofset", perPageTiyin: 0 } }).lines).toHaveLength(1);
     expect(calculatePrice(items, rules, { pages: {}, chosen: ["c1"], copies: 1, paper: { name: "Bo‘r", perPageTiyin: 5000 } }).perCopyTiyin).toBe(500000);

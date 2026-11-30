@@ -32,7 +32,7 @@ export default function PriceCalculator({ items, rules, papers = [], formats = [
   const myCover = fmts.find((f) => f.id === fmtId)?.coverItemId ?? null;
   const shown = (i: TariffItem) => i.kind === "PAGE" ? fits(i) : !formatCovers.has(i.id) || i.id === myCover;
   const r = calculatePrice(items, rules, { pages: Object.fromEntries(Object.entries(pages).filter(([k]) => { const it = items.find((x) => x.id === k); return !it || fits(it); }).map(([k, v]) => [k, num(v)])), chosen: chosen.filter((id) => { const it = items.find((x) => x.id === id); return !it || shown(it); }), copies: num(copies),
-    paper: paper ? { name: `${t("paper.label")}: ${paper.name}`, perPageTiyin: paper.perPageTiyin } : null });
+    paper: paper ? { name: paper.name, perPageTiyin: paper.perPageTiyin } : null });
   // switching the format ticks its cover (and unticks the other format's cover) and picks its default paper
   const pickFormat = (id: string) => {
     const old = fmts.find((f) => f.id === fmtId)?.coverItemId, next = fmts.find((f) => f.id === id)?.coverItemId;
