@@ -589,6 +589,22 @@ const uzLatn = {
     tgRejected: "So‘rovingiz rad etildi. Sababi: {reason}",
   },
   books2: { owner: "Kimga tegishli", everyone: "Hamma uchun (PRINTORA katalogi)", privateFor: "Faqat: {org}", privateBadge: "Faqat siz uchun", private: "Shaxsiy", ownerHint: "Mijozning shaxsiy kitobini faqat o‘sha mijoz ko‘radi va buyurtma qiladi.", mine: "Sizning kitoblaringiz" },
+  // 056 (PO 30.11.2026): complaints
+  cmp: {
+    nav: "Shikoyatlar", title: "Mijoz shikoyatlari", subtitle: "Yetkazilgan kitoblar bo‘yicha muammolar. Har birini bitta tugma bilan hal qiling — mijozga Telegramda xabar boradi.",
+    tabOpen: "Ochiq", tabAll: "Hammasi", none: "Ochiq shikoyat yo‘q 👍", noneAll: "Hali shikoyat bo‘lmagan", age: "{n} kundan beri javobsiz",
+    via: { SITE: "mijoz yozdi", STAFF: "xodim yozdi" }, pcs: "dona",
+    status: { OPEN: "⏳ Ko‘rib chiqilmoqda", REPRINT: "🖨️ Qayta chop etiladi", COMPENSATED: "💰 Pul bilan qoplandi", REJECTED: "✕ Rad etildi" },
+    reprint: "Qayta chop etamiz", compensate: "Pul bilan qoplaymiz", reject: "Rad etamiz", markReprinted: "Qayta chop etildi",
+    amountPh: "Summa (so‘m) — mijoz avansiga qo‘shiladi", notePh: "Izoh (ixtiyoriy)", rejectPh: "Rad etish sababi", save: "Saqlash", cancel: "Bekor",
+    compensated: "Mijoz avansiga {sum} qo‘shildi — keyingi buyurtmasidan yechiladi.", reprintWait: "Qayta chop etilmoqda.", reprintDone: "Qayta chop etildi ✓",
+    button: "Muammo bor", book: "Qaysi kitob", pickBook: "Kitobni tanlang", qty: "Necha dona", body: "Nima muammo", bodyPh: "Masalan: 3 ta kitobda 45–60 betlar xira",
+    send: "Yuborish", sent: "Shikoyatingiz yuborildi. PRINTORA tez orada javob beradi.",
+    reprintTitle: "Shikoyat bo‘yicha qayta chop etish", reprintHint: "Chop etilgach, «Shikoyatlar»da «Qayta chop etildi»ni bosing.",
+    tgStaff: "📣 Shikoyat: {org}, {code}\n{qty} dona — «{body}»", tgReprint: "🖨️ {code}: «{title}» ({qty} dona) qayta chop etiladi. Tayyor bo‘lgach yetkazamiz.",
+    tgCompensate: "💰 {code} bo‘yicha shikoyatingiz: {sum} avansingizga qo‘shildi — keyingi buyurtmangizdan yechiladi.",
+    tgReject: "{code} bo‘yicha shikoyatingiz ko‘rib chiqildi: {note}",
+  },
   // 055 (PO 30.11.2026): attendance
   att: {
     nav: "Davomat", title: "Davomat", subtitle: "Xodimlar ishga qachon keldi va ketdi. Xodim botda yoki «Mening ishlarim»da tugmani bosadi.",
@@ -610,7 +626,7 @@ const uzLatn = {
     left: "Avans qoldig‘i", add: "Avans qabul qilish", refund: "Avansni qaytarish", amount: "Summa (so‘m)", refundAmount: "Qaytariladigan summa (ko‘pi bilan {max})",
     method: "Qanday to‘landi", date: "Sana", note: "Izoh (ixtiyoriy)", notePh: "Masalan: 2-chorak uchun", reason: "Qaytarish sababi", reasonPh: "Masalan: mijoz so‘radi",
     save: "Saqlash", cancel: "Bekor", void: "Bekor qilish", voidPh: "Nega bekor qilinyapti?", saved: "Saqlandi. Avans qoldig‘i: {left}.",
-    kIn: "Avans", kRefund: "Qaytarildi", kUsed: "{code} uchun yechildi",
+    kIn: "Avans", kRefund: "Qaytarildi", kUsed: "{code} uchun yechildi", kCredit: "Kompensatsiya (shikoyat)", stmtCredit: "Kompensatsiya (shikoyat bo‘yicha)",
     finIn: "Avans", finRefund: "Avans qaytarildi", stmtIn: "Avans · {method}", stmtRefund: "Avans qaytarildi · {method}",
     customer: "Sizning avansingiz: {sum}. Keyingi buyurtmalaringiz puli shundan yechiladi.",
     tgIn: "💰 Avans qabul qilindi: {sum}. Avans qoldig‘i: {left}. Buyurtmalaringiz puli shundan yechiladi.", tgRefund: "↩️ Avansdan {sum} qaytarildi. Avans qoldig‘i: {left}.",
@@ -633,9 +649,10 @@ const uzLatn = {
     debt: "{n} ta mijozning qarzi {d} kundan oshdi: {list} — eslating", call: "{n} ta doimiy mijoz jim qoldi — qo‘ng‘iroq qiling: {list}",
     approve: "{n} ta bajarilgan ish tasdiqlashni kutyapti", stock: "Omborda kam qoldi: {list} — kirim kerak",
     price: "{n} ta kitob zararga sotilyapti: {list} — narxni ko‘ring", cash: "Bugun naqd kassa hali sanalmagan",
+    complaint: "{n} ta mijoz shikoyati javobsiz: {list}",
     buy: "Tez tugaydi: {list}", buyItem: "{name} ≈ {d} kunga yetadi — {q} {unit} oling",
     btn: { late: "Navbat", soon: "Navbat", confirm: "Buyurtmalar", dispatch: "Yetkazish", debt: "Qarzlar", call: "Jim qolganlar",
-      approve: "Ish taqsimoti", stock: "Ombor", price: "Narxlar", cash: "Kassa", buy: "Xarid rejasi" },
+      approve: "Ish taqsimoti", stock: "Ombor", price: "Narxlar", cash: "Kassa", buy: "Xarid rejasi", complaint: "Shikoyatlar" },
   },
   // 053 (PO 30.11.2026): «Chorak oldidan eslatma»
   term2: {
@@ -682,7 +699,7 @@ const uzLatn = {
     tgTitle: "📊 {m} yakuni", sales: "💰 Savdo: {sum}", profit: "📈 Sof foyda: {sum}", orders: "📦 Buyurtmalar: {n} ta · {c} dona kitob",
     customers: "👥 Yangi mijozlar: {n} ta · Jim qolganlar: {q} ta", topCustomers: "🏆 Eng ko‘p xarid qilganlar: {list}", topBooks: "📚 Eng ko‘p sotilganlar: {list}",
     rating: "⭐ O‘rtacha baho: {r} ({n} ta)", debt: "🧾 Oy oxiridagi qarz: {sum}",
-    defects: "⚠️ Brak: {n} dona — {sum}", hDefects: "Brak (yaroqsiz chiqqan)", defectsLine: "{n} dona — {sum}", noDefects: "Bu oyda brak yozilmagan 👍",
+    defects: "⚠️ Brak: {n} dona — {sum}", complaints: "📣 Shikoyatlar: {n} ta, hal qilingan: {d}", hDefects: "Brak (yaroqsiz chiqqan)", defectsLine: "{n} dona — {sum}", noDefects: "Bu oyda brak yozilmagan 👍",
   },
   // 049 (PO 30.11.2026): regular customers who went quiet
   quiet: {

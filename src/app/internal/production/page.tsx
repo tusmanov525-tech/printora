@@ -4,6 +4,7 @@ import QueueAction from "./QueueAction";
 import DefectButton from "@/components/DefectButton";
 import Batches from "./Batches";
 import { printBatches } from "@/lib/services/printBatches";
+import { listComplaints } from "@/lib/services/complaints";
 import StageBoxes from "./StageBoxes";
 import { getLineWork, STAGES, type LineWork, type StaffMember } from "@/lib/services/payroll";
 import PrintButton from "@/app/invoice/[id]/PrintButton";
@@ -89,6 +90,14 @@ export default async function ProductionPage() {
       </div>
       {/* PO 30.11.2026: the same book waiting in several orders — print it once */}
       <Batches rows={await printBatches({ zone: "internal", userId: s.userId })} canOpen={canOpen} />
+      {/* 056 (PO 30.11.2026): reprints decided on complaints */}
+      {await listComplaints({ zone: "internal", userId: s.userId }, { openOnly: true }).then((l) => l.filter((c) => c.status === "REPRINT")).then((l) => l.length > 0 && (
+        <section className="card reprint-card">
+          <h2 style={{ marginTop: 0 }}>🖨️ {t("cmp.reprintTitle")} <span className="tab-count warn">{l.length}</span></h2>
+          <ul className="cmp-list">{l.map((c) => <li key={c.id}><strong>{c.title}</strong> — {c.qty} {t("cmp.pcs")} · {c.orderCode} · {c.orgName}<div className="small muted">«{c.body}»</div></li>)}</ul>
+          <p className="small muted" style={{ margin: 0 }}>{t("cmp.reprintHint")} <a href="/internal/complaints">{t("cmp.nav")} →</a></p>
+        </section>
+      ))}
       <div className="prod-grid">
         <section>
           <h2>{t("prod.printing")} <span className="badge st-print">{q.printing.length}</span></h2>

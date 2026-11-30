@@ -88,7 +88,7 @@ export default async function StatementPage({ params, searchParams }: { params: 
               <tr key={k}>
                 <td className="nowrap">{formatDate(l.date)}</td>
                 <td>{l.kind === "ORDER" ? t("stmt.order", { code: l.ref, n: l.copies ?? 0 }) : l.kind === "ADVANCE" ? t("adv.stmtIn", { method: t(`payments.methods.${l.method}`) })
-                  : l.kind === "REFUND" ? t("adv.stmtRefund", { method: t(`payments.methods.${l.method}`) }) : t("stmt.payment", { code: l.ref, method: t(`payments.methods.${l.method}`) })}</td>
+                  : l.kind === "REFUND" ? t("adv.stmtRefund", { method: t(`payments.methods.${l.method}`) }) : l.kind === "CREDIT" ? t("adv.stmtCredit") : t("stmt.payment", { code: l.ref, method: t(`payments.methods.${l.method}`) })}</td>
                 <td className="num">{l.debitTiyin ? formatUZS(l.debitTiyin) : ""}</td>
                 <td className="num">{l.creditTiyin ? formatUZS(l.creditTiyin) : ""}</td>
                 <td className="num">{formatUZS(l.balanceTiyin)}</td>

@@ -10,6 +10,7 @@ import { priceCheck } from "@/lib/services/bookCost";
 import { getTaskBoard } from "@/lib/services/payroll";
 import { dayCashCount } from "@/lib/services/cashCount";
 import { purchasePlan } from "@/lib/services/purchasePlan";
+import { listComplaints } from "@/lib/services/complaints";
 import { t } from "@/i18n";
 
 /**
@@ -57,6 +58,9 @@ export async function todayActions(ctx: Ctx, date: string): Promise<TodayAction[
   if (late.length) add("late", "⏰", { n: late.length, list: list(late.map(code)) }, "/internal/production");
   const soon = open.filter((o) => o.due && o.due >= date && o.due <= tomorrow);
   if (soon.length) add("soon", "🔜", { n: soon.length, list: list(soon.map(code)) }, "/internal/production");
+  // 1b. 056: customers' complaints without a decision
+  const cmp = (await listComplaints(ctx, { openOnly: true }).catch(() => [])).filter((c) => c.status === "OPEN");
+  if (cmp.length) add("complaint", "⚠️", { n: cmp.length, list: list(cmp.map((c) => `${c.orgName} (${c.orderCode})`), 2) }, "/internal/complaints");
   // 2. new orders nobody confirmed
   const waiting = q.orders.filter((o) => o.status === "NEW" && days(o.placed) >= WAITING_NEW_DAYS);
   if (waiting.length) add("confirm", "🆕", { n: waiting.length, list: list(waiting.map(code)) }, "/internal/orders?status=NEW");

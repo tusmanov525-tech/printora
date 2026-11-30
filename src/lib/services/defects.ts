@@ -24,7 +24,7 @@ export const defectVoidInput = z.object({ id: z.string().regex(/^\d{1,18}$/), re
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
 const floor3 = (x: number) => Math.floor(x * 1000 + 1e-9) / 1000;
 
-export async function recordDefect(ctx: Ctx, a: z.infer<typeof defectInput>): Promise<{ costTiyin: number; warning: string | null }> {
+export async function recordDefect(ctx: Ctx, a: z.infer<typeof defectInput>): Promise<{ id: string; costTiyin: number; warning: string | null }> {
   if (ctx.zone !== "internal" || !ctx.userId) throw new DefectError("not_found", "Faqat PRINTORA xodimi");
   // the material cost of one copy, from the book's recipe (same as the profit report)
   const prof = (await orderProfits(ctx, [a.orderId])).get(a.orderId);
@@ -63,7 +63,7 @@ export async function recordDefect(ctx: Ctx, a: z.infer<typeof defectInput>): Pr
       [a.orderId, a.bookId, title, a.stage, a.qty, a.reason, cost, moveId, o.is_test, ctx.userId])).rows[0].id;
     await audit(db, { zone: "internal", actorUserId: ctx.userId, action: "production.defect", entity: "production_defects", entityId: String(id),
       details: { order: code, title, stage: a.stage, qty: a.qty, cost_tiyin: cost, reason: a.reason } });
-    return { costTiyin: cost, warning };
+    return { id: String(id), costTiyin: cost, warning };
   });
 }
 

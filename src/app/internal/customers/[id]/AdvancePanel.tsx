@@ -54,11 +54,11 @@ export default function AdvancePanel({ orgId, left, rows, canManage, canVoid, to
       {rows.length > 0 && (
         <ul className="adv-list">{rows.map((r) => (
           <li key={r.id} className={r.voidedAt ? "voided" : ""}>
-            <span>{formatDate(r.date)} · {r.kind === "IN" ? "➕ " + t("adv.kIn") : r.kind === "REFUND" ? "↩️ " + t("adv.kRefund") : "➖ " + t("adv.kUsed", { code: r.orderCode ?? "" })}
+            <span>{formatDate(r.date)} · {r.kind === "IN" ? "➕ " + t("adv.kIn") : r.kind === "CREDIT" ? "🎁 " + t("adv.kCredit") : r.kind === "REFUND" ? "↩️ " + t("adv.kRefund") : "➖ " + t("adv.kUsed", { code: r.orderCode ?? "" })}
               {r.method && <span className="small muted"> · {t(`payments.methods.${r.method}`)}</span>}
               {r.note && <span className="small muted"> · {r.note}</span>}
               {r.voidedAt && <span className="small owed"> · {t("fin.voided")}{r.voidReason ? `: ${r.voidReason}` : ""}</span>}</span>
-            <strong className={r.kind === "IN" ? "ok-text" : ""}>{r.kind === "IN" ? "+" : "−"}{formatUZS(r.amountTiyin)}</strong>
+            <strong className={r.kind === "IN" || r.kind === "CREDIT" ? "ok-text" : ""}>{r.kind === "IN" || r.kind === "CREDIT" ? "+" : "−"}{formatUZS(r.amountTiyin)}</strong>
             {canVoid && !r.voidedAt && r.kind !== "USED" && (voiding?.id === r.id
               ? <span className="adv-void"><input autoFocus placeholder={t("adv.voidPh")} value={voiding.reason} onChange={(e) => setVoiding({ id: r.id, reason: e.target.value })} />
                   <button type="button" className="btn small danger" disabled={busy || voiding.reason.trim().length < 3} onClick={() => send({ action: "void", id: r.id, reason: voiding.reason })}>{t("adv.void")}</button>

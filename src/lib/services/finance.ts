@@ -230,7 +230,7 @@ export async function financeReport(ctx: Ctx, range: ReportRange): Promise<Finan
                        where p.voided_at is null and g.is_test = $1 and p.method <> 'ADVANCE' and p.paid_on between $2::date and $3::date
                       union all -- 054: an advance is money in when paid, a refund money out; «from the advance» is not new money
                       select date_trunc($4, v.paid_on::timestamp), case when v.kind = 'IN' then v.amount_tiyin else -v.amount_tiyin end from customer_advances v
-                       where v.voided_at is null and v.is_test = $1 and v.paid_on between $2::date and $3::date) x group by 1),
+                       where v.voided_at is null and v.is_test = $1 and v.kind in ('IN', 'REFUND') and v.paid_on between $2::date and $3::date) x group by 1), -- 056: a CREDIT is no money
             ent as (select date_trunc($4, e.entry_date::timestamp) b,
                            sum(e.amount_tiyin) filter (where e.kind = 'INCOME') inc, sum(e.amount_tiyin) filter (where e.kind = 'EXPENSE') exp
                       from finance_entries e where e.voided_at is null and e.is_test = $1 and e.kind in ('INCOME', 'EXPENSE')

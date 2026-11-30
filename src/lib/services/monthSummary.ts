@@ -21,6 +21,8 @@ export interface MonthSummary {
   avgRating: number | null; ratings: number; debtEndTiyin: number;
   /** 051: spoiled copies of the month, by stage */
   defects: { qty: number; costTiyin: number; byStage: { stage: string; qty: number; costTiyin: number }[] };
+  /** 056: complaints of the month and how many were decided */
+  complaints: { total: number; decided: number };
 }
 
 const ym = (s: string) => /^\d{4}-(0[1-9]|1[0-2])$/.test(s);
@@ -61,6 +63,11 @@ export async function monthSummary(ctx: Ctx, month: string, today = todayYmd()):
     topCustomers: [...profit.customers].sort((a, b) => b.salesTiyin - a.salesTiyin).slice(0, 3).map((c) => ({ name: c.name.replace(/\s*\(TEST\)$/, ""), salesTiyin: c.salesTiyin })),
     topBooks: sales.topBooks.slice(0, 3).map((b) => ({ title: b.title, copies: b.copies })),
     avgRating: x.ratings ? Math.round(Number(x.avg_rating) * 10) / 10 : null, ratings: x.ratings, debtEndTiyin: Number(x.debt_end),
+    complaints: await withContext(ctx, async (db) => {
+      const c = (await db.query(`select count(*)::int n, count(*) filter (where status <> 'OPEN')::int d from complaints
+        where is_test = $1 and (created_at at time zone 'Asia/Tashkent')::date between $2::date and $3::date`, [isTest, r.from, r.to])).rows[0];
+      return { total: c.n, decided: c.d };
+    }),
     defects: await defectReport(ctx, r).then((d) => ({ qty: d.qty, costTiyin: d.costTiyin, byStage: d.byStage })),
   };
 }
@@ -88,6 +95,7 @@ export function monthSummaryText(s: MonthSummary): string {
     ...(s.avgRating != null ? [L("rating", { r: s.avgRating, n: s.ratings })] : []),
     L("debt", { sum: formatUZS(s.debtEndTiyin) }),
     ...(s.defects.qty ? [L("defects", { n: s.defects.qty, sum: formatUZS(s.defects.costTiyin) })] : []),
+    ...(s.complaints.total ? [L("complaints", { n: s.complaints.total, d: s.complaints.decided })] : []),
     ...(s.profitIncomplete ? ["", L("incomplete")] : []),
     "",
     `${(process.env.APP_BASE_URL ?? "http://localhost:3000").replace(/\/+$/, "")}/internal/reports/month?m=${s.month}`,

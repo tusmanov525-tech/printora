@@ -13,7 +13,7 @@ import { t } from "@/i18n";
  * left by itself (a payment with method ADVANCE). A refund gives back what is left; a wrong row is voided with a reason.
  */
 export class AdvanceError extends Error { constructor(public code: "not_found" | "invalid", message: string) { super(message); } }
-export interface AdvanceRow { id: string; kind: "IN" | "REFUND" | "USED"; amountTiyin: number; method: string | null; date: string; note: string | null; orderId: string | null; orderCode: string | null; by: string | null; voidedAt: string | null; voidReason: string | null }
+export interface AdvanceRow { id: string; kind: "IN" | "REFUND" | "USED" | "CREDIT"; amountTiyin: number; method: string | null; date: string; note: string | null; orderId: string | null; orderCode: string | null; by: string | null; voidedAt: string | null; voidReason: string | null }
 
 const som = z.union([z.string(), z.number()]).transform((v, c) => {
   const x = parseSomToTiyin(String(v));
@@ -64,7 +64,7 @@ export async function applyAdvanceAction(ctx: Ctx, orgId: string, a: z.infer<typ
     if (a.action === "void") {
       const row = (await db.query("select kind, amount_tiyin from customer_advances where id = $1 and org_id = $2 and voided_at is null", [a.id, orgId])).rows[0];
       if (!row) throw new AdvanceError("not_found", "Yozuv topilmadi yoki allaqachon bekor qilingan");
-      if (row.kind === "IN" && Number(row.amount_tiyin) > (await advanceLeftDb(db, orgId))) throw new AdvanceError("invalid", "Bu avansning bir qismi buyurtmalarga ishlatilgan — avval o‘sha to‘lovlarni bekor qiling");
+      if (row.kind !== "REFUND" && Number(row.amount_tiyin) > (await advanceLeftDb(db, orgId))) throw new AdvanceError("invalid", "Bu avansning bir qismi buyurtmalarga ishlatilgan — avval o‘sha to‘lovlarni bekor qiling");
       await db.query("update customer_advances set voided_at = now(), voided_by = $2, void_reason = $3 where id = $1", [a.id, ctx.userId, a.reason]);
       await audit(db, { zone: "internal", actorUserId: ctx.userId, orgId, action: "advance.void", entity: "customer_advances", entityId: a.id, details: { reason: a.reason } });
       return { name: g.name as string, left: await advanceLeftDb(db, orgId), notify: null as string | null };

@@ -1280,3 +1280,17 @@ tr.att-late td { background: #fff7f7; }
 .att-edit { display: inline-flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .att-settings { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
 .att-settings label { display: inline-flex; gap: 6px; align-items: center; }
+
+/* 056 (PO 30.11.2026): complaints */
+.cmp-box { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.cmp-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; padding: 10px; border: 1px dashed #f59e0b; border-radius: 10px; background: #fffbeb; width: 100%; }
+.cmp-form .field { display: flex; flex-direction: column; gap: 4px; margin: 0; }
+.cmp-form .field.grow { flex: 1; min-width: 220px; }
+.cmp-form .small-field input { width: 80px; }
+.cmp-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+.cmp-card { display: flex; flex-direction: column; gap: 6px; }
+.cmp-card.open { border-left: 4px solid #f59e0b; }
+.cmp-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.cmp-status { font-weight: 600; font-size: 13px; white-space: nowrap; }
+.cmp-actions, .cmp-decide { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.reprint-card { margin-bottom: 16px; border-left: 4px solid #f59e0b; }

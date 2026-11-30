@@ -4,6 +4,8 @@ import OrderDetail from "@/components/OrderDetail";
 import PaymentsPanel from "@/components/PaymentsPanel";
 import ReceiptConfirm from "@/components/ReceiptConfirm";
 import ReorderButton from "@/components/ReorderButton";
+import ComplaintBox from "@/components/ComplaintBox";
+import { listComplaints } from "@/lib/services/complaints";
 import { listCatalog } from "@/lib/services/books";
 import { requireWorkspace } from "@/lib/auth/server";
 import { getOrder } from "@/lib/services/orders";
@@ -31,7 +33,12 @@ export default async function MyOrderPage({ params, searchParams }: { params: Pr
       headExtra={created ? undefined : <ReorderButton auto={autoReorder} orgId={s.activeOrgId} code={order.code} availableIds={availableIds}
         items={order.items.map((i) => ({ bookId: i.bookId, quantity: i.quantity }))} />}
       actions={order.status === "READY" ? <ReceiptConfirm orderId={order.id} defaultName={order.delivery?.name ?? s.fullName} />
-        : order.status === "DELIVERED" ? <FeedbackBox orderId={order.id} rating={fb?.rating ?? null} comment={fb?.comment ?? null} /> : undefined}
+        : order.status === "DELIVERED" ? <>
+            <FeedbackBox orderId={order.id} rating={fb?.rating ?? null} comment={fb?.comment ?? null} />
+            {/* 056 (PO 30.11.2026) */}
+            <ComplaintBox orderId={order.id} endpoint="/api/v1/workspace/complaints" rows={await listComplaints(ctx, { orderId: order.id })}
+              books={order.items.map((i) => ({ bookId: i.bookId, title: i.title.replace(/\s*\(TEST\)$/, ""), qty: i.quantity }))} />
+          </> : undefined}
       payments={<PaymentsPanel orderId={order.id} status={order.status} totalTiyin={order.totalTiyin} {...balance} payments={payments} canManage={false} />} />
   );
 }
