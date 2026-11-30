@@ -16,6 +16,9 @@ import { todayYmd } from "@/lib/services/finance";
 import { formatUZS } from "@/lib/money";
 import Link from "next/link";
 import DispatchForm from "@/components/DispatchForm";
+import DefectButton from "@/components/DefectButton";
+import DefectList from "@/components/DefectList";
+import { orderDefects } from "@/lib/services/defects";
 import { creditInfo } from "@/lib/services/creditLimit";
 import { deliveryStaff } from "@/lib/services/delivery";
 import { t } from "@/i18n";
@@ -54,6 +57,7 @@ export default async function InternalOrderPage({ params, searchParams }: { para
         <span>{t("profit.sales")} <strong>{formatUZS(pr.salesTiyin)}</strong></span>
         <span>− {t("profit.materials")} <strong>{formatUZS(pr.materialsTiyin)}</strong></span>
         <span>− {t("profit.pay")} <strong>{formatUZS(pr.payTiyin)}</strong></span>
+        {pr.defectsTiyin > 0 && <span>− {t("defect.inProfit")} <strong>{formatUZS(pr.defectsTiyin)}</strong></span>}
         <span className={pr.profitTiyin < 0 ? "owed" : "ok-text"}>= {t("profit.profit")} <strong>{formatUZS(pr.profitTiyin)}</strong>{pr.marginPct != null && ` (${pr.marginPct}%)`}</span>
       </div>
       {!pr.complete && <p className="small warn-text" style={{ margin: "6px 0 0" }}>{t("profit.incomplete")} <Link href="/internal/books">{t("profit.toBooks")}</Link></p>}
@@ -78,10 +82,20 @@ export default async function InternalOrderPage({ params, searchParams }: { para
       <div className="small">{t("credit.line", { limit: formatUZS(credit.limitTiyin), debt: formatUZS(credit.debtTiyin), order: formatUZS(order.totalTiyin) })}</div>
     </div>
   );
-  const actions = (hasPermission(s, "orders.manage") || paperBox || profitBox || fbBox) ? <>
+  // 051: spoiled copies
+  const defects = await orderDefects(ctx, id);
+  const canDefect = (hasPermission(s, "production.manage") || hasPermission(s, "orders.manage")) && ["PRINTING", "READY", "DELIVERED"].includes(order.status);
+  const defectBox = (defects.length > 0 || canDefect) && (
+    <div className="defect-order">
+      <DefectList rows={defects} canVoid={hasPermission(s, "orders.delete")} />
+      {canDefect && <DefectButton orderId={order.id} books={order.items.map((i) => ({ bookId: i.bookId, title: i.title.replace(/\s*\(TEST\)$/, "") }))} />}
+    </div>
+  );
+  const actions = (hasPermission(s, "orders.manage") || paperBox || profitBox || fbBox || defectBox) ? <>
     {creditBox}
     {hasPermission(s, "orders.manage") && <OrderStatusActions key={order.status} orderId={order.id} status={order.status} next={STATUS_FLOW[order.status].filter((x) => x !== "CANCELLED" || hasPermission(s, "orders.delete"))} />}
     {paperBox}
+    {defectBox}
     {profitBox}
     {fbBox}
   </> : undefined;

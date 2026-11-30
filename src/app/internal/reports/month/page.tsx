@@ -43,6 +43,12 @@ export default async function MonthSummaryPage({ searchParams }: { searchParams:
         <section className="card"><h2>{t("month.hBooks")}</h2>
           {r.topBooks.length ? <ol className="month-list">{r.topBooks.map((b) => <li key={b.title}><span>{b.title}</span><strong>{t("month.copies", { n: b.copies })}</strong></li>)}</ol> : <p className="muted small">{t("month.none")}</p>}
         </section>
+        <section className="card"><h2>{t("month.hDefects")}</h2>
+          {r.defects.qty ? (<>
+            <p style={{ marginTop: 0 }}><strong className="owed">{t("month.defectsLine", { n: r.defects.qty, sum: formatUZS(r.defects.costTiyin) })}</strong></p>
+            <ol className="month-list">{r.defects.byStage.map((b) => <li key={b.stage}><span>{t(`pay.stage.${b.stage}`)}</span><strong>{b.qty} · {formatUZS(b.costTiyin)}</strong></li>)}</ol>
+          </>) : <p className="muted small">{t("month.noDefects")}</p>}
+        </section>
         <section className="card"><h2>{t("month.hRating")}</h2>
           {r.avgRating != null ? <p style={{ margin: 0 }}><span className="month-rating">{r.avgRating} ★</span> <span className="muted small">{t("month.ratings", { n: r.ratings })}</span></p> : <p className="muted small">{t("month.noRatings")}</p>}
         </section>

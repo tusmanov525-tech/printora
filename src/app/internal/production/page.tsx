@@ -1,6 +1,7 @@
 import Link from "next/link";
 import DueBadge from "@/components/DueBadge";
 import QueueAction from "./QueueAction";
+import DefectButton from "@/components/DefectButton";
 import StageBoxes from "./StageBoxes";
 import { getLineWork, STAGES, type LineWork, type StaffMember } from "@/lib/services/payroll";
 import PrintButton from "@/app/invoice/[id]/PrintButton";
@@ -58,6 +59,8 @@ function Card({ o, canManage, canOpen, work }: { o: QueueOrder; canManage: boole
       {o.note && <p className="small muted note-text prod-note">{o.note}</p>}
       {o.paperShort.length > 0 && <p className="small owed prod-note">{t("paperOut.short")}: {o.paperShort.join(", ")}</p>}
       {work && work.lines.length > 0 && <StageBoxes lines={work.lines} staff={work.staff} canMark={work.canMark} canUndo={work.canUndo} />}
+      {/* 051 (PO 30.11.2026): spoiled copies */}
+      {canManage && o.status === "PRINTING" && <DefectButton orderId={o.id} books={o.items.map((i) => ({ bookId: i.bookId, title: i.title }))} />}
       {canManage && (o.status === "CONFIRMED"
         ? <QueueAction orderId={o.id} from="CONFIRMED" to="PRINTING" label={t("orders.statusActions.PRINTING")} />
         : <QueueAction orderId={o.id} from="PRINTING" to="READY" label={t("orders.statusActions.READY")} unassigned={work ? unassignedOf(work.lines) : []} />)}

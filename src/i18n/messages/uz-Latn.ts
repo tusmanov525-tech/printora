@@ -585,6 +585,13 @@ const uzLatn = {
     tgRejected: "So‘rovingiz rad etildi. Sababi: {reason}",
   },
   books2: { owner: "Kimga tegishli", everyone: "Hamma uchun (PRINTORA katalogi)", privateFor: "Faqat: {org}", privateBadge: "Faqat siz uchun", private: "Shaxsiy", ownerHint: "Mijozning shaxsiy kitobini faqat o‘sha mijoz ko‘radi va buyurtma qiladi.", mine: "Sizning kitoblaringiz" },
+  // 051 (PO 30.11.2026): «Brak»
+  defect: {
+    add: "Brak yozish", title: "Brak", book: "Kitob", pickBook: "Kitobni tanlang", stage: "Qaysi bosqichda", qty: "Necha dona", pcs: "dona",
+    reason: "Sababi", reasonPh: "Masalan: printer sahifani g‘ijimladi", save: "Saqlash", cancel: "Bekor",
+    saved: "Brak yozildi — yo‘qotish {sum}. Qog‘oz ombordan chiqim qilindi.", inProfit: "brak",
+    void: "Bekor qilish", voidPh: "Nega bekor qilinyapti?",
+  },
   // PO 30.11.2026: «Oy yakuni»
   month: {
     open: "Oy yakuni", title: "Oy yakuni: {m}", back: "Hisobotlar", partial: "oy hali tugamagan", vs: "{m}ga nisbatan",
@@ -596,6 +603,7 @@ const uzLatn = {
     tgTitle: "📊 {m} yakuni", sales: "💰 Savdo: {sum}", profit: "📈 Sof foyda: {sum}", orders: "📦 Buyurtmalar: {n} ta · {c} dona kitob",
     customers: "👥 Yangi mijozlar: {n} ta · Jim qolganlar: {q} ta", topCustomers: "🏆 Eng ko‘p xarid qilganlar: {list}", topBooks: "📚 Eng ko‘p sotilganlar: {list}",
     rating: "⭐ O‘rtacha baho: {r} ({n} ta)", debt: "🧾 Oy oxiridagi qarz: {sum}",
+    defects: "⚠️ Brak: {n} dona — {sum}", hDefects: "Brak (yaroqsiz chiqqan)", defectsLine: "{n} dona — {sum}", noDefects: "Bu oyda brak yozilmagan 👍",
   },
   // 049 (PO 30.11.2026): regular customers who went quiet
   quiet: {

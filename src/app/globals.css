@@ -1188,3 +1188,15 @@ a.lp-contact:hover { border-color: var(--primary); }
 .month-list li span { margin-right: 8px; }
 .month-list li strong { float: right; }
 .month-rating { font-size: 26px; font-weight: 700; color: #b45309; }
+
+/* 051 (PO 30.11.2026): «Brak» */
+.defect-box { margin-top: 8px; }
+.defect-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; padding: 10px; border: 1px dashed #f59e0b; border-radius: 10px; background: #fffbeb; }
+.defect-form .field { display: flex; flex-direction: column; gap: 4px; margin: 0; }
+.defect-form .field.grow { flex: 1; min-width: 200px; }
+.defect-form .small-field input { width: 80px; }
+.defect-order { margin-bottom: 12px; }
+.defect-list h3 { margin: 0 0 6px; color: #b45309; }
+.defect-list ul { margin: 0 0 8px; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+.defect-list li.voided { opacity: .55; text-decoration: line-through; }
+.defect-void { display: inline-flex; gap: 6px; margin-left: 6px; flex-wrap: wrap; }

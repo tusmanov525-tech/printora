@@ -5,6 +5,7 @@ import { DEBT_STATUSES } from "@/lib/services/payments";
 import { monthEnd, monthName, salesReport, todayYmd } from "@/lib/services/salesReport";
 import { profitReport } from "@/lib/services/bookCost";
 import { quietCustomers } from "@/lib/services/quietCustomers";
+import { defectReport } from "@/lib/services/defects";
 import { t } from "@/i18n";
 
 /**
@@ -18,6 +19,8 @@ export interface MonthSummary {
   orders: number; copies: number; newCustomers: number; quietCustomers: number;
   topCustomers: { name: string; salesTiyin: number }[]; topBooks: { title: string; copies: number }[];
   avgRating: number | null; ratings: number; debtEndTiyin: number;
+  /** 051: spoiled copies of the month, by stage */
+  defects: { qty: number; costTiyin: number; byStage: { stage: string; qty: number; costTiyin: number }[] };
 }
 
 const ym = (s: string) => /^\d{4}-(0[1-9]|1[0-2])$/.test(s);
@@ -58,6 +61,7 @@ export async function monthSummary(ctx: Ctx, month: string, today = todayYmd()):
     topCustomers: [...profit.customers].sort((a, b) => b.salesTiyin - a.salesTiyin).slice(0, 3).map((c) => ({ name: c.name.replace(/\s*\(TEST\)$/, ""), salesTiyin: c.salesTiyin })),
     topBooks: sales.topBooks.slice(0, 3).map((b) => ({ title: b.title, copies: b.copies })),
     avgRating: x.ratings ? Math.round(Number(x.avg_rating) * 10) / 10 : null, ratings: x.ratings, debtEndTiyin: Number(x.debt_end),
+    defects: await defectReport(ctx, r).then((d) => ({ qty: d.qty, costTiyin: d.costTiyin, byStage: d.byStage })),
   };
 }
 
@@ -83,6 +87,7 @@ export function monthSummaryText(s: MonthSummary): string {
     ...(s.topBooks.length ? [L("topBooks", { list: s.topBooks.map((b) => `${b.title} (${b.copies})`).join(", ") })] : []),
     ...(s.avgRating != null ? [L("rating", { r: s.avgRating, n: s.ratings })] : []),
     L("debt", { sum: formatUZS(s.debtEndTiyin) }),
+    ...(s.defects.qty ? [L("defects", { n: s.defects.qty, sum: formatUZS(s.defects.costTiyin) })] : []),
     ...(s.profitIncomplete ? ["", L("incomplete")] : []),
     "",
     `${(process.env.APP_BASE_URL ?? "http://localhost:3000").replace(/\/+$/, "")}/internal/reports/month?m=${s.month}`,

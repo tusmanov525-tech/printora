@@ -260,6 +260,8 @@ export async function usageCheck(ctx: Ctx, range: { from: string; to: string }):
  */
 export interface OrderProfit {
   orderId: string; salesTiyin: number; materialsTiyin: number; payTiyin: number; profitTiyin: number; marginPct: number | null;
+  /** 051: the material cost of spoiled copies (brak) */
+  defectsTiyin: number;
   complete: boolean; lines: { title: string; copies: number; perCopyTiyin: number; complete: boolean }[];
 }
 export async function orderProfits(ctx: Ctx, orderIds: string[]): Promise<Map<string, OrderProfit>> {
@@ -278,6 +280,9 @@ export async function orderProfits(ctx: Ctx, orderIds: string[]): Promise<Map<st
     const pay = new Map((await db.query(
       "select order_id, sum(amount_tiyin) as s from production_work where order_id = any($1::uuid[]) and voided_at is null group by order_id", [orderIds])).rows
       .map((r) => [r.order_id as string, n(r.s)]));
+    const defects = new Map((await db.query(
+      "select order_id, sum(cost_tiyin) as s from production_defects where order_id = any($1::uuid[]) and voided_at is null group by order_id", [orderIds])).rows
+      .map((r) => [r.order_id as string, n(r.s)]));
     const out = new Map<string, OrderProfit>();
     for (const o of orders) {
       const lines = items.filter((i) => i.order_id === o.id).map((i) => {
@@ -287,8 +292,9 @@ export async function orderProfits(ctx: Ctx, orderIds: string[]): Promise<Map<st
       const sales = o.status === "CANCELLED" || o.status === "NEW" ? 0 : n(o.total_tiyin);
       const materialsTiyin = Math.round(lines.reduce((s, l) => s + l.perCopyTiyin * l.copies, 0) / 100) * 100; // whole so‘m
       const payTiyin = pay.get(o.id) ?? 0;
-      const profit = sales - materialsTiyin - payTiyin;
-      out.set(o.id, { orderId: o.id, salesTiyin: sales, materialsTiyin, payTiyin, profitTiyin: profit, marginPct: sales > 0 ? Math.round((profit / sales) * 1000) / 10 : null,
+      const defectsTiyin = defects.get(o.id) ?? 0;
+      const profit = sales - materialsTiyin - payTiyin - defectsTiyin;
+      out.set(o.id, { orderId: o.id, salesTiyin: sales, materialsTiyin, payTiyin, defectsTiyin, profitTiyin: profit, marginPct: sales > 0 ? Math.round((profit / sales) * 1000) / 10 : null,
         complete: lines.length > 0 && lines.every((l) => l.complete), lines });
     }
     return out;
@@ -298,7 +304,7 @@ export async function orderProfits(ctx: Ctx, orderIds: string[]): Promise<Map<st
 /** «Hisobotlar → Foyda»: orders from «Tasdiqlandi» on, by the day they were placed (as the sales report) */
 export interface ProfitReport {
   range: { from: string; to: string }; orders: number; incomplete: number;
-  totals: { salesTiyin: number; materialsTiyin: number; payTiyin: number; profitTiyin: number; marginPct: number | null };
+  totals: { salesTiyin: number; materialsTiyin: number; payTiyin: number; defectsTiyin: number; profitTiyin: number; marginPct: number | null };
   books: { title: string; copies: number; salesTiyin: number; costTiyin: number; profitTiyin: number; marginPct: number | null }[];
   customers: { name: string; orders: number; salesTiyin: number; profitTiyin: number }[];
 }
@@ -314,13 +320,13 @@ export async function profitReport(ctx: Ctx, range: { from: string; to: string }
   const lineSales = await withContext(ctx, async (db) => new Map((await db.query(
     "select order_id, regexp_replace(title_snapshot, '\\s*\\(TEST\\)$', '') as title, sum(line_total_tiyin) as s from order_items where order_id = any($1::uuid[]) group by 1, 2",
     [rows.map((r) => r.id)])).rows.map((r) => [`${r.order_id}|${r.title}`, n(r.s)])));
-  const t = { salesTiyin: 0, materialsTiyin: 0, payTiyin: 0, profitTiyin: 0 };
+  const t = { salesTiyin: 0, materialsTiyin: 0, payTiyin: 0, defectsTiyin: 0, profitTiyin: 0 };
   const books = new Map<string, { title: string; copies: number; salesTiyin: number; costTiyin: number }>();
   const customers = new Map<string, { name: string; orders: number; salesTiyin: number; profitTiyin: number }>();
   let incomplete = 0;
   for (const r of rows) {
     const x = p.get(r.id)!;
-    t.salesTiyin += x.salesTiyin; t.materialsTiyin += x.materialsTiyin; t.payTiyin += x.payTiyin; t.profitTiyin += x.profitTiyin;
+    t.salesTiyin += x.salesTiyin; t.materialsTiyin += x.materialsTiyin; t.payTiyin += x.payTiyin; t.defectsTiyin += x.defectsTiyin; t.profitTiyin += x.profitTiyin;
     if (!x.complete) incomplete++;
     const c = customers.get(r.name) ?? { name: r.name, orders: 0, salesTiyin: 0, profitTiyin: 0 };
     c.orders++; c.salesTiyin += x.salesTiyin; c.profitTiyin += x.profitTiyin; customers.set(r.name, c);

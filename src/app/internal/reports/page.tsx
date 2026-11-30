@@ -202,7 +202,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         <section className="kpis kpis-4">
           <div className="kpi"><span className="kpi-label">{t("profit.sales")}</span><span className="kpi-value sm">{formatUZS(prof.totals.salesTiyin)}</span><span className="small muted">{t("profit.ordersN", { n: prof.orders })}</span></div>
           <div className="kpi"><span className="kpi-label">{t("profit.materials")}</span><span className="kpi-value sm">{formatUZS(prof.totals.materialsTiyin)}</span></div>
-          <div className="kpi"><span className="kpi-label">{t("profit.pay")}</span><span className="kpi-value sm">{formatUZS(prof.totals.payTiyin)}</span></div>
+          <div className="kpi"><span className="kpi-label">{t("profit.pay")}</span><span className="kpi-value sm">{formatUZS(prof.totals.payTiyin)}</span>{prof.totals.defectsTiyin > 0 && <span className="small owed">{t("defect.inProfit")}: −{formatUZS(prof.totals.defectsTiyin)}</span>}</div>
           <div className="kpi"><span className="kpi-label">{t("profit.profit")}</span><span className={`kpi-value sm${prof.totals.profitTiyin < 0 ? " owed" : ""}`}>{formatUZS(prof.totals.profitTiyin)}</span>{prof.totals.marginPct != null && <span className="small muted">{prof.totals.marginPct}%</span>}</div>
         </section>
         {prof.incomplete > 0 && <div className="alert dev">{t("profit.incompleteN", { n: prof.incomplete })} <Link href="/internal/books">{t("profit.toBooks")}</Link></div>}
