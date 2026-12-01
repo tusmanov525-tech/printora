@@ -7,20 +7,22 @@ import { getMessagesAdmin } from "@/lib/services/messages";
 import { getOwnerReportSettings } from "@/lib/services/ownerReport";
 import OwnerReportCard from "./OwnerReportCard";
 import TermReminderCard from "./TermReminderCard";
+import StatementCard from "./StatementCard";
+import { getStatementSettings } from "@/lib/services/monthlyStatements";
 import { getTermSettings, termStats } from "@/lib/services/termReminders";
 import { formatDateTime } from "@/lib/date";
 import { t } from "@/i18n";
 
 export const dynamic = "force-dynamic";
 /** PO 14.11.2026: messages to customers through the Telegram bot — managed by the admin. */
-type Tab = "send" | "auto" | "term" | "owner" | "history";
+type Tab = "send" | "auto" | "term" | "statement" | "owner" | "history";
 /** PO 14.11.2026: messages to customers through the Telegram bot. PO 30.11.2026: «har bir kichik bo‘limcha uchun BUTTONlar» — one part at a time. */
 export default async function MessagesPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const s = await requireInternal("messages.manage");
   const ctx = { zone: "internal" as const, userId: s.userId };
   const owner = hasPermission(s, "staff.manage");
   const tabs: { k: Tab; icon: string; ok: boolean }[] = [
-    { k: "send", icon: "send", ok: true }, { k: "auto", icon: "check", ok: true }, { k: "term", icon: "book", ok: true },
+    { k: "send", icon: "send", ok: true }, { k: "auto", icon: "check", ok: true }, { k: "term", icon: "book", ok: true }, { k: "statement", icon: "wallet", ok: true },
     { k: "owner", icon: "chart", ok: owner }, { k: "history", icon: "inbox", ok: true },
   ];
   const asked = (await searchParams).tab;
@@ -38,6 +40,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
       </div>
       {tab === "owner" && <OwnerReportCard s={await getOwnerReportSettings(ctx)} />}
       {/* 053 (PO 30.11.2026) */}
+      {tab === "statement" && <StatementCard {...await getStatementSettings(ctx)} />}
       {tab === "term" && <TermReminderCard s={await getTermSettings(ctx)} stats={await termStats(ctx)} />}
       {(tab === "send" || tab === "auto") && <MessagesPanel auto={m.auto} customers={m.customers} part={tab === "send" ? "manual" : "auto"} />}
       {tab === "history" && (m.history.length === 0 ? <div className="card muted">{t("msg.historyEmpty")}</div> : (

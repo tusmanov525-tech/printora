@@ -1325,3 +1325,6 @@ tr.att-late td { background: #fff7f7; }
 .slip-table td:first-child { width: 60%; }
 .slip-table .slip-sum td { font-weight: 700; }
 .slip-foot { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
+
+/* 061: monthly customer summary */
+.mstmt-sample { white-space: pre-wrap; background: #f8fafc; border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin: 0; font-family: inherit; }

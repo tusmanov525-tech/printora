@@ -517,7 +517,7 @@ const uzLatn = {
     categoriesHint: "Tur o‘chirilmaydi — yashirilgan tur yangi yozuvda chiqmaydi, eski yozuvlarda qoladi.",
   },
   msg: {
-    tabs: { send: "Hozir yuborish", auto: "Avtomatik xabarlar", term: "Chorak eslatmasi", owner: "Owner hisoboti", history: "Yuborilganlar" }, // PO 30.11.2026
+    tabs: { send: "Hozir yuborish", auto: "Avtomatik xabarlar", term: "Chorak eslatmasi", statement: "Oylik hisob-kitob", owner: "Owner hisoboti", history: "Yuborilganlar" }, // PO 30.11.2026
     title: "Mijozlarga xabarlar", nav: "Xabarlar", subtitle: "Telegram bot orqali: bayram tabriklari va avtomatik eslatmalar. Xabar Telegram’ini ulagan mijozlarga boradi.",
     notConfigured: "Bu yerda Telegram bot ulanmagan — xabar yuborilmaydi. Bot internetdagi saytda ishlaydi.",
     manualTitle: "Hozir xabar yuborish (masalan, bayram tabrigi)", manualHint: "Telegram’i ulangan mijozlar: {n} ta. Xabar hammasiga bir vaqtda boradi.",
@@ -589,6 +589,15 @@ const uzLatn = {
     tgRejected: "So‘rovingiz rad etildi. Sababi: {reason}",
   },
   books2: { owner: "Kimga tegishli", everyone: "Hamma uchun (PRINTORA katalogi)", privateFor: "Faqat: {org}", privateBadge: "Faqat siz uchun", private: "Shaxsiy", ownerHint: "Mijozning shaxsiy kitobini faqat o‘sha mijoz ko‘radi va buyurtma qiladi.", mine: "Sizning kitoblaringiz" },
+  // 061 (PO 02.12.2026): the month in short to each customer
+  mstmt: {
+    title: "Mijozlarga oylik hisob-kitob", enabled: "Yoqilgan",
+    hint: "Har oyning 1-sanasida ertalab (09:00 dan) Telegrami ulangan har bir mijozga o‘tgan oy xulosasi va to‘liq hisob-kitob varag‘iga havola boradi. Shu oyda buyurtmasi, to‘lovi va qarzi bo‘lmagan mijozga bormaydi.",
+    sample: "📄 Ilm Nuri — Noyabr 2026 hisob-kitobi\nOy boshidagi qarz: 1 200 000 so‘m\nOlingan kitoblar: 3 ta buyurtma — 5 680 000 so‘m\nTo‘langan: 4 247 500 so‘m\nOy oxiridagi qarz: 2 632 500 so‘m\nTo‘liq varaq: [havola]",
+    sent: "{n} ta mijozga yuborildi, xato: {f}",
+    tgTitle: "📄 {org} — {m} hisob-kitobi", tgOpening: "Oy boshidagi qarz: {sum}", tgOrders: "Olingan kitoblar: {n} ta buyurtma — {sum}", tgPaid: "To‘langan: {sum}",
+    tgClosing: "💰 Oy oxiridagi qarz: {sum}", tgOver: "✅ Oy oxirida ortiqcha to‘lov (avans): {sum}", tgLink: "To‘liq hisob-kitob varag‘i (chop etish / PDF):",
+  },
   // PO 1.12.2026: «Ish haqi varag‘i»
   slip: {
     open: "Oylik varaqlar", back: "Ish haqi", title: "Ish haqi varag‘i — {m}", none: "Bu oyda ish haqi yozilmagan.",
