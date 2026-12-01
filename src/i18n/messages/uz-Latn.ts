@@ -588,7 +588,13 @@ const uzLatn = {
     tgAccepted: "📚 Kitobingiz katalogingizga qo‘shildi: «{title}», narxi {price}. Endi buyurtma berishingiz mumkin.",
     tgRejected: "So‘rovingiz rad etildi. Sababi: {reason}",
   },
-  books2: { owner: "Kimga tegishli", everyone: "Hamma uchun (PRINTORA katalogi)", privateFor: "Faqat: {org}", privateBadge: "Faqat siz uchun", private: "Shaxsiy", ownerHint: "Mijozning shaxsiy kitobini faqat o‘sha mijoz ko‘radi va buyurtma qiladi.", mine: "Sizning kitoblaringiz" },
+  books2: { owner: "Kimga tegishli", everyone: "Hamma uchun (PRINTORA katalogi)", privateFor: "Faqat: {org}", privateBadge: "Faqat siz uchun", private: "Shaxsiy", ownerHint: "Mijozning shaxsiy kitobini faqat o‘sha mijoz ko‘radi va buyurtma qiladi. Mijoz brendga qo‘shilgan bo‘lsa — brendning hamma filiallari.", mine: "Sizning kitoblaringiz" },
+  // 063 (PO 02.12.2026): branches of one brand
+  brand: {
+    title: "Brend (filiallar)", hint: "Bir brendning filiallari: har biri alohida mijoz, hisob-kitob alohida. Bittasiga biriktirilgan kitobni hamma filiallar ko‘radi va buyurtma qiladi.",
+    others: "boshqa filiallar", alone: "hozircha yagona filial", none: "— Brendsiz —", new: "+ Yangi brend…", namePh: "Brend nomi", count: "{n} filial",
+    shared: "«{brand}» brendi: {n} filial ko‘radi",
+  },
   // 062 (PO 02.12.2026): a new book → tell the customers
   ann: {
     title: "Mijozlarga xabar berish", hint: "Telegrami ulangan mijozlarga shu kitob haqida xabar boradi — har biriga o‘z narxi bilan va kitobga havola. Bir mijozga bir kitob haqida bir marta.",

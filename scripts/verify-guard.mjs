@@ -49,6 +49,7 @@ export const TABLE_CHECKS = {
   finance_entries: "select count(*) from finance_entries where not is_test",
   cash_counts: "select count(*) from cash_counts c join users u on u.id = c.created_by where not (c.is_test and u.is_test)", // 046
   book_announcements: "select count(*) from book_announcements where not is_test", // 062
+  brands: "select count(*) from brands where not is_test", // 063
   monthly_statement_settings: null, monthly_statement_runs: null, // 061: one setting row and the send log (no customer data)
   purchase_orders: "select count(*) from purchase_orders where not is_test", // 058
   purchase_order_lines: "select count(*) from purchase_order_lines l join purchase_orders p on p.id = l.po_id where not p.is_test", // 058

@@ -1332,3 +1332,8 @@ tr.att-late td { background: #fff7f7; }
 /* 062: book announcement */
 .ann-card { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .ann-scope { display: flex; flex-direction: column; gap: 4px; }
+
+/* 063: brand */
+.brand-card { margin-bottom: 14px; display: flex; flex-direction: column; gap: 8px; }
+.brand-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.brand-row select, .brand-row input { min-width: 0; flex: 1 1 180px; }

@@ -211,7 +211,7 @@ export async function placeOrder(ctx: Ctx, orgId: string, input: OrderInput): Pr
     // PO 2026-11-09: test organisations order only test books, real organisations only real books
     // (also enforced by the database, 008_test_data_separation.sql)
     // PO 13.11.2026: a private book can be ordered only by its owner organisation (also enforced by the database, 014)
-    const books = await db.query("select id, title, price_tiyin, pages, paper_type_id from books where id = any($1::uuid[]) and is_active and is_test = $2 and (org_id is null or org_id = $3)", [ids, org.rows[0].is_test, orgId]);
+    const books = await db.query("select id, title, price_tiyin, pages, paper_type_id from books where id = any($1::uuid[]) and is_active and is_test = $2 and book_visible_to(org_id, $3)", [ids, org.rows[0].is_test, orgId]); // 063: brand branches share
     if (books.rowCount !== ids.length) throw new OrderError("book_unavailable", "Tanlangan kitoblardan biri katalogda yo‘q yoki yashirilgan");
     const byId = new Map(books.rows.map((b) => [b.id as string, b]));
 
@@ -492,8 +492,10 @@ export async function orderFormData(ctx: Ctx) {
   return withContext(ctx, async (db) => ({
     orgs: (await db.query("select id, name, allow_credit from organizations where status = 'ACTIVE' order by name")).rows
       .map((o) => ({ id: o.id as string, name: o.name as string, allowCredit: !!o.allow_credit })),
-    books: (await db.query("select id, title, subject, level, price_tiyin, org_id from books where is_active order by subject, title")).rows
-      .map((b) => ({ id: b.id as string, title: b.title as string, subject: b.subject as string, level: (b.level as string) ?? null, priceTiyin: Number(b.price_tiyin), orgId: (b.org_id as string) ?? null })),
+    books: (await db.query(`select b.id, b.title, b.subject, b.level, b.price_tiyin, b.org_id,
+             case when b.org_id is null then null else array(select s.id from organizations s where s.id = b.org_id or (g.brand_id is not null and s.brand_id = g.brand_id)) end as org_ids
+        from books b left join organizations g on g.id = b.org_id where b.is_active order by b.subject, b.title`)).rows
+      .map((b) => ({ id: b.id as string, title: b.title as string, subject: b.subject as string, level: (b.level as string) ?? null, priceTiyin: Number(b.price_tiyin), orgId: (b.org_id as string) ?? null, orgIds: (b.org_ids as string[]) ?? null })),
   }));
 }
 

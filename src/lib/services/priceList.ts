@@ -23,7 +23,7 @@ export async function priceList(ctx: Ctx, orgId: string | null): Promise<PriceLi
     const papers = (await db.query("select id, name, surcharge_per_page_tiyin, is_default, format_id from paper_types where is_active")).rows;
     const books = (await db.query(
       `select id, regexp_replace(title, '\\s*\\(TEST\\)$', '') as title, subject, level, pages, price_tiyin, paper_type_id, org_id
-         from books where is_active and is_test = $1 and (org_id is null or org_id = $2) order by subject, level nulls last, title`, [test, orgId])).rows;
+         from books where is_active and is_test = $1 and book_visible_to(org_id, $2) order by subject, level nulls last, title`, [test, orgId])).rows;
     const disc = org ? Number(org.discount_pct ?? 0) : 0;
     const defPaper = (fid: string) => papers.find((p) => p.format_id === fid && p.is_default) ?? papers.find((p) => p.format_id === fid) ?? null;
     const fmts = formats.filter((f) => defPaper(f.id)); // a format without a paper cannot be ordered

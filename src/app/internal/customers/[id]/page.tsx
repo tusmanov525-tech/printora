@@ -8,6 +8,8 @@ import { listOrders, pageOrders } from "@/lib/services/orders";
 import Pager from "@/components/Pager";
 import DiscountEditor from "./DiscountEditor";
 import CreditEditor from "./CreditEditor";
+import BrandEditor from "./BrandEditor";
+import { brandInfo } from "@/lib/services/brands";
 import AdvancePanel from "./AdvancePanel";
 import { advanceLeft, listAdvances } from "@/lib/services/advances";
 import { todayYmd } from "@/lib/services/finance";
@@ -33,6 +35,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
   const orders = pg.rows;
   const debt = (await listOrders(ctx, { orgId: id, onlyOpen: true, limit: 5000 })).reduce((a, o) => a + o.remainingTiyin, 0);
   const discount = await getOrgDiscount(ctx, id); // 044
+  const brand = await brandInfo(ctx, id); // 063
   return (
     <>
       <p className="small back-link"><Link href="/internal/customers">← {t("admin.customers.back")}</Link></p>
@@ -49,6 +52,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
       </section>
       <div className="split">
         <div>
+          {brand && <BrandEditor orgId={id} info={brand} canEdit={hasPermission(s, "customers.register")} />}
           <DiscountEditor orgId={id} pct={discount} canEdit={hasPermission(s, "prices.manage")} />
           <AdvancePanel orgId={id} left={await advanceLeft(ctx, id)} rows={await listAdvances(ctx, id)} today={todayYmd()}
             canManage={hasPermission(s, "payments.manage")} canVoid={hasPermission(s, "payments.delete")} />

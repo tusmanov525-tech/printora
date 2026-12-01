@@ -58,7 +58,7 @@ export default async function BooksPage({ searchParams }: { searchParams: Promis
                     <td data-label={t("books.fields.level")}>{b.level ?? "—"}</td>
                     <td data-label={t("books.fields.price")} className="num"><strong>{formatUZS(b.priceTiyin)}</strong>
                       {costs?.get(b.id) && <div className="small muted nowrap">{t("cost.short")}: {formatUZS(costs.get(b.id)!.costTiyin)}{costs.get(b.id)!.complete ? "" : " *"}</div>}</td>
-                    <td data-label={t("books2.owner")} className="small">{b.orgId ? <span className="badge private">{t("books2.private")}: {b.ownerName}</span> : <span className="muted">{t("books2.everyone")}</span>}</td>
+                    <td data-label={t("books2.owner")} className="small">{b.orgId ? <><span className="badge private">{t("books2.private")}: {b.ownerName}</span>{b.brandName && <span className="small muted"> · {t("brand.shared", { brand: b.brandName, n: b.brandBranches })}</span>}</> : <span className="muted">{t("books2.everyone")}</span>}</td>
                     <td data-label={t("orders.status")}>{b.isActive ? <span className="badge ok">{t("books.status.active")}</span> : <span className="badge">{t("books.status.hidden")}</span>}</td>
                   </tr>
                 ))}

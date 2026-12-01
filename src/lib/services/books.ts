@@ -21,6 +21,9 @@ export interface Book {
   /** PO 13.11.2026: null = PRINTORA catalogue (everyone); set = this organisation's private book. */
   orgId: string | null;
   ownerName: string | null;
+  /** 063: the owner's brand — all its branches see the book */
+  brandName: string | null;
+  brandBranches: number;
 }
 
 const map = (r: Record<string, unknown>): Book => ({
@@ -37,6 +40,8 @@ const map = (r: Record<string, unknown>): Book => ({
   createdAt: r.created_at as Date,
   orgId: (r.org_id as string) ?? null,
   ownerName: (r.owner_name as string) ?? null,
+  brandName: (r.brand_name as string) ?? null,
+  brandBranches: Number(r.brand_branches ?? 0),
 });
 
 /** One catalogue book for the customer (active only). */
@@ -73,7 +78,7 @@ export async function listCatalog(ctx: Ctx, filter: { q?: string; subject?: stri
 
 export async function listAllBooks(ctx: Ctx) {
   return withContext(ctx, async (db) => (await db.query(
-    "select b.*, g.name as owner_name from books b left join organizations g on g.id = b.org_id order by b.is_active desc, (b.org_id is not null), b.subject, b.title")).rows.map(map));
+    "select b.*, g.name as owner_name, br.name as brand_name, (select count(*) from organizations s where s.brand_id = g.brand_id)::int as brand_branches from books b left join organizations g on g.id = b.org_id left join brands br on br.id = g.brand_id order by b.is_active desc, (b.org_id is not null), b.subject, b.title")).rows.map(map));
 }
 
 export async function getBook(ctx: Ctx, id: string) {

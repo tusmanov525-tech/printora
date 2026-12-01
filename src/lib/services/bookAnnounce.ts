@@ -26,7 +26,7 @@ async function candidates(ctx: Ctx, bookId: string) {
               exists (select 1 from book_announcements a where a.book_id = $1 and a.org_id = g.id) as sent,
               array(select distinct l.chat_id::text from telegram_links l where l.org_id = g.id) as chats
          from organizations g
-        where g.is_test = $3 and g.status = 'ACTIVE' and ($4::uuid is null or g.id = $4)
+        where g.is_test = $3 and g.status = 'ACTIVE' and book_visible_to($4::uuid, g.id)
           and exists (select 1 from telegram_links l where l.org_id = g.id)`, [bookId, b.subject, b.is_test, b.org_id])).rows as { id: string; name: string; similar: boolean; sent: boolean; chats: string[] }[];
     return { book: b, orgs };
   });
