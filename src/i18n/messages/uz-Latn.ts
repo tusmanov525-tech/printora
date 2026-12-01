@@ -589,6 +589,14 @@ const uzLatn = {
     tgRejected: "So‘rovingiz rad etildi. Sababi: {reason}",
   },
   books2: { owner: "Kimga tegishli", everyone: "Hamma uchun (PRINTORA katalogi)", privateFor: "Faqat: {org}", privateBadge: "Faqat siz uchun", private: "Shaxsiy", ownerHint: "Mijozning shaxsiy kitobini faqat o‘sha mijoz ko‘radi va buyurtma qiladi.", mine: "Sizning kitoblaringiz" },
+  // 062 (PO 02.12.2026): a new book → tell the customers
+  ann: {
+    title: "Mijozlarga xabar berish", hint: "Telegrami ulangan mijozlarga shu kitob haqida xabar boradi — har biriga o‘z narxi bilan va kitobga havola. Bir mijozga bir kitob haqida bir marta.",
+    already: "Avval {n} ta mijozga yuborilgan — ularga qayta bormaydi.", similar: "«{s}» fanidan kitob olganlar — {n} ta mijoz", all: "Hamma mijozlar — {n} ta",
+    send: "Xabar yuborish ({n} ta mijoz)", done: "Yuborildi: {n} ta mijozga.", noTg: "Telegram bot ulanmagan — xabar yuborilmaydi.",
+    tgTitle: "📚 Yangi kitob: {title}", pages: "{n} bet", price: "Narxi: {prices} (sizning narxingiz)", link: "Ko‘rish va buyurtma berish:",
+    history: "📚 Yangi kitob haqida xabar: {title}",
+  },
   // 061 (PO 02.12.2026): the month in short to each customer
   mstmt: {
     title: "Mijozlarga oylik hisob-kitob", enabled: "Yoqilgan",

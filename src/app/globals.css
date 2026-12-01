@@ -1328,3 +1328,7 @@ tr.att-late td { background: #fff7f7; }
 
 /* 061: monthly customer summary */
 .mstmt-sample { white-space: pre-wrap; background: #f8fafc; border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin: 0; font-family: inherit; }
+
+/* 062: book announcement */
+.ann-card { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.ann-scope { display: flex; flex-direction: column; gap: 4px; }

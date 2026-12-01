@@ -9,6 +9,9 @@ import { t } from "@/i18n";
 import { formatDateTime } from "@/lib/date";
 import BookForm from "../BookForm";
 import RecipePanel from "./RecipePanel";
+import AnnounceBox from "./AnnounceBox";
+import { bookAudience } from "@/lib/services/bookAnnounce";
+import { telegramConfigured } from "@/lib/services/telegram";
 import { hasPermission } from "@/lib/auth/permissions";
 import { getBookCost } from "@/lib/services/bookCost";
 import { listPaperTypes } from "@/lib/services/paper";
@@ -53,6 +56,8 @@ export default async function BookEditPage({ params }: { params: Promise<{ id: s
           </table>
         </div>
       </div>
+      {/* 062 (PO 02.12.2026): tell the customers about this book */}
+      {hasPermission(s, "messages.manage") && b.isActive && await bookAudience(ctx, b.id).then((aud) => aud && <AnnounceBox bookId={b.id} aud={aud} configured={telegramConfigured()} />)}
       {cost && <RecipePanel bookId={b.id} pages={b.pages} priceTiyin={b.priceTiyin} cost={cost} materials={cost.materials} otherBooks={cost.otherBooks}
         canEdit={hasPermission(s, "warehouse.manage")} />}
     </>
