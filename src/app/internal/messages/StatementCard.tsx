@@ -24,6 +24,7 @@ export default function StatementCard({ isEnabled, runs }: { isEnabled: boolean;
       <p className="small muted" style={{ marginTop: -6 }}>{t("mstmt.hint")}</p>
       <label className="check"><input type="checkbox" checked={on} disabled={busy} onChange={(e) => save(e.target.checked)} /> {t("mstmt.enabled")}</label>
       {msg && <div className="alert ok" role="status">{msg}</div>}
+      <div className="small muted" style={{ marginBottom: -4 }}>{t("mstmt.sampleLabel")}</div>
       <pre className="mstmt-sample small">{t("mstmt.sample")}</pre>
       {runs.length > 0 && <ul className="term-stats">{runs.map((r) => <li key={r.month} className="small">{r.month}: {t("mstmt.sent", { n: r.recipients, f: r.failed })} · {formatDateTime(r.at)}</li>)}</ul>}
     </section>
