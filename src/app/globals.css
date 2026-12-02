@@ -1345,3 +1345,14 @@ tr.att-late td { background: #fff7f7; }
 /* 064: brand statement */
 .bst-table td:first-child { min-width: 140px; }
 .brand-card > .btn { align-self: flex-start; }
+
+/* 065: expense budget */
+.budget-head { display: flex; flex-wrap: wrap; gap: 10px 16px; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }
+.budget-edit { display: inline-flex; gap: 6px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+.budget-edit input { width: 130px; max-width: 100%; text-align: right; }
+.budget-meter { display: flex; flex-direction: column; gap: 4px; min-width: 140px; }
+.budget-track { height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.budget-fill { height: 100%; background: var(--ok); border-radius: 99px; }
+.budget-warn .budget-fill { background: #d9a400; }
+.budget-over .budget-fill { background: var(--danger); }
+.budget-over td:first-child strong, .budget-over .budget-meter strong { color: var(--danger); }

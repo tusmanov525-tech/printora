@@ -12,6 +12,7 @@ import { dayCashCount } from "@/lib/services/cashCount";
 import { purchasePlan } from "@/lib/services/purchasePlan";
 import { listComplaints } from "@/lib/services/complaints";
 import { listPurchaseOrders } from "@/lib/services/purchaseOrders";
+import { budgetAlerts } from "@/lib/services/budget";
 import { t } from "@/i18n";
 
 /**
@@ -96,6 +97,9 @@ export async function todayActions(ctx: Ctx, date: string): Promise<TodayAction[
   const loss = (await priceCheck(ctx).catch(() => null))?.rows.filter((r) => r.level === "LOSS") ?? [];
   if (loss.length) add("price", "🏷️", { n: loss.length, list: list(loss.map((r) => r.title), 2) }, "/internal/reports/prices");
   // 9. the cash box was not counted today
+  // 065 (PO 02.12.2026): an expense type at 80% of its monthly limit or above (percent only)
+  const bud = await budgetAlerts(ctx, date).catch(() => []);
+  if (bud.length) add("budget", bud.some((x) => x.level === "OVER") ? "🔴" : "🎯", { n: bud.length, list: list(bud.map((x) => `${x.name} ${x.pct}%`), 3) }, "/internal/finance?tab=budget");
   if ((await dayCashCount(ctx, date)) === null) add("cash", "🧮", {}, "/internal/finance");
   return out.slice(0, MAX);
 }

@@ -718,10 +718,10 @@ const uzLatn = {
     debt: "{n} ta mijozning qarzi {d} kundan oshdi: {list} — eslating", call: "{n} ta doimiy mijoz jim qoldi — qo‘ng‘iroq qiling: {list}",
     approve: "{n} ta bajarilgan ish tasdiqlashni kutyapti", stock: "Omborda kam qoldi: {list} — kirim kerak",
     price: "{n} ta kitob zararga sotilyapti: {list} — narxni ko‘ring", cash: "Bugun naqd kassa hali sanalmagan",
-    complaint: "{n} ta mijoz shikoyati javobsiz: {list}", eta: "{n} ta buyurtma mijozga aytilgan taxminiy kundan kechikdi: {list}", po: "{n} ta xarid buyurtmasi kechikmoqda: {list} — yetkazib beruvchiga qo‘ng‘iroq qiling",
+    complaint: "{n} ta mijoz shikoyati javobsiz: {list}", budget: "Xarajat rejasiga yaqinlashdi yoki oshdi: {list}", eta: "{n} ta buyurtma mijozga aytilgan taxminiy kundan kechikdi: {list}", po: "{n} ta xarid buyurtmasi kechikmoqda: {list} — yetkazib beruvchiga qo‘ng‘iroq qiling",
     buy: "Tez tugaydi: {list}", buyItem: "{name} ≈ {d} kunga yetadi — {q} {unit} oling",
     btn: { late: "Navbat", soon: "Navbat", confirm: "Buyurtmalar", dispatch: "Yetkazish", debt: "Qarzlar", call: "Jim qolganlar",
-      approve: "Ish taqsimoti", stock: "Ombor", price: "Narxlar", cash: "Kassa", buy: "Xarid rejasi", complaint: "Shikoyatlar", eta: "Navbat", po: "Kutilayotgan kirimlar" },
+      approve: "Ish taqsimoti", stock: "Ombor", price: "Narxlar", cash: "Kassa", buy: "Xarid rejasi", budget: "Xarajat rejasi", complaint: "Shikoyatlar", eta: "Navbat", po: "Kutilayotgan kirimlar" },
   },
   // 053 (PO 30.11.2026): «Chorak oldidan eslatma»
   term2: {
@@ -819,6 +819,14 @@ const uzLatn = {
     closing: "Oxirida qarz", orders: "{n} ta buyurtma", total: "Jami", over: "(ortiqcha to‘lov)",
     rule: "Har filial bilan hisob-kitob alohida yuritiladi — bu varaq umumiy ko‘rinish. Qarz faqat tasdiqlangan buyurtmalardan.",
     partial: "Faqat siz a’zo bo‘lgan filiallar ko‘rsatilgan.",
+  },
+  // 065 (PO 02.12.2026): a monthly limit per expense type
+  budget: {
+    tab: "Xarajat rejasi", title: "Oylik xarajat rejasi",
+    hint: "Har chiqim turiga oylik chegara qo‘ying. «Chiqim»da yozilgan xarajatlar shu oy bo‘yicha hisoblanadi: 80% ga yetsa — «Bugungi ishlar»da va Telegram hisobotida ogohlantirish, 100% dan oshsa — qizil.",
+    type: "Chiqim turi", limit: "Oylik reja", spent: "Sarflandi", progress: "Holat", total: "Jami (rejasi borlar)", totalHint: "Faqat rejasi qo‘yilgan turlar qo‘shiladi.",
+    noLimit: "reja yo‘q", limitOf: "{name} — oylik reja (so‘m)", hidden: "yashirilgan tur", pct: "{p}% sarflandi",
+    near: "rejaga yaqin", over: "{sum} oshdi", forecast: "Shu sur’atda oy oxirigacha ≈ {sum} — rejadan oshadi",
   },
   stmt: {
     open: "Hisob-kitob varag‘i", title: "Hisob-kitob varag‘i", period: "{from} — {to}", back: "Orqaga",

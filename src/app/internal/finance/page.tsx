@@ -9,11 +9,14 @@ import { staffWithOwed } from "@/lib/services/payroll";
 import { normalizeRange } from "@/lib/services/salesReport";
 import { t } from "@/i18n";
 import CashCountBox from "./CashCountBox";
+import BudgetView from "./BudgetView";
+import { getBudget, monthParam } from "@/lib/services/budget";
+import { monthName } from "@/lib/services/salesReport";
 import { listCashCounts } from "@/lib/services/cashCount";
 
 export const dynamic = "force-dynamic";
 /** PO 18.11.2026 (022): «Moliya» — Kassa, Kirim, Chiqim, Hisobot. */
-export default async function FinancePage({ searchParams }: { searchParams: Promise<{ tab?: string; from?: string; to?: string; group?: string }> }) {
+export default async function FinancePage({ searchParams }: { searchParams: Promise<{ tab?: string; from?: string; to?: string; group?: string; month?: string }> }) {
   const s = await requireInternal("finance.view");
   const sp = await searchParams;
   const ctx = { zone: "internal" as const, userId: s.userId };
@@ -21,6 +24,15 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   if (sp.tab === "report") {
     const r = await financeReport(ctx, normalizeRange(sp));
     return <>{head}<FinanceTabs tab="report" from={r.range.from} to={r.range.to} /><FinanceReportView r={r} today={todayYmd()} /></>;
+  }
+  // 065 (PO 02.12.2026): «Xarajat rejasi»
+  if (sp.tab === "budget") {
+    const today = todayYmd();
+    const month = monthParam(sp.month, today);
+    const months = [0, 1, 2].map((k) => { const d = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1 - k, 1)); const key = d.toISOString().slice(0, 7);
+      return { key, label: `${monthName(Number(key.slice(5, 7)))} ${key.slice(0, 4)}` }; });
+    const r = financeRange(sp);
+    return <>{head}<FinanceTabs tab="budget" from={r.from} to={r.to} /><BudgetView b={await getBudget(ctx, month, today)} canManage={hasPermission(s, "finance.manage")} months={months} /></>;
   }
   const tab = sp.tab === "income" || sp.tab === "expense" || sp.tab === "types" ? sp.tab : "cash";
   const data = await getFinance(ctx, financeRange(sp));
