@@ -718,10 +718,10 @@ const uzLatn = {
     debt: "{n} ta mijozning qarzi {d} kundan oshdi: {list} — eslating", call: "{n} ta doimiy mijoz jim qoldi — qo‘ng‘iroq qiling: {list}",
     approve: "{n} ta bajarilgan ish tasdiqlashni kutyapti", stock: "Omborda kam qoldi: {list} — kirim kerak",
     price: "{n} ta kitob zararga sotilyapti: {list} — narxni ko‘ring", cash: "Bugun naqd kassa hali sanalmagan",
-    complaint: "{n} ta mijoz shikoyati javobsiz: {list}", budget: "Xarajat rejasiga yaqinlashdi yoki oshdi: {list}", eta: "{n} ta buyurtma mijozga aytilgan taxminiy kundan kechikdi: {list}", po: "{n} ta xarid buyurtmasi kechikmoqda: {list} — yetkazib beruvchiga qo‘ng‘iroq qiling",
+    complaint: "{n} ta mijoz shikoyati javobsiz: {list}", budget: "Xarajat rejasiga yaqinlashdi yoki oshdi: {list}", recurring: "Doimiy xarajat to‘lanmagan: {list}", eta: "{n} ta buyurtma mijozga aytilgan taxminiy kundan kechikdi: {list}", po: "{n} ta xarid buyurtmasi kechikmoqda: {list} — yetkazib beruvchiga qo‘ng‘iroq qiling",
     buy: "Tez tugaydi: {list}", buyItem: "{name} ≈ {d} kunga yetadi — {q} {unit} oling",
     btn: { late: "Navbat", soon: "Navbat", confirm: "Buyurtmalar", dispatch: "Yetkazish", debt: "Qarzlar", call: "Jim qolganlar",
-      approve: "Ish taqsimoti", stock: "Ombor", price: "Narxlar", cash: "Kassa", buy: "Xarid rejasi", budget: "Xarajat rejasi", complaint: "Shikoyatlar", eta: "Navbat", po: "Kutilayotgan kirimlar" },
+      approve: "Ish taqsimoti", stock: "Ombor", price: "Narxlar", cash: "Kassa", buy: "Xarid rejasi", budget: "Xarajat rejasi", recurring: "Doimiy xarajatlar", complaint: "Shikoyatlar", eta: "Navbat", po: "Kutilayotgan kirimlar" },
   },
   // 053 (PO 30.11.2026): «Chorak oldidan eslatma»
   term2: {
@@ -827,6 +827,19 @@ const uzLatn = {
     type: "Chiqim turi", limit: "Oylik reja", spent: "Sarflandi", progress: "Holat", total: "Jami (rejasi borlar)", totalHint: "Faqat rejasi qo‘yilgan turlar qo‘shiladi.",
     noLimit: "reja yo‘q", limitOf: "{name} — oylik reja (so‘m)", hidden: "yashirilgan tur", pct: "{p}% sarflandi",
     near: "rejaga yaqin", over: "{sum} oshdi", forecast: "Shu sur’atda oy oxirigacha ≈ {sum} — rejadan oshadi",
+  },
+  // 066 (PO 02.12.2026): rent, utilities, internet, tax — written once, reminded every month
+  rec: {
+    tab: "Doimiy", title: "Doimiy oylik xarajatlar",
+    hint: "Ijara, kommunal, internet, soliq kabi har oy keladigan xarajatlarni bir marta yozing. To‘lov kuni «Bugungi ishlar»da va Telegram hisobotida eslatiladi. «To‘landi» bosilsa, xarajat «Chiqim»ga o‘zi yoziladi. Pul o‘zi yechilmaydi. Kun 31 bo‘lsa — qisqa oylarda oyning oxirgi kuni.",
+    add: "Qo‘shish", empty: "Hali doimiy xarajat yo‘q", dueNow: "{n} ta doimiy xarajatning to‘lov kuni keldi yoki o‘tdi",
+    name: "Nomi", namePh: "Masalan: Ijara", type: "Chiqim turi", amount: "Summa", amountSom: "Summa (so‘m)", day: "To‘lov kuni", dayLabel: "Oyning nechanchi kuni",
+    account: "Qaysi kassadan", date: "Sana", state: "Shu oy", everyMonth: "har oy {d}-sana",
+    paid: "To‘landi · {sum} · {date}", today: "Bugun to‘lanadi", late: "{n} kun o‘tdi ({date})", upcoming: "To‘lov kuni: {date}",
+    later: "Keyingi oydan", stopped: "To‘xtatilgan",
+    pay: "To‘landi", confirm: "Tasdiqlash", cancel: "Bekor", payHint: "«Chiqim»ga yoziladi. Xato bo‘lsa, «Chiqim»da bekor qilib, qayta bosish mumkin.",
+    edit: "O‘zgartirish", stop: "To‘xtatish", resume: "Qayta yoqish", stopHint: "To‘xtatilgan xarajat eslatilmaydi. Tarix saqlanadi.",
+    total: "Shu oy jami", paidTotal: "To‘langan: {sum}",
   },
   stmt: {
     open: "Hisob-kitob varag‘i", title: "Hisob-kitob varag‘i", period: "{from} — {to}", back: "Orqaga",

@@ -13,6 +13,8 @@ import BudgetView from "./BudgetView";
 import { getBudget, monthParam } from "@/lib/services/budget";
 import { monthName } from "@/lib/services/salesReport";
 import { listCashCounts } from "@/lib/services/cashCount";
+import RecurringView from "./RecurringView";
+import { listRecurring, recurringCategories } from "@/lib/services/recurring";
 
 export const dynamic = "force-dynamic";
 /** PO 18.11.2026 (022): «Moliya» — Kassa, Kirim, Chiqim, Hisobot. */
@@ -33,6 +35,13 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       return { key, label: `${monthName(Number(key.slice(5, 7)))} ${key.slice(0, 4)}` }; });
     const r = financeRange(sp);
     return <>{head}<FinanceTabs tab="budget" from={r.from} to={r.to} /><BudgetView b={await getBudget(ctx, month, today)} canManage={hasPermission(s, "finance.manage")} months={months} /></>;
+  }
+  // 066 (PO 02.12.2026): «Doimiy xarajatlar»
+  if (sp.tab === "recurring") {
+    const today = todayYmd();
+    const r = financeRange(sp);
+    const canManage = hasPermission(s, "finance.manage");
+    return <>{head}<FinanceTabs tab="recurring" from={r.from} to={r.to} /><RecurringView items={await listRecurring(ctx, today)} categories={canManage ? await recurringCategories(ctx) : []} canManage={canManage} today={today} /></>;
   }
   const tab = sp.tab === "income" || sp.tab === "expense" || sp.tab === "types" ? sp.tab : "cash";
   const data = await getFinance(ctx, financeRange(sp));

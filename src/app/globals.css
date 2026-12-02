@@ -1356,3 +1356,26 @@ tr.att-late td { background: #fff7f7; }
 .budget-warn .budget-fill { background: #d9a400; }
 .budget-over .budget-fill { background: var(--danger); }
 .budget-over td:first-child strong, .budget-over .budget-meter strong { color: var(--danger); }
+
+/* 066: recurring expenses */
+.rec-alert { margin: 0 0 10px; padding: 8px 12px; border-radius: 8px; background: color-mix(in srgb, var(--danger) 10%, transparent); color: var(--danger); font-weight: 600; }
+.rec-state.ok { color: var(--ok); }
+.rec-state.warn { color: #b58900; font-weight: 600; }
+.rec-state.late { color: var(--danger); font-weight: 600; }
+.rec-stopped td, .rec-later td { opacity: .75; }
+.rec-actions { white-space: nowrap; text-align: right; }
+.rec-actions .btn + .btn { margin-left: 6px; }
+.rec-pay, .rec-form { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; margin-top: 8px; }
+.rec-pay label, .rec-form label { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; }
+.rec-pay input, .rec-pay select, .rec-form input, .rec-form select { min-width: 0; max-width: 100%; }
+.rec-pay input[type="text"], .rec-form input[type="text"] { width: 150px; }
+.rec-form input[type="number"] { width: 80px; }
+.rec-pay-btns { display: inline-flex; gap: 6px; }
+.rec-pay > .small { flex-basis: 100%; }
+.rec-form { margin-bottom: 12px; }
+.rec-editbox { margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+@media (max-width: 640px) {
+  .rec-table tfoot tr, .budget-table tfoot tr { flex-wrap: wrap; gap: 4px 12px; }
+  .rec-table tfoot td:last-child, .budget-table tfoot td:last-child { flex-basis: 100%; }
+  .rec-actions { text-align: left; }
+}
