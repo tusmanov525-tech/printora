@@ -14,6 +14,7 @@ import { listComplaints } from "@/lib/services/complaints";
 import { listPurchaseOrders } from "@/lib/services/purchaseOrders";
 import { budgetAlerts } from "@/lib/services/budget";
 import { recurringDue } from "@/lib/services/recurring";
+import { equipmentAlerts } from "@/lib/services/equipment";
 import { t } from "@/i18n";
 
 /**
@@ -101,6 +102,9 @@ export async function todayActions(ctx: Ctx, date: string): Promise<TodayAction[
   // 066 (PO 02.12.2026): a recurring expense due today or late this month and not paid
   const rec = await recurringDue(ctx, date).catch(() => []);
   if (rec.length) add("recurring", rec.some((x) => x.status === "LATE") ? "🔴" : "🔁", { n: rec.length, list: list(rec.map((x) => `${x.name} ${formatUZS(x.amountTiyin)}`), 3) }, "/internal/finance?tab=recurring");
+  // 067 (PO 02.12.2026): a broken machine, a service due
+  const eqs = await equipmentAlerts(ctx, date).catch(() => []);
+  if (eqs.length) add("equipment", eqs.some((x) => x.broken) ? "🔴" : "🔧", { list: list(eqs.map((x) => `${x.name} — ${x.broken ? t("eq.isBroken").toLowerCase() : t("today.eqService")}`), 3) }, "/internal/equipment");
   // 065 (PO 02.12.2026): an expense type at 80% of its monthly limit or above (percent only)
   const bud = await budgetAlerts(ctx, date).catch(() => []);
   if (bud.length) add("budget", bud.some((x) => x.level === "OVER") ? "🔴" : "🎯", { n: bud.length, list: list(bud.map((x) => `${x.name} ${x.pct}%`), 3) }, "/internal/finance?tab=budget");
