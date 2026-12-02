@@ -114,4 +114,28 @@ describe("recurring expenses", () => {
     await expect(asMigrator("insert into recurring_expenses(name, category_id, amount_tiyin, account, day_of_month, starts_on) values ('Y', $1, 1, 'CASH', 1, now()::date)", [salary])).rejects.toThrow();
     await expect(asMigrator("insert into recurring_expenses(name, category_id, amount_tiyin, account, day_of_month, starts_on) values ('Z', $1, 1, 'CASH', 1, now()::date)", [income])).rejects.toThrow();
   });
+it("review 4: last month left unpaid stays reminded and can be paid «for last month»", async () => {
+    const prev = new Date(Date.UTC(Number(T.slice(0, 4)), Number(T.slice(5, 7)) - 2, 1)).toISOString().slice(0, 10);
+    const id = (await asMigrator(
+      "insert into recurring_expenses(name, category_id, amount_tiyin, account, day_of_month, starts_on) values ('Ijara', $1, 500000000, 'CASH', 5, $2::date) returning id",
+      [rent, prev])).rows[0].id;
+    const it0 = (await listRecurring(I(), T)).find((r) => r.id === id)!;
+    expect(it0.prevUnpaid).toEqual({ month: prev, dueDate: prev.slice(0, 8) + "05" });
+    expect((await recurringDue(I(), T)).map((r) => r.id)).toContain(id);
+    expect((await todayActions(I(), T)).find((a) => a.key === "recurring")).toMatchObject({ icon: "🔴" });
+    // paid today for last month
+    await act({ action: "pay", id, amount: "5 000 000", account: "CASH", date: T, forPrev: true });
+    expect((await asMigrator("select recurring_month::text as m from finance_entries where recurring_id = $1", [id])).rows).toEqual([{ m: prev }]);
+    const it1 = (await listRecurring(I(), T)).find((r) => r.id === id)!;
+    expect(it1.prevUnpaid).toBeNull();
+    expect(it1.paid).toBeNull();                                    // this month is still its own
+    await expect(act({ action: "pay", id, amount: "1", account: "CASH", date: T, forPrev: true })).rejects.toThrow("allaqachon");
+    // an item that starts this month has no «last month»
+    const fresh = (await asMigrator(
+      "insert into recurring_expenses(name, category_id, amount_tiyin, account, day_of_month, starts_on) values ('Internet', $1, 100, 'CASH', 5, $2::date) returning id",
+      [rent, first])).rows[0].id;
+    expect((await listRecurring(I(), T)).find((r) => r.id === fresh)!.prevUnpaid).toBeNull();
+    await expect(act({ action: "pay", id: fresh, amount: "1", account: "CASH", date: T, forPrev: true })).rejects.toThrow("hali yo‘q edi");
+  });
 });
+

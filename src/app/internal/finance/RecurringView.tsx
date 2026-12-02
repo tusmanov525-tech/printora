@@ -17,7 +17,7 @@ export default function RecurringView({ items, categories, canManage, today }: {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [open, setOpen] = useState<{ id: string; mode: "pay" | "edit" } | null>(null);
+  const [open, setOpen] = useState<{ id: string; mode: "pay" | "prev" | "edit" } | null>(null);
   const [adding, setAdding] = useState(false);
 
   async function send(body: Record<string, unknown>, done?: () => void) {
@@ -27,7 +27,7 @@ export default function RecurringView({ items, categories, canManage, today }: {
     if (!res.ok) return setErr([res.error.message, ...Object.values(res.error.details ?? {}).flat()].join(" · "));
     done?.(); router.refresh();
   }
-  const due = items.filter((i) => i.status === "TODAY" || i.status === "LATE");
+  const due = items.filter((i) => i.status === "TODAY" || i.status === "LATE" || i.prevUnpaid);
   const monthTotal = items.filter((i) => i.isActive && i.status !== "LATER").reduce((s, i) => s + (i.paid?.amountTiyin ?? i.amountTiyin), 0);
   const paidTotal = items.reduce((s, i) => s + (i.paid?.amountTiyin ?? 0), 0);
 
@@ -51,6 +51,11 @@ export default function RecurringView({ items, categories, canManage, today }: {
               <td data-label={t("rec.day")}>{t("rec.everyMonth", { d: i.day })}</td>
               <td data-label={t("rec.state")}>
                 <StateText i={i} />
+                {i.prevUnpaid && <div className="rec-state late">🔴 {t("rec.prevUnpaid", { m: formatDate(i.prevUnpaid.dueDate) })}</div>}
+                {open?.id === i.id && open.mode === "prev" && i.prevUnpaid && (
+                  <PayForm i={i} today={today} min={i.prevUnpaid.month} busy={busy} onCancel={() => setOpen(null)}
+                    onPay={(p) => send({ action: "pay", id: i.id, ...p, forPrev: true }, () => setOpen(null))} />
+                )}
                 {open?.id === i.id && open.mode === "pay" && (
                   <PayForm i={i} today={today} busy={busy} onCancel={() => setOpen(null)}
                     onPay={(p) => send({ action: "pay", id: i.id, ...p }, () => setOpen(null))} />
@@ -59,6 +64,8 @@ export default function RecurringView({ items, categories, canManage, today }: {
               {canManage && <td className="rec-actions">
                 {i.isActive && !i.paid && i.status !== "LATER" && open?.id !== i.id &&
                   <button type="button" className="btn small" disabled={busy} onClick={() => { setOpen({ id: i.id, mode: "pay" }); setErr(null); }}>{t("rec.pay")}</button>}
+                {i.prevUnpaid && open?.id !== i.id &&
+                  <button type="button" className="btn small" disabled={busy} onClick={() => { setOpen({ id: i.id, mode: "prev" }); setErr(null); }}>{t("rec.payPrev")}</button>}
                 {open?.id !== i.id && <button type="button" className="btn small secondary" disabled={busy} onClick={() => { setOpen({ id: i.id, mode: "edit" }); setAdding(false); setErr(null); }}>{t("rec.edit")}</button>}
               </td>}
             </tr>
@@ -97,7 +104,7 @@ function StateText({ i }: { i: RecurringItem }) {
   }
 }
 
-function PayForm({ i, today, busy, onPay, onCancel }: { i: RecurringItem; today: string; busy: boolean; onPay: (p: { amount: string; account: Acc; date: string }) => void; onCancel: () => void }) {
+function PayForm({ i, today, min, busy, onPay, onCancel }: { i: RecurringItem; today: string; min?: string; busy: boolean; onPay: (p: { amount: string; account: Acc; date: string }) => void; onCancel: () => void }) {
   const [amount, setAmount] = useState(String(i.amountTiyin / 100));
   const [account, setAccount] = useState<Acc>(i.account);
   const [date, setDate] = useState(today);
@@ -105,7 +112,7 @@ function PayForm({ i, today, busy, onPay, onCancel }: { i: RecurringItem; today:
     <div className="rec-pay">
       <label>{t("rec.amount")}<input type="text" inputMode="numeric" maxLength={16} value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d\s]/g, ""))} /></label>
       <label>{t("rec.account")}<select value={account} onChange={(e) => setAccount(e.target.value as Acc)}>{ACCS.map((a) => <option key={a} value={a}>{t(`fin.acc.${a}`)}</option>)}</select></label>
-      <label>{t("rec.date")}<input type="date" value={date} min={today.slice(0, 8) + "01"} max={today} onChange={(e) => setDate(e.target.value)} /></label>
+      <label>{t("rec.date")}<input type="date" value={date} min={min ?? today.slice(0, 8) + "01"} max={today} onChange={(e) => setDate(e.target.value)} /></label>
       <span className="rec-pay-btns">
         <button type="button" className="btn small" disabled={busy || !amount.trim()} onClick={() => onPay({ amount, account, date })}>{t("rec.confirm")}</button>
         <button type="button" className="btn small secondary" disabled={busy} onClick={onCancel}>{t("rec.cancel")}</button>

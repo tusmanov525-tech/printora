@@ -17,6 +17,8 @@ export interface RecurringItem {
   /** this month's due date (the day is moved to the month's last day when the month is shorter) */
   dueDate: string; status: RecurringStatus; lateDays: number;
   paid: { amountTiyin: number; date: string; account: AccountCode } | null;
+  /** review 4: last month's payment was not made (it stays reminded until paid «for last month») */
+  prevUnpaid: { month: string; dueDate: string } | null;
 }
 
 const som = z.union([z.string(), z.number()]).transform((v, c) => {
@@ -33,7 +35,7 @@ export const recurringAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("add"), ...fields }),
   z.object({ action: z.literal("edit"), id: z.string().uuid(), ...fields }),
   z.object({ action: z.literal("toggle"), id: z.string().uuid(), isActive: z.boolean() }),
-  z.object({ action: z.literal("pay"), id: z.string().uuid(), amount: som, account, date: ymd }),
+  z.object({ action: z.literal("pay"), id: z.string().uuid(), amount: som, account, date: ymd, forPrev: z.boolean().optional().default(false) }),
 ]);
 export type RecurringAction = z.infer<typeof recurringAction>;
 
@@ -51,30 +53,33 @@ export function firstMonth(today: string, dayOfMonth: number): string {
   const n = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 1));
   return n.toISOString().slice(0, 10);
 }
+const prevMonthStart = (d: string) => new Date(Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 2, 1)).toISOString().slice(0, 10);
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 86_400_000);
 
 export async function listRecurring(ctx: Ctx, today: string): Promise<RecurringItem[]> {
   if (ctx.zone !== "internal") throw new Error("staff only");
-  const month = monthStart(today);
+  const month = monthStart(today), prev = prevMonthStart(today);
   const rows = await withContext(ctx, async (db) => (await db.query(
     `select r.id, r.name, r.category_id, c.name as cat, r.amount_tiyin, r.account, r.day_of_month, r.is_active, r.starts_on::text as starts,
-            p.amount_tiyin as paid_amount, p.entry_date::text as paid_date, p.account as paid_account
+            p.amount_tiyin as paid_amount, p.entry_date::text as paid_date, p.account as paid_account,
+            exists (select 1 from finance_entries q where q.recurring_id = r.id and q.recurring_month = $3::date and q.is_test = $2 and q.voided_at is null) as prev_paid
        from recurring_expenses r join finance_categories c on c.id = r.category_id
        left join finance_entries p on p.recurring_id = r.id and p.recurring_month = $1::date and p.is_test = $2 and p.voided_at is null
-      order by r.is_active desc, r.day_of_month, r.name`, [month, localTestMode()])).rows);
+      order by r.is_active desc, r.day_of_month, r.name`, [month, localTestMode(), prev])).rows);
   return rows.map((r): RecurringItem => {
     const due = dueIn(today, r.day_of_month);
     const paid = r.paid_amount != null ? { amountTiyin: Number(r.paid_amount), date: r.paid_date, account: r.paid_account } : null;
     const status: RecurringStatus = paid ? "PAID" : !r.is_active ? "STOPPED" : r.starts > month ? "LATER"
       : today < due ? "UPCOMING" : today === due ? "TODAY" : "LATE";
     return { id: r.id, name: r.name, categoryId: r.category_id, categoryName: r.cat, amountTiyin: Number(r.amount_tiyin), account: r.account,
-      day: r.day_of_month, isActive: r.is_active, dueDate: due, status, lateDays: status === "LATE" ? daysBetween(due, today) : 0, paid };
+      day: r.day_of_month, isActive: r.is_active, dueDate: due, status, lateDays: status === "LATE" ? daysBetween(due, today) : 0, paid,
+      prevUnpaid: r.is_active && r.starts <= prev && !r.prev_paid ? { month: prev, dueDate: dueIn(prev, r.day_of_month) } : null };
   });
 }
 
 /** due today or late this month and not paid — for «Bugungi ishlar» and the Owner's report */
 export async function recurringDue(ctx: Ctx, today: string): Promise<RecurringItem[]> {
-  return (await listRecurring(ctx, today)).filter((r) => r.status === "TODAY" || r.status === "LATE");
+  return (await listRecurring(ctx, today)).filter((r) => r.status === "TODAY" || r.status === "LATE" || r.prevUnpaid);
 }
 
 export async function applyRecurring(ctx: Ctx, a: RecurringAction, today: string): Promise<void> {
@@ -117,14 +122,15 @@ export async function applyRecurring(ctx: Ctx, a: RecurringAction, today: string
         }
         case "pay": {
           if (a.date > today) throw new RecurringError("Kelajakdagi sana bo‘lmaydi");
-          if (a.date.slice(0, 7) !== today.slice(0, 7)) throw new RecurringError("Shu oy ichidagi sanani tanlang");
+          // review 4: last month's unpaid item can be paid «for last month» (dated last month or this month)
+          const month = a.forPrev ? prevMonthStart(today) : monthStart(today);
+          if (a.date < month || (!a.forPrev && a.date.slice(0, 7) !== today.slice(0, 7))) throw new RecurringError(a.forPrev ? "O‘tgan oy yoki shu oy ichidagi sanani tanlang" : "Shu oy ichidagi sanani tanlang");
           const r = (await db.query(
             `select r.name, r.category_id, r.is_active, r.starts_on::text as starts, c.is_active as cat_active
                from recurring_expenses r join finance_categories c on c.id = r.category_id where r.id = $1 for update of r`, [a.id])).rows[0];
           if (!r) throw new RecurringError("Topilmadi");
           if (!r.is_active) throw new RecurringError("Bu xarajat to‘xtatilgan");
-          const month = monthStart(today);
-          if (r.starts > month) throw new RecurringError("Bu xarajat keyingi oydan boshlanadi");
+          if (r.starts > month) throw new RecurringError(a.forPrev ? "O‘tgan oyda bu xarajat hali yo‘q edi" : "Bu xarajat keyingi oydan boshlanadi");
           const id = (await db.query(
             `insert into finance_entries(kind, account, category_id, amount_tiyin, entry_date, note, is_test, created_by, recurring_id, recurring_month)
              values ('EXPENSE', $1, $2, $3, $4::date, $5, $6, $7, $8, $9::date) returning id`,
