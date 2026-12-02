@@ -1337,3 +1337,7 @@ tr.att-late td { background: #fff7f7; }
 .brand-card { margin-bottom: 14px; display: flex; flex-direction: column; gap: 8px; }
 .brand-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .brand-row select, .brand-row input { min-width: 0; flex: 1 1 180px; }
+
+/* PO 02.12.2026: production pay in the book cost */
+.cost-sub { font-size: 15px; margin: 16px 0 6px; }
+.cost-grand { display: flex; justify-content: space-between; gap: 12px; margin: 10px 0 4px; padding: 10px 12px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); }

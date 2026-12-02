@@ -120,6 +120,37 @@ describe("cost price follows the paper", () => {
     const u = await usageCheck(I(), { from: today.slice(0, 8) + "01", to: today });
     expect(u.rows.find((r) => r.itemId === item)?.expected).toBeCloseTo(1.2);
   });
+
+  it("PO 02.12.2026: paper bought by the sheet with no usage rule — 180 pages = 90 sheets a copy, not «1 a book»; a pachka of 500 sheets the same", async () => {
+    const wh = (x: Record<string, unknown>) => applyWarehouseAction(I(), warehouseAction.parse(x), { canFinance: true });
+    const c = new pg.Client({ connectionString: migratorUrl() }); await c.connect();
+    const cat = (await c.query("select id from finance_categories where kind = 'EXPENSE' limit 1")).rows[0].id;
+    await c.query("update books set pages = 180 where id = $1", [f.book1]);
+    await wh({ action: "addMaterial", name: "A4 ofset dona", unit: "dona", minQty: "0" });
+    const item = (await getWarehouse(I(), "MATERIAL")).items[0].id;
+    await wh({ action: "in", itemId: item, qty: "1000", cost: "80000", date: today, toFinance: { account: "CASH", categoryId: cat } }); // 80 so‘m a sheet
+    await pa({ action: "save", name: "A4 ofset 80 g", itemId: item, surchargePerPage: "0", isActive: true });
+    let cost = await getBookCost(I(), f.book1);
+    expect(cost.lines[0]).toMatchObject({ id: "paper", sheets: 90, sheetsPerUnit: 1, perBook: 90 });
+    expect(cost.costTiyin).toBe(720_000); // 90 × 80 = 7 200 so‘m (it was 80 so‘m)
+    // the same paper counted in pachka of 500 sheets at 40 000 so‘m → 90 / 500 × 40 000 = 7 200 so‘m
+    await wh({ action: "addMaterial", name: "A4 ofset pachka", unit: "pachka", minQty: "0" });
+    const pack = (await getWarehouse(I(), "MATERIAL")).items.find((i) => i.name === "A4 ofset pachka")!.id;
+    await wh({ action: "in", itemId: pack, qty: "2", cost: "80000", date: today, toFinance: { account: "CASH", categoryId: cat } });
+    await c.query("update wh_items set sheets_per_unit = 500 where id = $1", [pack]);
+    await c.query("update paper_types set item_id = $1", [pack]); await c.end();
+    cost = await getBookCost(I(), f.book1);
+    expect(cost.costTiyin).toBe(720_000);
+    expect(cost).toMatchObject({ pay: [], payTiyin: 0, totalTiyin: 720_000 }); // no rates yet
+    // PO 02.12.2026: the copy also costs the production pay — 5 so‘m a page + 500 so‘m the cover; a share nobody gets is not counted
+    const m = new pg.Client({ connectionString: migratorUrl() }); await m.connect();
+    await m.query("delete from pay_rates");
+    await m.query("insert into pay_rates(stage, format_code, rate_tiyin) values ('PRINT', 'A4', 500), ('COVER', 'A4', 50000), ('HEAD', 'A4', 200)");
+    await m.end();
+    cost = await getBookCost(I(), f.book1);
+    expect(cost.pay.map((p) => [p.stage, p.costTiyin])).toEqual([["PRINT", 90_000], ["COVER", 50_000]]);
+    expect(cost.totalTiyin).toBe(720_000 + 140_000); // 7 200 + 900 + 500 = 8 600 so‘m
+  });
 });
 
 describe("027: A4 / A5 (PO 19.11.2026)", () => {
