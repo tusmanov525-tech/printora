@@ -813,6 +813,13 @@ const uzLatn = {
     tgOver: "⚠️ Naqd kassada {sum} ortiqcha chiqdi.\nSanaldi: {counted}, bo‘lishi kerak: {expected}.\nSanagan: {by}\nSabab: {note}",
   },
   // PO 30.11.2026: «Hisob-kitob varag‘i» (akt sverka)
+  // 064 (PO 02.12.2026): every branch of a brand on one sheet
+  bst: {
+    title: "Brend bo‘yicha hisob-kitob", open: "Brend hisoboti", branches: "{n} ta filial", branch: "Filial", opening: "Boshida qarz", billed: "Olingan kitoblar",
+    closing: "Oxirida qarz", orders: "{n} ta buyurtma", total: "Jami", over: "(ortiqcha to‘lov)",
+    rule: "Har filial bilan hisob-kitob alohida yuritiladi — bu varaq umumiy ko‘rinish. Qarz faqat tasdiqlangan buyurtmalardan.",
+    partial: "Faqat siz a’zo bo‘lgan filiallar ko‘rsatilgan.",
+  },
   stmt: {
     open: "Hisob-kitob varag‘i", title: "Hisob-kitob varag‘i", period: "{from} — {to}", back: "Orqaga",
     from: "Dan", to: "Gacha", show: "Ko‘rsatish", thisMonth: "Shu oy", lastMonth: "O‘tgan oy", thisYear: "Shu yil",

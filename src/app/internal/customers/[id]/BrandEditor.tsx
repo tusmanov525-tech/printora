@@ -32,6 +32,7 @@ export default function BrandEditor({ orgId, info, canEdit }: { orgId: string; i
           {info.branches.length ? <>{t("brand.others")}: {info.branches.map((b, i) => <span key={b.id}>{i ? ", " : ""}<Link href={`/internal/customers/${b.id}`}>{b.name}</Link></span>)}</> : t("brand.alone")}
         </p>
       )}
+      {info.brand && info.branches.length > 0 && <Link className="btn secondary small" href={`/brand-statement/${info.brand.id}`}>📊 {t("bst.open")}</Link>}
       {canEdit && (
         <div className="brand-row">
           <select aria-label={t("brand.title")} value={sel} onChange={(e) => setSel(e.target.value)}>
