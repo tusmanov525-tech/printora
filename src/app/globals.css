@@ -1408,3 +1408,19 @@ tr.att-late td { background: #fff7f7; }
 .eq-check { flex-direction: row !important; align-items: center; gap: 6px !important; }
 .eq-history { margin: 10px 0 0; padding-left: 18px; font-size: .9rem; }
 .eq-history li { margin: 3px 0; }
+
+/* 068: bulk price change */
+.bulk-card { margin-bottom: 16px; }
+.bulk-head { display: flex; flex-wrap: wrap; gap: 10px 16px; justify-content: space-between; align-items: flex-start; }
+.bulk-card .rec-form input[inputmode="decimal"] { width: 80px; text-align: right; }
+.bulk-table { margin-top: 10px; }
+.bulk-table tr.bulk-off td { opacity: .5; }
+.bulk-table tr.bulk-loss td:nth-child(6) { color: var(--danger); font-weight: 600; }
+.bulk-table tr.bulk-low td:nth-child(6) { color: #b58900; }
+.bulk-confirm { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 12px; }
+.bulk-history { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
+.bulk-history h3 { margin: 0 0 6px; font-size: 1rem; }
+.bulk-history ul { list-style: none; margin: 0; padding: 0; }
+.bulk-history li { display: flex; flex-wrap: wrap; gap: 6px 12px; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px dashed var(--line); }
+.bulk-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 640px) { .bulk-table td:first-child::before { content: none; } }

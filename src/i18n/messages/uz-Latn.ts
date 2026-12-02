@@ -733,6 +733,24 @@ const uzLatn = {
     tgLink: "Takroriy buyurtma bir bosishda (sonini o‘zgartirishingiz mumkin):",
   },
   // PO 30.11.2026: «Narxlarni tekshirish»
+  // 068 (PO 02.12.2026): many book prices at once
+  bulk: {
+    title: "Narxlarni bir yo‘la o‘zgartirish",
+    hint: "Qog‘oz yoki bo‘yoq qimmatlasa — hamma yoki tanlangan kitoblar narxini foizga o‘zgartiring. Saqlashdan oldin har kitobning yangi narxi va foydasi ko‘rsatiladi. Berilgan buyurtmalar eski narxda qoladi.",
+    open: "Narxlarni o‘zgartirish", pct: "Necha foiz (+ yoki −)", round: "Yaxlitlash", roundTo: "{n} gacha", which: "Qaysi kitoblar",
+    all: "Hammasi ({n} ta)", weak: "Faqat zarardagi va foydasi {p}% dan past", bySubject: "Bitta fan", subject: "Fan",
+    badPct: "Foiz −50 dan +100 gacha bo‘lsin (0 emas)", book: "Kitob", old: "Hozirgi narx", new: "Yangi narx", newMargin: "Yangi foyda (hozir)",
+    lossWarn: "{n} ta kitob yangi narxda ham zararda (qizil) — ularni belgidan olib tashlashingiz mumkin.",
+    confirm: "Tasdiqlash — {n} ta kitob", ordersSafe: "Faqat yangi buyurtmalarga ta’sir qiladi.",
+    done: "{n} ta kitob narxi o‘zgartirildi.", history2: "Oxirgi o‘zgarishlar", nBooks: "{n} ta kitob",
+    undone: "ortga qaytarilgan", notified: "mijozlarga xabar berilgan",
+    undo: "Ortga qaytarish", undoAsk: "Shu o‘zgarishdagi kitoblar eski narxiga qaytarilsinmi? Keyin qo‘lda o‘zgartirilgan kitoblar o‘zgarmaydi.",
+    undoDone: "{n} ta kitob eski narxga qaytdi.", undoSkipped: "{s} tasi keyin qo‘lda o‘zgartirilgani uchun o‘z narxida qoldi.",
+    notify: "Mijozlarga Telegramda xabar", notifyAsk: "O‘zgargan kitoblarni ko‘radigan mijozlarga Telegramda «narxlar yangilandi» xabari va prays-list havolasi yuborilsinmi? Bir marta yuboriladi.",
+    notifyDone: "{n} ta mijozga xabar yuborildi.",
+    tgTitle: "📢 PRINTORA: narxlar yangilandi", tgBody: "Berilgan buyurtmalaringiz eski narxda qoladi. Yangi narxlar — prays-listda:",
+    history: "Narxlar yangilandi ({n} ta kitob) — mijozlarga xabar",
+  },
   pc: {
     open: "Narxlarni tekshirish", title: "Narxlarni tekshirish",
     subtitle: "Har bir kitob narxi bugungi tannarx bilan: materiallar (omborga oxirgi kirim narxida) + ishlab chiqarish ish haqi.",

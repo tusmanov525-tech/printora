@@ -50,6 +50,8 @@ export const TABLE_CHECKS = {
   cash_counts: "select count(*) from cash_counts c join users u on u.id = c.created_by where not (c.is_test and u.is_test)", // 046
   book_announcements: "select count(*) from book_announcements where not is_test", // 062
   brands: "select count(*) from brands where not is_test", // 063
+  price_changes: "select count(*) from price_changes where not is_test", // 068
+  price_change_lines: "select count(*) from price_change_lines l join price_changes c on c.id = l.change_id where not c.is_test", // 068
   equipment: null, // 067: the machine list (a setting, no customer data)
   equipment_events: "select count(*) from equipment_events where not is_test", // 067
   recurring_expenses: null, // 066: the list of monthly expenses (a setting, no customer data); payments are finance_entries

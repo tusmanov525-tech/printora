@@ -5,6 +5,9 @@ import { hasPermission } from "@/lib/auth/permissions";
 import { priceCheck } from "@/lib/services/bookCost";
 import { t } from "@/i18n";
 import PriceRows from "./PriceRows";
+import BulkPrice from "./BulkPrice";
+import { listPriceChanges } from "@/lib/services/priceChanges";
+import { telegramConfigured } from "@/lib/services/telegram";
 
 export const dynamic = "force-dynamic";
 /** PO 30.11.2026: «Narxlarni tekshirish» — books with a thin margin or a loss at today's costs, with a suggested price. */
@@ -22,6 +25,8 @@ export default async function PriceCheckPage() {
         <div className="kpi"><span className="kpi-label">{t("pc.kOk")}</span><span className="kpi-value">{n("OK")}</span></div>
         <div className="kpi"><span className="kpi-label">{t("pc.kUnknown")}</span><span className="kpi-value">{n("UNKNOWN")}</span>{n("UNKNOWN") > 0 && <Link className="small" href="/internal/books">{t("profit.toBooks")}</Link>}</div>
       </section>
+      {/* 068 (PO 02.12.2026): many prices at once */}
+      <BulkPrice rows={r.rows} changes={await listPriceChanges({ zone: "internal", userId: s.userId })} minMarginPct={r.minMarginPct} canEdit={hasPermission(s, "prices.manage")} telegram={telegramConfigured()} />
       <PriceRows rows={r.rows} minMarginPct={r.minMarginPct} canEdit={hasPermission(s, "prices.manage")} />
       <p className="small muted">{t("pc.rule")}</p>
     </>
