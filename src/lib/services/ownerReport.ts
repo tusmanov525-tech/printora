@@ -19,6 +19,7 @@ import { getTaskBoard, getPayroll } from "@/lib/services/payroll";
 import { getWarehouse } from "@/lib/services/warehouse";
 import { isLinked, sendMessage, telegramConfigured } from "@/lib/services/telegram";
 import { nowTashkent, todayTashkent } from "@/lib/services/messages";
+import { getSalesPlan, type SalesPlan } from "@/lib/services/salesTarget";
 
 /**
  * PO 27.11.2026 (033): every evening (default 21:00) the Owner gets one Telegram message with the day and the overall
@@ -43,6 +44,8 @@ export interface OwnerReport {
   thinMargin?: { loss: number; low: number; minPct: number };
   /** PO 30.11.2026: «Bugungi ishlar» — what to do, most urgent first */
   actions?: TodayAction[];
+  /** 069: the month's sales target */
+  plan?: SalesPlan;
   /** 055: who came today */
   attendance?: { came: number; total: number; late: number };
 }
@@ -81,6 +84,7 @@ export async function buildOwnerReport(ctx: Ctx, date: string): Promise<OwnerRep
     cashCount: await dayCashCount(ctx, date),
     quietToCall: (await quietCustomers(ctx, date)).filter((c) => !c.calledRecently).length,
     actions: await todayActions(ctx, date),
+    plan: await getSalesPlan(ctx, date).catch(() => undefined),
     attendance: await dayBoard(ctx, date).then((d) => ({ came: d.rows.filter((r) => r.checkIn).length, total: d.rows.length, late: d.rows.filter((r) => r.late).length })),
     thinMargin: await priceCheck(ctx).then((p) => ({ loss: p.rows.filter((x) => x.level === "LOSS").length, low: p.rows.filter((x) => x.level === "LOW").length, minPct: p.minMarginPct })),
   };
@@ -93,6 +97,9 @@ export function ownerReportText(r: OwnerReport): string {
     L("title", { date: formatDate(r.date) }),
     "",
     L("orders", { n: r.newOrders, sum: formatUZS(r.newOrdersTiyin) }),
+    ...(r.plan?.targetTiyin ? [L("plan", { sold: formatUZS(r.plan.soldTiyin), target: formatUZS(r.plan.targetTiyin), p: r.plan.pct ?? 0 }),
+      (r.plan.pct ?? 0) >= 100 ? L("planDone") : L("planNeed", { sum: formatUZS(r.plan.needPerDayTiyin ?? 0), n: r.plan.daysLeft })
+        + (r.plan.forecastTiyin != null ? " · " + L("planPace", { sum: formatUZS(r.plan.forecastTiyin) }) : "")] : []),
     L("money", { in: formatUZS(r.paymentsTiyin + r.otherIncomeTiyin), out: formatUZS(r.expenseTiyin) }),
     ...(r.otherIncomeTiyin ? [L("otherIncome", { sum: formatUZS(r.otherIncomeTiyin) })] : []),
     "",

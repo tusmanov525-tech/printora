@@ -14,6 +14,8 @@ import TodayActions from "@/components/TodayActions";
 import { todayActions } from "@/lib/services/todayActions";
 import { todayYmd } from "@/lib/services/finance";
 import { isLinked, telegramConfigured } from "@/lib/services/telegram";
+import SalesPlanCard from "@/components/SalesPlanCard";
+import { getSalesPlan } from "@/lib/services/salesTarget";
 
 export const dynamic = "force-dynamic";
 /** Presentation demo (PO 10.11.2026): admin dashboard. All figures are computed from the database. */
@@ -45,6 +47,8 @@ export default async function Dashboard() {
 
       {/* PO 30.11.2026: «Bugungi ishlar» — for those who see the reports */}
       {hasPermission(s, "reports.view") && <TodayActions actions={await todayActions({ zone: "internal", userId: s.userId }, todayYmd())} />}
+      {/* 069 (PO 02.12.2026): the month's sales target */}
+      {hasPermission(s, "reports.view") && <SalesPlanCard p={await getSalesPlan(ctx, todayYmd())} />}
       <section className="kpi-hero">
         <div className="kpi-big">
           <div className="kpi-label">{t("admin.dash.sales")}</div>

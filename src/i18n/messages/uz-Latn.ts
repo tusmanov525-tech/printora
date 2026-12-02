@@ -409,6 +409,7 @@ const uzLatn = {
     tgCaption: "🗄 PRINTORA zaxira nusxasi — {date} ({rows} qator). Shifrlangan fayl, saqlab qo‘ying.",
   },
   ownerReport: {
+    plan: "🎯 Oylik savdo rejasi: {sold} / {target} ({p}%)", planNeed: "   kuniga {sum} kerak ({n} kun qoldi)", planPace: "shu sur’atda oy oxiriga ≈ {sum}", planDone: "   ✅ reja bajarildi",
     title: "📊 PRINTORA — kunlik hisobot, {date}",
     orders: "🆕 Bugungi buyurtmalar: {n} ta — {sum}",
     money: "💰 Bugun tushgan pul: {in} · Chiqim: {out}",
@@ -733,6 +734,15 @@ const uzLatn = {
     tgLink: "Takroriy buyurtma bir bosishda (sonini o‘zgartirishingiz mumkin):",
   },
   // PO 30.11.2026: «Narxlarni tekshirish»
+  // 069 (PO 02.12.2026): the month's sales target
+  plan2: {
+    title: "Savdo rejasi — {m}", set: "Reja qo‘yish", change: "Rejani o‘zgartirish", next: "{m} rejasi",
+    targetFor: "{m} uchun reja (so‘m)", ph: "Masalan: 150 000 000", zero: "0 yoki bo‘sh — reja yo‘q. Savdo — tasdiqlangan buyurtmalar (bekor qilinganlar kirmaydi), «Hisobotlar» bilan bir xil.",
+    todayMark: "Bugun", done: "Reja bajarildi!", need: "Rejaga yetish uchun kuniga {sum} kerak ({n} kun qoldi, bugun bilan)",
+    paceOk: "Shu sur’atda oy oxiriga ≈ {sum} — reja bajariladi", paceShort: "Shu sur’atda oy oxiriga ≈ {sum} — {miss} yetmaydi",
+    prev: "O‘tgan oy shu kungacha ({d}-sana): {sum}", none: "Bu oy uchun reja qo‘yilmagan. Hozircha sotildi: {sum} (o‘tgan oy jami: {prev}).",
+    history: "Oldingi oylar natijasi",
+  },
   // 068 (PO 02.12.2026): many book prices at once
   bulk: {
     title: "Narxlarni bir yo‘la o‘zgartirish",

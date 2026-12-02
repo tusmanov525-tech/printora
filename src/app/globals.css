@@ -1424,3 +1424,18 @@ tr.att-late td { background: #fff7f7; }
 .bulk-history li { display: flex; flex-wrap: wrap; gap: 6px 12px; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px dashed var(--line); }
 .bulk-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; }
 @media (max-width: 640px) { .bulk-table td:first-child::before { content: none; } }
+
+/* 069: sales target */
+.plan-card { margin-bottom: 16px; }
+.plan-head { display: flex; flex-wrap: wrap; gap: 8px 12px; justify-content: space-between; align-items: center; }
+.plan-head h2 { margin: 0; font-size: 1.1rem; }
+.plan-btns { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.plan-figures { margin: 10px 0 6px; font-size: 1.15rem; }
+.plan-pct { font-weight: 700; margin-left: 6px; }
+.plan-pct.done { color: var(--ok); }
+.plan-track { position: relative; height: 12px; overflow: visible; }
+.plan-track .budget-fill.plan-behind { background: #d9a400; }
+.plan-today { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text, #222); opacity: .55; }
+.plan-lines { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; font-size: .93rem; }
+.plan-history { margin-top: 6px; font-size: .9rem; }
+.plan-history td { padding: 3px 10px 3px 0; }
