@@ -1439,3 +1439,36 @@ tr.att-late td { background: #fff7f7; }
 .plan-lines { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; font-size: .93rem; }
 .plan-history { margin-top: 6px; font-size: .9rem; }
 .plan-history td { padding: 3px 10px 3px 0; }
+
+/* 070: contract (A4 portrait) */
+.ctr-head { text-align: center; border-bottom: 3px solid var(--brand-cyan); padding-bottom: 12px; margin-bottom: 14px; }
+.ctr-head img { display: block; margin: 0 auto 8px; }
+.ctr-head h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: .04em; }
+.ctr-subject { font-size: 14px; }
+.ctr-place { display: flex; justify-content: space-between; font-weight: 600; margin-bottom: 14px; font-size: 14px; }
+.ctr-p { margin: 0 0 6px; font-size: 14px; line-height: 1.5; text-align: justify; }
+.ctr-body h3, .ctr-req-title { font-size: 14px; text-align: center; margin: 14px 0 6px; }
+.ctr-gap { height: 4px; }
+.ctr-parties { margin-top: 10px; }
+.ctr-sign { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 18px; font-size: 13px; }
+.ctr-sign .inv-blank { min-width: 90px; }
+.ctr-card .table-wrap { margin-top: 8px; }
+.ctr-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 14px; margin: 10px 0; }
+.ctr-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.ctr-form .wide { grid-column: 1 / -1; }
+.ctr-text { width: 100%; min-height: 420px; font: 14px/1.5 inherit; font-family: inherit; }
+.badge.ctr-active { background: var(--ok-soft); color: var(--ok); }
+.badge.ctr-off { background: var(--danger-soft); color: var(--danger); }
+.badge.ctr-old { background: #eef1f4; color: var(--muted); }
+@media print {
+  .ctr { font-size: 10.5pt; }
+  .ctr .ctr-p { font-size: 10.5pt; }
+  .ctr-head img { width: 110px; height: auto; }
+  .ctr-parties { break-inside: avoid; gap: 8mm; }
+  .ctr-parties dl { font-size: 9pt; }
+  .ctr .inv-seal { width: 28mm; height: 28mm; }
+  .ctr .inv-mp { width: 22mm; height: 22mm; }
+  .ctr .inv-stamp { top: 40mm; }
+}
+.alert.warn { background: var(--warn-soft); color: var(--warn-ink); }
+.ctr-term { margin-top: 12px; }

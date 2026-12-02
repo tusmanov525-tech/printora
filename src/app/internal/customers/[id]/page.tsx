@@ -11,6 +11,8 @@ import CreditEditor from "./CreditEditor";
 import BrandEditor from "./BrandEditor";
 import { brandInfo } from "@/lib/services/brands";
 import AdvancePanel from "./AdvancePanel";
+import ContractsPanel from "./ContractsPanel";
+import { contractPrefill, listContracts } from "@/lib/services/contracts";
 import { advanceLeft, listAdvances } from "@/lib/services/advances";
 import { todayYmd } from "@/lib/services/finance";
 import { creditInfo } from "@/lib/services/creditLimit";
@@ -56,6 +58,10 @@ export default async function CustomerPage({ params, searchParams }: { params: P
           <DiscountEditor orgId={id} pct={discount} canEdit={hasPermission(s, "prices.manage")} />
           <AdvancePanel orgId={id} left={await advanceLeft(ctx, id)} rows={await listAdvances(ctx, id)} today={todayYmd()}
             canManage={hasPermission(s, "payments.manage")} canVoid={hasPermission(s, "payments.delete")} />
+          {/* 070 (PO 02.12.2026): contracts */}
+          <ContractsPanel orgId={id} rows={await listContracts(ctx, id, todayYmd())} today={todayYmd()}
+            prefill={hasPermission(s, "customers.register") ? await contractPrefill(ctx, id) : null}
+            canManage={hasPermission(s, "customers.register")} canEditText={hasPermission(s, "staff.manage")} />
           <CreditEditor orgId={id} info={await creditInfo(ctx, id)} canEdit={hasPermission(s, "prices.manage")} />
           <h2>{t("admin.customers.history")}</h2>
           <OrdersTable rows={orders} base="/internal/orders" showOrg />
