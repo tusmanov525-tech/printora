@@ -17,6 +17,7 @@ beforeEach(async () => {
   const c = new pg.Client({ connectionString: migratorUrl() });
   await c.connect();
   await c.query("update books set paper_type_id = null"); await c.query("delete from paper_types"); await c.query("delete from book_recipe"); await c.query("delete from wh_items");
+  await c.query("update wh_suppliers set tg_chat_id = null, tg_link_code = null, tg_linked_at = null"); // suppliers outlive resetDb — no link left from an earlier run
   cat = (await c.query("select id from finance_categories where kind = 'EXPENSE' and is_active limit 1")).rows[0].id;
   await c.end();
 });
@@ -51,6 +52,13 @@ describe("purchase orders", () => {
     expect((await listPurchaseOrders(I(), false))[0].status).toBe("CLOSED");
     expect((await getFinance(I(), { from: today, to: today }, 50)).totals.expenseTiyin).toBe(36_000_000); // 8 × 45 000 paid from the box
     await expect(po({ action: "receive", lineId: o.lines[0].id, qty: "1", date: today, pay: { how: "credit" } })).rejects.toThrow("ochiq emas");
+    // review 02.12.2026: the 8 written by mistake are voided → the order opens again and 8 wait
+    const move = (await withContext(I(), (db) => db.query("select id from wh_moves where po_line_id = $1 and qty = 8", [o.lines[0].id]))).rows[0].id;
+    await applyWarehouseAction(I(), warehouseAction.parse({ action: "void", id: String(move), reason: "Xato yozildi" }), { canFinance: true });
+    const [o3] = await listPurchaseOrders(I());
+    expect(o3).toMatchObject({ status: "OPEN" });
+    expect(o3.lines[0]).toMatchObject({ received: 10 });
+    expect((await purchasePlan(I(), today))[0].ordered).toBe(8);
   });
 
   it("a late order shows in «Bugungi ishlar»; cancel needs a reason; paying from a box needs the finance right", async () => {

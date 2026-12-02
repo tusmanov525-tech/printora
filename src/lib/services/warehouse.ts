@@ -390,7 +390,14 @@ export async function applyWarehouseAction(ctx: Ctx, a: WarehouseAction, opts: {
             await db.query("update finance_entries set voided_at = now(), voided_by = $2, void_reason = $3 where id = $1 and voided_at is null",
               [fin, ctx.userId, `Ombor kirimi bekor qilindi: ${a.reason}`.slice(0, 500)]);
           }
-          await log("void", "wh_moves", a.id, { reason: a.reason, finance_entry_id: fin });
+          // review 02.12.2026: the arrival of a purchase order that had closed — the order waits again for what is missing
+          const reopened = (await db.query(
+            `update purchase_orders p set status = 'OPEN', closed_at = null
+              where p.id = (select l.po_id from wh_moves m join purchase_order_lines l on l.id = m.po_line_id where m.id = $1) and p.status = 'CLOSED'
+                and exists (select 1 from purchase_order_lines l where l.po_id = p.id
+                             and l.qty > coalesce((select sum(x.qty) from wh_moves x where x.po_line_id = l.id and x.voided_at is null), 0))
+              returning p.id`, [a.id])).rows[0]?.id ?? null;
+          await log("void", "wh_moves", a.id, { reason: a.reason, finance_entry_id: fin, ...(reopened ? { purchase_order_reopened: String(reopened) } : {}) });
           break;
         }
       }

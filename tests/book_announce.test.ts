@@ -58,6 +58,13 @@ describe("new book announcement", () => {
     expect(sent.filter((m) => String(m.chat_id) === "501")).toHaveLength(1);
   });
 
+  it("review 02.12.2026: two clicks at the same time — each customer gets it once", async () => {
+    const r = await Promise.all([1, 2].map(() => announceBook(I(), announceInput.parse({ bookId: newBook, scope: "all" }))));
+    expect(r.map((x) => x.customers).sort()).toEqual([0, 2]);
+    expect(sent.filter((m) => String(m.chat_id) === "501")).toHaveLength(1);
+    expect(sent.filter((m) => String(m.chat_id) === "502")).toHaveLength(1);
+  });
+
   it("staff only", async () => {
     expect(await bookAudience(A(), newBook)).toBeNull();
     await expect(announceBook(A() as never, announceInput.parse({ bookId: newBook, scope: "all" }))).rejects.toThrow();

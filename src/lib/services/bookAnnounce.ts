@@ -43,6 +43,9 @@ export async function bookAudience(ctx: Ctx, bookId: string): Promise<Audience |
 export async function announceBook(ctx: Ctx, a: z.infer<typeof announceInput>): Promise<{ customers: number; failed: number }> {
   if (ctx.zone !== "internal" || !ctx.userId) throw new Error("staff only");
   if (!telegramConfigured()) return { customers: 0, failed: 0 };
+  // review 02.12.2026: one announcement of a book at a time — a second click waits and then finds the customers already told
+  return withContext(ctx, async (lock) => {
+  await lock.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", ["book_announce:" + a.bookId]);
   const c = await candidates(ctx, a.bookId);
   if (!c || !c.book.is_active) throw new Error("Kitob topilmadi yoki yashirilgan");
   const base = (process.env.APP_BASE_URL ?? "http://localhost:3000").replace(/\/+$/, "");
@@ -68,4 +71,5 @@ export async function announceBook(ctx: Ctx, a: z.infer<typeof announceInput>): 
     await audit(db, { zone: "internal", actorUserId: ctx.userId, action: "book.announce", entity: "book", entityId: a.bookId, details: { scope: a.scope, customers, failed } });
   });
   return { customers, failed };
+  });
 }
