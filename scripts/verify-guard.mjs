@@ -50,6 +50,9 @@ export const TABLE_CHECKS = {
   cash_counts: "select count(*) from cash_counts c join users u on u.id = c.created_by where not (c.is_test and u.is_test)", // 046
   book_announcements: "select count(*) from book_announcements where not is_test", // 062
   brands: "select count(*) from brands where not is_test", // 063
+  pay_reminder_settings: null, // 072: one setting row (PRINTORA texts, no customer data)
+  pay_reminder_optout: "select count(*) from pay_reminder_optout x join organizations g on g.id = x.org_id where not g.is_test", // 072
+  pay_reminders_sent: "select count(*) from pay_reminders_sent where not is_test", // 072
   contract_template: null, // 070: the contract text (a setting, no customer data)
   contracts: "select count(*) from contracts c join organizations g on g.id = c.org_id where not (c.is_test and g.is_test)", // 070
   sales_targets: null, // 069: a target per month (a setting, no customer data)

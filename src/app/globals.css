@@ -1493,3 +1493,13 @@ tr.att-late td { background: #fff7f7; }
 .pay-badge.pay-often { background: var(--danger-soft); color: var(--danger); }
 .pay-grade { margin: -4px 0 8px; }
 .pay-lines { margin: 0 0 8px; padding-left: 18px; display: grid; gap: 3px; font-size: 14px; }
+
+/* 072: payment reminders */
+.prem-nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0 14px; }
+.prem-nums input { max-width: 120px; }
+.term-card textarea { width: 100%; font: inherit; }
+.prem-preview { margin: 6px 0 12px; }
+.prem-preview pre { white-space: pre-wrap; font: 14px/1.45 inherit; font-family: inherit; background: #eef6fb; border-radius: 10px; padding: 10px 12px; margin: 8px 0 6px; }
+.prem-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
+.prem-list li { border-top: 1px solid var(--line); padding-top: 6px; }
+.prem-toggle { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; border-top: 1px solid var(--line); padding-top: 10px; }

@@ -3,7 +3,6 @@ import { localTestMode } from "@/lib/testMode";
 import { orderCode } from "@/lib/orderNumber";
 import { formatUZS } from "@/lib/money";
 import { formatPhone } from "@/lib/phone";
-import { DEBT_STATUSES } from "@/lib/services/payments";
 import { quietCustomers } from "@/lib/services/quietCustomers";
 import { getWarehouse } from "@/lib/services/warehouse";
 import { priceCheck } from "@/lib/services/bookCost";
@@ -13,6 +12,8 @@ import { purchasePlan } from "@/lib/services/purchasePlan";
 import { listComplaints } from "@/lib/services/complaints";
 import { listPurchaseOrders } from "@/lib/services/purchaseOrders";
 import { budgetAlerts } from "@/lib/services/budget";
+import { PAY_TERM_DAYS } from "@/lib/services/payDiscipline";
+import { remindedToday } from "@/lib/services/payReminders";
 import { recurringDue } from "@/lib/services/recurring";
 import { equipmentAlerts } from "@/lib/services/equipment";
 import { t } from "@/i18n";
@@ -23,7 +24,8 @@ import { t } from "@/i18n";
  */
 export interface TodayAction { key: string; icon: string; text: string; href: string; button: string }
 
-export const OLD_DEBT_DAYS = 30;
+// PO 04.12.2026: «Dastur ham xabarlar berishda 10 kunni hisobga olsin» — a debt is late 10 days after the books were handed over
+export const OLD_DEBT_DAYS = PAY_TERM_DAYS;
 export const WAITING_NEW_DAYS = 1;
 export const READY_UNSENT_DAYS = 2;
 const MAX = 10;
@@ -50,9 +52,10 @@ export async function todayActions(ctx: Ctx, date: string): Promise<TodayAction[
     const debts = (await db.query(
       `select g.id, g.name, sum(o.total_tiyin - (select coalesce(sum(p.amount_tiyin), 0) from payments p where p.order_id = o.id and p.voided_at is null)) as owed
          from orders o join organizations g on g.id = o.org_id
-        where g.is_test = $1 and o.status = any($2::text[]) and (o.created_at at time zone 'Asia/Tashkent')::date < $3::date - $4::int
+        where g.is_test = $1 and o.status = 'DELIVERED'
+          and (select min((e.changed_at at time zone 'Asia/Tashkent')::date) from order_status_events e where e.order_id = o.id and e.to_status = 'DELIVERED') < $2::date - $3::int
         group by g.id, g.name having sum(o.total_tiyin - (select coalesce(sum(p.amount_tiyin), 0) from payments p where p.order_id = o.id and p.voided_at is null)) > 0
-        order by 3 desc`, [isTest, DEBT_STATUSES, date, OLD_DEBT_DAYS])).rows;
+        order by 3 desc`, [isTest, date, OLD_DEBT_DAYS])).rows;
     return { orders, debts, pastEta };
   });
   const code = (r: { order_prefix: string; org_number: number }) => orderCode(r.order_prefix, r.org_number);
@@ -109,6 +112,9 @@ export async function todayActions(ctx: Ctx, date: string): Promise<TodayAction[
   // 065 (PO 02.12.2026): an expense type at 80% of its monthly limit or above (percent only)
   const bud = await budgetAlerts(ctx, date).catch(() => []);
   if (bud.length) add("budget", bud.some((x) => x.level === "OVER") ? "🔴" : "🎯", { n: bud.length, list: list(bud.map((x) => `${x.name} ${x.pct}%`), 3) }, "/internal/finance?tab=budget");
+  // 072 (PO 04.12.2026): the bot reminded customers about their debt today
+  const rem = await remindedToday(ctx, date).catch(() => 0);
+  if (rem) add("payRem", "🔔", { n: rem }, "/internal/messages?tab=pay");
   if ((await dayCashCount(ctx, date)) === null) add("cash", "🧮", {}, "/internal/finance");
   return out.slice(0, MAX);
 }

@@ -7,6 +7,7 @@ import { runSalaryAccrual } from "@/lib/services/payroll";
 import { runLatePayReprice } from "@/lib/services/payTerms";
 import { runTermReminders } from "@/lib/services/termReminders";
 import { runMonthlyStatements } from "@/lib/services/monthlyStatements";
+import { runPayReminders } from "@/lib/services/payReminders";
 
 /**
  * Scheduler entry (PO 14.11.2026; 021: every 15 minutes): sends automatic Telegram messages whose time has come. Called by the
@@ -27,6 +28,7 @@ export async function GET(req: NextRequest) {
   const sent = await runDailyMessages();
   const termReminders = await runTermReminders(); // 053 (PO 30.11.2026): before a new school term
   const statements = await runMonthlyStatements(); // 061 (PO 02.12.2026): on the 1st, each customer's month in short
+  const payReminders = await runPayReminders(); // 072 (PO 04.12.2026): the bot reminds about debts (10 days after delivery)
   const ownerReport = await runOwnerReport(); // 033 (PO 27.11.2026): the Owner's evening report
-  return NextResponse.json({ ok: true, sent, ownerReport, salaries, repriced, termReminders, statements });
+  return NextResponse.json({ ok: true, sent, ownerReport, salaries, repriced, termReminders, statements, payReminders });
 }

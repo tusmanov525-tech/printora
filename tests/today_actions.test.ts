@@ -35,6 +35,15 @@ describe("today's actions", () => {
     await c.query("update orders set due_date = $2::date where id = $1", [late, shift(-2)]); // overdue (the app refuses a past date)
     await c.end();
     await placedOn(shift(-3)); // NEW for 3 days
+    // PO 04.12.2026: a debt is late 10 days after the books were handed over — one delivered 15 days ago, unpaid
+    const owed = await placedOn(shift(-20));
+    for (const [from, to] of [["NEW", "CONFIRMED"], ["CONFIRMED", "PRINTING"], ["PRINTING", "READY"]]) await changeOrderStatus(I(), owed, statusInput.parse({ from, to }));
+    await changeOrderStatus(I(), owed, statusInput.parse({ from: "READY", to: "DELIVERED", note: "topshirildi" }));
+    const m = new pg.Client({ connectionString: migratorUrl() });
+    await m.connect();
+    await m.query(`insert into order_status_events(order_id, org_id, from_status, to_status, changed_by, changed_at)
+                   values ($1, $2, 'READY', 'DELIVERED', $3, ($4::date + time '12:00') at time zone 'Asia/Tashkent')`, [owed, f.orgA, f.admin, shift(-15)]);
+    await m.end();
     const a = await todayActions(I(), TODAY);
     const keys = a.map((x) => x.key);
     expect(keys.slice(0, 1)).toEqual(["late"]); // most urgent first

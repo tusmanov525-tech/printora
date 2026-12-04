@@ -31,24 +31,24 @@ beforeEach(async () => { vi.stubEnv("PRINTORA_LOCAL_TEST_MODE", "1"); await rese
 afterAll(async () => { vi.unstubAllEnvs(); await resetDb(); await closePool(); });
 
 describe("payment habit", () => {
-  it("grades: on time → good; one late → sometimes; mostly late or 30+ days over → often; too few → no grade", () => {
+  it("grades: on time → good; one late → sometimes; mostly late or 30+ days over → often (term: 10 days); too few → no grade", () => {
     const o = (d: number, p: number | null) => ({ deliveredOn: back(d), paidOn: p == null ? null : back(p), totalTiyin: 100, paidTiyin: p == null ? 0 : 100 });
     expect(gradeOf("x", [], T).grade).toBe("NEW");
     expect(gradeOf("x", [o(100, 90)], T).grade).toBe("NEW");
     expect(gradeOf("x", [o(100, 90), o(50, 45)], T)).toMatchObject({ grade: "GOOD", avgDays: 8, lateCount: 0 });
-    expect(gradeOf("x", [o(100, 90), o(80, 75), o(100, 55)], T)).toMatchObject({ grade: "SOMETIMES", lateCount: 1, maxLateDays: 15 });
+    expect(gradeOf("x", [o(100, 90), o(80, 75), o(100, 80)], T)).toMatchObject({ grade: "SOMETIMES", lateCount: 1, maxLateDays: 10 });
     expect(gradeOf("x", [o(200, 160), o(120, 80), o(30, 25)], T)).toMatchObject({ grade: "OFTEN", lateCount: 2 });
-    expect(gradeOf("x", [o(100, 30), o(50, 45), o(40, 35)], T)).toMatchObject({ grade: "OFTEN", maxLateDays: 40 });
+    expect(gradeOf("x", [o(100, 30), o(50, 45), o(40, 35)], T)).toMatchObject({ grade: "OFTEN", maxLateDays: 60 });
     // still unpaid and past the term → counted as late and overdue now
-    expect(gradeOf("x", [o(50, 45), o(45, null)], T)).toMatchObject({ grade: "SOMETIMES", overdueNow: 1, overdueTiyin: 100, maxLateDays: 15 });
+    expect(gradeOf("x", [o(50, 45), o(20, null)], T)).toMatchObject({ grade: "SOMETIMES", overdueNow: 1, overdueTiyin: 100, maxLateDays: 10 });
   });
 
   it("from real orders and payments: the day the sum was reached counts; a payment before delivery is 0 days", async () => {
     const a = await delivered(100); await pay(a, "20 000", 95); await pay(a, "15 000", 90);   // 35 000 → paid in full 10 days after
     const b = await delivered(70); await pay(b, "35 000", 72);                               // paid before delivery
-    await delivered(50);                                                                     // unpaid, 20 days late now
+    await delivered(15);                                                                     // unpaid, 5 days late now
     const d = await payDiscipline(I(), [f.orgA, f.orgB], T);
-    expect(d.get(f.orgA)).toMatchObject({ orders: 3, paidOrders: 2, avgDays: 5, lateCount: 1, maxLateDays: 20, overdueNow: 1, overdueTiyin: 3_500_000, grade: "SOMETIMES" });
+    expect(d.get(f.orgA)).toMatchObject({ orders: 3, paidOrders: 2, avgDays: 5, lateCount: 1, maxLateDays: 5, overdueNow: 1, overdueTiyin: 3_500_000, grade: "SOMETIMES" });
     expect(d.get(f.orgB)).toMatchObject({ orders: 0, grade: "NEW" });
     await expect(payDiscipline({ zone: "workspace", orgId: f.orgA, userId: f.userA } as never, [f.orgA], T)).rejects.toThrow();
   });

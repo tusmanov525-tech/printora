@@ -521,7 +521,7 @@ const uzLatn = {
     categoriesHint: "Tur o‘chirilmaydi — yashirilgan tur yangi yozuvda chiqmaydi, eski yozuvlarda qoladi.",
   },
   msg: {
-    tabs: { send: "Hozir yuborish", auto: "Avtomatik xabarlar", term: "Chorak eslatmasi", statement: "Oylik hisob-kitob", owner: "Owner hisoboti", history: "Yuborilganlar" }, // PO 30.11.2026
+    tabs: { send: "Hozir yuborish", auto: "Avtomatik xabarlar", term: "Chorak eslatmasi", pay: "To‘lov eslatmasi", statement: "Oylik hisob-kitob", owner: "Owner hisoboti", history: "Yuborilganlar" }, // PO 30.11.2026
     title: "Mijozlarga xabarlar", nav: "Xabarlar", subtitle: "Telegram bot orqali: bayram tabriklari va avtomatik eslatmalar. Xabar Telegram’ini ulagan mijozlarga boradi.",
     notConfigured: "Bu yerda Telegram bot ulanmagan — xabar yuborilmaydi. Bot internetdagi saytda ishlaydi.",
     manualTitle: "Hozir xabar yuborish (masalan, bayram tabrigi)", manualHint: "Telegram’i ulangan mijozlar: {n} ta. Xabar hammasiga bir vaqtda boradi.",
@@ -716,12 +716,12 @@ const uzLatn = {
     title: "Bugungi ishlar", none: "Bugun shoshilinch ish yo‘q 👍",
     late: "{n} ta buyurtmaning muddati o‘tgan: {list}", soon: "{n} ta buyurtma bugun-ertaga topshirilishi kerak, hali tayyor emas: {list}",
     confirm: "{n} ta yangi buyurtma tasdiqlanmay turibdi: {list}", dispatch: "{n} ta tayyor buyurtma 2 kundan beri jo‘natilmagan: {list}",
-    debt: "{n} ta mijozning qarzi {d} kundan oshdi: {list} — eslating", call: "{n} ta doimiy mijoz jim qoldi — qo‘ng‘iroq qiling: {list}",
+    debt: "{n} ta mijozning to‘lov muddati o‘tdi (kitob olganiga {d} kundan oshdi): {list} — eslating", payRem: "Bugun {n} ta mijozga bot to‘lov eslatmasi yubordi", call: "{n} ta doimiy mijoz jim qoldi — qo‘ng‘iroq qiling: {list}",
     approve: "{n} ta bajarilgan ish tasdiqlashni kutyapti", stock: "Omborda kam qoldi: {list} — kirim kerak",
     price: "{n} ta kitob zararga sotilyapti: {list} — narxni ko‘ring", cash: "Bugun naqd kassa hali sanalmagan",
     complaint: "{n} ta mijoz shikoyati javobsiz: {list}", budget: "Xarajat rejasiga yaqinlashdi yoki oshdi: {list}", recurring: "Doimiy xarajat to‘lanmagan: {list}", equipment: "Uskunalar: {list}", eqService: "ko‘rik vaqti", eta: "{n} ta buyurtma mijozga aytilgan taxminiy kundan kechikdi: {list}", po: "{n} ta xarid buyurtmasi kechikmoqda: {list} — yetkazib beruvchiga qo‘ng‘iroq qiling",
     buy: "Tez tugaydi: {list}", buyItem: "{name} ≈ {d} kunga yetadi — {q} {unit} oling",
-    btn: { late: "Navbat", soon: "Navbat", confirm: "Buyurtmalar", dispatch: "Yetkazish", debt: "Qarzlar", call: "Jim qolganlar",
+    btn: { payRem: "Eslatmalar", late: "Navbat", soon: "Navbat", confirm: "Buyurtmalar", dispatch: "Yetkazish", debt: "Qarzlar", call: "Jim qolganlar",
       approve: "Ish taqsimoti", stock: "Ombor", price: "Narxlar", cash: "Kassa", buy: "Xarid rejasi", budget: "Xarajat rejasi", recurring: "Doimiy xarajatlar", equipment: "Uskunalar", complaint: "Shikoyatlar", eta: "Navbat", po: "Kutilayotgan kirimlar" },
   },
   // 053 (PO 30.11.2026): «Chorak oldidan eslatma»
@@ -894,6 +894,18 @@ const uzLatn = {
     overdue: "Hozir muddati o‘tgan qarz: {n} ta buyurtma, {sum}",
     hint: "Muddat — kitob topshirilgandan keyin {n} kun (shartnomadagidek). Faqat PRINTORA xodimlari ko‘radi; mijozga ko‘rinmaydi.",
     warnTitle: "Bu mijoz ko‘p kechiktiradi", warnCredit: "Nasiyaga berishdan oldin o‘ylab ko‘ring — qaror sizda.", column: "To‘lov",
+  },
+  // 072 (PO 04.12.2026): the bot reminds customers about their debt
+  prem: {
+    title: "To‘lov eslatmasi", hint: "Bot qarzdor mijozga o‘zi eslatadi: muddat tugashiga N kun qolganda, muddat o‘tgan kuni, keyin qarz yopilguncha har N kunda. Muddat — kitob topshirilgandan keyin {term} kun (shartnomadagidek). Mijozning barcha buyurtmalari bitta xabarda, «Hisob-kitob varag‘i» tugmasi bilan. Ertalab 10:00 dan; bitta buyurtma bo‘yicha kuniga bir martadan ko‘p emas. Faqat Telegramga ulangan mijozlarga.",
+    enabled: "Yoqilgan", daysBefore: "Muddat tugashiga necha kun qolganda", repeatDays: "Muddat o‘tgandan keyin har necha kunda", textSoon: "Muddat yaqinlashganda — xabar boshi", textLate: "Muddat o‘tganda — xabar boshi",
+    textHint: "Bu qatordan keyin buyurtmalar ro‘yxati (raqam, qoldiq, muddat) o‘zi qo‘shiladi.", preview: "Xabar ko‘rinishi (namuna)",
+    log: "Yuborilgan eslatmalar", logEmpty: "Hali eslatma yuborilmagan.", kind: { SOON: "muddat yaqin", LATE: "muddat o‘tdi", AGAIN: "takror" },
+    logLine: "{code} · {sum} · muddat {due} · {kind}", chats: "{n} chat",
+    optoutTitle: "Eslatma yuborilmaydigan mijozlar", optoutNone: "Yo‘q — hamma qarzdorlarga yuboriladi.", optoutHint: "Mijozni bu ro‘yxatga mijoz kartasidagi «To‘lov intizomi» bo‘limidan qo‘shasiz.",
+    cardOn: "🔔 Botdan to‘lov eslatmasi: yuboriladi", cardOff: "🔕 Botdan to‘lov eslatmasi: bu mijozga yuborilmaydi", turnOff: "Bu mijozga yubormaslik", turnOn: "Yana yuborish",
+    tgHello: "Assalomu alaykum, {org}!", tgLine: "• {code}: qoldiq {sum} — muddat {due} ({when})", tgLeft: "{n} kun qoldi", tgToday: "bugun oxirgi kun", tgLate: "{n} kun o‘tdi",
+    tgTotal: "Jami qoldiq: {sum}", tgThanks: "To‘lagan bo‘lsangiz, bu xabarga e’tibor bermang. Rahmat! — PRINTORA", tgButton: "📄 Hisob-kitob varag‘i",
   },
   // 070 (PO 02.12.2026): a contract with a customer
   ctr: {

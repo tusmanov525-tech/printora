@@ -4,9 +4,10 @@ import { withContext, type Ctx } from "@/lib/db";
  * PO 04.12.2026 («Yuqorida yozgan g'oyang ham yaxshi ekan»): «To‘lov intizomi» — how a customer usually pays, for PRINTORA staff.
  * Counted from what is already there (orders delivered in the last 12 months and their payments) — nothing is stored.
  *   * an order counts from the day it was delivered; it is paid on the day its payments first reached its sum;
- *   * late = paid (or still unpaid) more than PAY_TERM_DAYS after delivery (the same 30 days as in the contract, 2.3).
+ *   * late = paid (or still unpaid) more than PAY_TERM_DAYS after delivery (the same 10 days as in the contract, 2.3).
  */
-export const PAY_TERM_DAYS = 30;
+import { PAY_TERM_DAYS } from "@/lib/payTerm";
+export { PAY_TERM_DAYS };
 export type PayGrade = "GOOD" | "SOMETIMES" | "OFTEN" | "NEW";
 export interface PayDiscipline {
   orgId: string; grade: PayGrade;

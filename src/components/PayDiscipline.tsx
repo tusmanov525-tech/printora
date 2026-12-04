@@ -11,7 +11,7 @@ export function PayBadge({ d }: { d: PayDiscipline | undefined }) {
 }
 
 /** the card on the customer page */
-export function PayDisciplineCard({ d }: { d: PayDiscipline }) {
+export function PayDisciplineCard({ d, children }: { d: PayDiscipline; children?: React.ReactNode }) {
   return (
     <div className="card pay-card">
       <h2 style={{ marginTop: 0 }}>💳 {t("payd.title")}</h2>
@@ -25,6 +25,7 @@ export function PayDisciplineCard({ d }: { d: PayDiscipline }) {
         </ul>
       )}
       <p className="small muted" style={{ marginBottom: 0 }}>{t("payd.hint", { n: PAY_TERM_DAYS })}</p>
+      {children}
     </div>
   );
 }
