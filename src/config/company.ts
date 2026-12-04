@@ -4,7 +4,7 @@
  */
 export const COMPANY = {
   name: "Printora",
-  legalName: "«EDUTY» NTM",
+  legalName: "«PRINTORA»",   // PO 04.12.2026: «Korxona nomi PRINTORA deb qo'yaylik» (registered as «EDUTY» NTM)
   inn: "311317437",          // STIR
   address: "Namangan shahar, I.Karimov ko‘chasi, 3-o‘tish yo‘li, 1-uy",
   phone: "+998 95 165 00 05",
