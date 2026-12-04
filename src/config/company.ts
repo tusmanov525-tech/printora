@@ -1,16 +1,16 @@
 /**
- * PRINTORA requisites printed on invoices (PO 13.11.2026: name, address, phone). The rest: from the company documents (PO).
+ * PRINTORA requisites printed on invoices and contracts (PO 13.11.2026: name, address, phone; PO 04.12.2026: legal name, STIR, bank).
  * Empty values are printed as a blank line to fill in by hand.
  */
 export const COMPANY = {
   name: "Printora",
-  legalName: "",       // masalan: «PRINTORA» MChJ
-  inn: "",             // STIR (INN)
-  address: "Namangan shahar, Furqat MFY, I.Karimov ko‘chasi 3-o‘tish yo‘li, 1-uy",
+  legalName: "«EDUTY» NTM",
+  inn: "311317437",          // STIR
+  address: "Namangan shahar, I.Karimov ko‘chasi, 3-o‘tish yo‘li, 1-uy",
   phone: "+998 95 165 00 05",
-  bankAccount: "",     // hisob raqami (20 xonali)
-  bankName: "",
-  mfo: "",
+  bankAccount: "20208000507071958001",
+  bankName: "«ANOR BANK» AJ Bosh ofisi",
+  mfo: "01183",
   director: "Odina Nozmatova",
   vatPayer: false,     // QQS to'lovchisimi
 } as const;
