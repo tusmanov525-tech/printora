@@ -885,6 +885,16 @@ const uzLatn = {
     whatHappened: "Nima bo‘ldi", whatPh: "Masalan: qog‘oz tortmayapti",
     kind: { SERVICE: "🔧 Ko‘rik", BREAKDOWN: "🔴 Buzildi", REPAIRED: "✅ Tuzatildi" }, inFinance: "Chiqimga yozilgan",
   },
+  // PO 04.12.2026: the customer's payment habit (staff only)
+  payd: {
+    title: "To‘lov intizomi", grade: { GOOD: "Yaxshi to‘lovchi", SOMETIMES: "Ba’zan kechiktiradi", OFTEN: "Ko‘p kechiktiradi", NEW: "Hali baho yo‘q" },
+    none: "Oxirgi 12 oyda topshirilgan buyurtma yo‘q — baho hali yo‘q.",
+    orders: "Oxirgi 12 oyda topshirilgan buyurtmalar: {n} ta", avg: "Odatda kitobni olgandan keyin {n} kunda to‘laydi",
+    late: "Muddatdan kechikkan: {n} marta (eng uzoq — {max} kun)", noLate: "Muddatdan kechiktirmagan",
+    overdue: "Hozir muddati o‘tgan qarz: {n} ta buyurtma, {sum}",
+    hint: "Muddat — kitob topshirilgandan keyin {n} kun (shartnomadagidek). Faqat PRINTORA xodimlari ko‘radi; mijozga ko‘rinmaydi.",
+    warnTitle: "Bu mijoz ko‘p kechiktiradi", warnCredit: "Nasiyaga berishdan oldin o‘ylab ko‘ring — qaror sizda.", column: "To‘lov",
+  },
   // 070 (PO 02.12.2026): a contract with a customer
   ctr: {
     title: "Shartnomalar", hint: "Mijoz bilan shartnoma — umumiy matn, mijoz rekvizitlari, raqam va sana o‘zi qo‘yiladi. Chop etish yoki PDF.",
@@ -906,6 +916,17 @@ const uzLatn = {
     textLegal: "⚠️ Bu yuridik hujjat. Haqiqiy ishga ishlatishdan oldin matnni yurist bilan tekshirib oling.",
     textSave: "Matnni saqlash", textSaved: "Matn saqlandi", textUpdated: "Oxirgi o‘zgarish: {d}", textPreview: "Ko‘rinishi",
     textBack: "Mijozlar", my: "Shartnomalar",
+    // 071 (PO 04.12.2026): the customer accepts
+    waiting: "Mijoz tasdiqlashi kutilmoqda", acceptedBy: "✅ Tasdiqladi: {who}, {d} ({via})", via: { CABINET: "kabinetda", TELEGRAM: "Telegram bot orqali" },
+    madeSent: "Shartnoma № {n} tuzildi. Mijozga Telegramda tasdiqlash uchun yuborildi.", madeNoTg: "Shartnoma № {n} tuzildi. Mijoz Telegramga ulanmagan — u kabinetiga kirganda tasdiqlaydi.",
+    stampAccepted: "TASDIQLANDI", stampWho: "{who}", stampWhen: "{d}", stampVia: "{via}",
+    gateTitle: "PRINTORA bilan shartnoma", gateText: "PRINTORA siz bilan shartnoma № {n} ({d}) tuzdi. Buyurtma berishdan oldin shartnomani o‘qib, tasdiqlang.",
+    gateRead: "📄 Shartnomani o‘qish", gateAgree: "Shartnoma bilan tanishdim va unga roziman", gateAccept: "✅ Tasdiqlayman", gateDone: "Rahmat! Shartnoma tasdiqlandi.",
+    gateBot: "Telegram botda ham «✅ Tasdiqlayman» tugmasini bosish mumkin.",
+    tgSend: "📄 PRINTORA siz bilan shartnoma № {n} ({d}) tuzdi.\nShartnomani o‘qing: {url}\n\nRozi bo‘lsangiz, pastdagi tugmani bosing.",
+    tgButton: "✅ Tasdiqlayman", tgAccepted: "✅ Rahmat! Shartnoma tasdiqlandi. Shartnoma: {url}",
+    tgAnswer: { ok: "Tasdiqlandi", already: "Bu shartnoma allaqachon tasdiqlangan", cancelled: "Bu shartnoma bekor qilingan", denied: "Bu shartnomani faqat mijozning o‘zi tasdiqlaydi" },
+    tgStaffAccepted: "✅ {org} shartnoma № {n} ni tasdiqladi.\n{url}",
   },
   stmt: {
     open: "Hisob-kitob varag‘i", title: "Hisob-kitob varag‘i", period: "{from} — {to}", back: "Orqaga",

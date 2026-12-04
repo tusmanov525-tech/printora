@@ -201,6 +201,17 @@ async function answerCallback(id: string, text: string): Promise<void> {
 export async function handleUpdate(update: unknown): Promise<void> {
   // 043 (PO 30.11.2026): a «★» button under «Buyurtmangiz sizga yoqdimi?»
   const cb = (update as { callback_query?: { id?: string; data?: string; from?: { id?: number }; message?: { chat?: { id?: number; type?: string } } } })?.callback_query;
+  // 071 (PO 04.12.2026): «✅ Tasdiqlayman» under a contract
+  if (cb?.id && typeof cb.data === "string" && cb.data.startsWith("ctr:")) {
+    const m = /^ctr:([0-9a-f-]{36})$/.exec(cb.data);
+    const chat = cb.message?.chat;
+    if (!m || typeof chat?.id !== "number" || chat.type !== "private") { await answerCallback(cb.id, ""); return; }
+    const { acceptFromTelegram } = await import("@/lib/services/contracts");
+    const r = await acceptFromTelegram(chat.id, m[1]);
+    await answerCallback(cb.id, t(`ctr.tgAnswer.${r}`));
+    if (r === "ok") await sendMessage(chat.id, t("ctr.tgAccepted", { url: `${baseUrl()}/contract/${m[1]}` }));
+    return;
+  }
   if (cb?.id && typeof cb.data === "string") {
     const m = /^rate:([0-9a-f-]{36}):([1-5])$/.exec(cb.data);
     const chat = cb.message?.chat;

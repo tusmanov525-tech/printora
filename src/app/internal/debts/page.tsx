@@ -2,6 +2,9 @@ import Link from "next/link";
 import { requireInternal } from "@/lib/auth/server";
 import { listDebts } from "@/lib/services/payments";
 import { formatUZS } from "@/lib/money";
+import { PayBadge } from "@/components/PayDiscipline";
+import { payDiscipline } from "@/lib/services/payDiscipline";
+import { todayYmd } from "@/lib/services/finance";
 import { t } from "@/i18n";
 
 export const dynamic = "force-dynamic";
@@ -10,6 +13,7 @@ export default async function DebtsPage({ searchParams }: { searchParams: Promis
   const s = await requireInternal("debts.view");
   const all = (await searchParams).all === "1";
   const rows = await listDebts({ zone: "internal", userId: s.userId }, { onlyOpen: !all });
+  const pay = await payDiscipline({ zone: "internal", userId: s.userId }, rows.map((r) => r.orgId), todayYmd()); // PO 04.12.2026
   const total = rows.reduce((a, r) => a + r.remainingTiyin, 0);
   return (
     <>
@@ -29,7 +33,8 @@ export default async function DebtsPage({ searchParams }: { searchParams: Promis
             <tbody>
               {rows.map((r) => (
                 <tr key={r.orgId}>
-                  <td data-label={t("debts.customer")}><strong>{r.orgName}</strong> <code className="prefix">{r.orderPrefix}</code></td>
+                  <td data-label={t("debts.customer")}><Link href={`/internal/customers/${r.orgId}`}><strong>{r.orgName}</strong></Link> <code className="prefix">{r.orderPrefix}</code>
+                    <div><PayBadge d={pay.get(r.orgId)} />{(pay.get(r.orgId)?.overdueNow ?? 0) > 0 && <span className="small warn-text"> · {t("payd.overdue", { n: pay.get(r.orgId)!.overdueNow, sum: formatUZS(pay.get(r.orgId)!.overdueTiyin) })}</span>}</div></td>
                   <td data-label={t("debts.billed")} className="num">{formatUZS(r.billedTiyin)}</td>
                   <td data-label={t("debts.paid")} className="num">{formatUZS(r.paidTiyin)}</td>
                   <td data-label={t("debts.remaining")} className={`num${r.remainingTiyin > 0 ? " owed" : ""}`}><strong>{formatUZS(r.remainingTiyin)}</strong></td>

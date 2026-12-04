@@ -24,9 +24,9 @@ export default function ContractsPanel({ orgId, rows, prefill, today, canManage,
   const [cancel, setCancel] = useState<{ id: string; reason: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
-  async function send(body: Record<string, unknown>, done: (d: { number?: string }) => void) {
+  async function send(body: Record<string, unknown>, done: (d: { number?: string; sent?: number }) => void) {
     setBusy(true); setMsg(null);
-    const r = await callApi<{ number?: string }>("/api/v1/internal/contracts", body);
+    const r = await callApi<{ number?: string; sent?: number }>("/api/v1/internal/contracts", body);
     setBusy(false);
     if (!r.ok) return setMsg({ kind: "error", text: [r.error.message, ...Object.values(r.error.details ?? {}).flat()].join(" · ") });
     done(r.data); router.refresh();
@@ -56,7 +56,7 @@ export default function ContractsPanel({ orgId, rows, prefill, today, canManage,
           </div>
           <div className="status-buttons">
             <button type="button" className="btn small" disabled={busy || f.buyerName.trim().length < 2}
-              onClick={() => send({ action: "create", orgId, ...f }, (d) => { setF(null); setMsg({ kind: "ok", text: t("ctr.made", { n: d.number ?? "" }) }); })}>{t("ctr.save")}</button>
+              onClick={() => send({ action: "create", orgId, ...f }, (d) => { setF(null); setMsg({ kind: "ok", text: t(d.sent ? "ctr.madeSent" : "ctr.madeNoTg", { n: d.number ?? "" }) }); })}>{t("ctr.save")}</button>
             <button type="button" className="btn small secondary" disabled={busy} onClick={() => setF(null)}>{t("ctr.cancelForm")}</button>
           </div>
         </>
@@ -70,7 +70,9 @@ export default function ContractsPanel({ orgId, rows, prefill, today, canManage,
               <tr key={c.id}>
                 <td data-label={t("ctr.number")}><Link href={`/contract/${c.id}`}><strong>{c.number}</strong></Link> <span className={`badge ${st.cls}`}>{st.label}</span>
                   {c.createdByName && <div className="small muted">{t("ctr.by", { who: c.createdByName })}</div>}
-                  {c.cancelReason && <div className="small muted">{c.cancelReason}</div>}</td>
+                  {c.cancelReason && <div className="small muted">{c.cancelReason}</div>}
+                  {c.acceptedAt ? <div className="small ok-text">{t("ctr.acceptedBy", { who: c.acceptedByName ?? "", d: formatDate(c.acceptedAt), via: t(`ctr.via.${c.acceptedVia}`) })}</div>
+                    : !c.cancelledAt && c.validUntil >= today && <div className="small warn-text">⏳ {t("ctr.waiting")}</div>}</td>
                 <td data-label={t("ctr.signedOn")}>{formatDate(c.signedOn)}</td>
                 <td data-label={t("ctr.validUntil")}>{formatDate(c.validUntil)}</td>
                 <td className="rec-actions">

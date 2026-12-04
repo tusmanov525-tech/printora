@@ -20,6 +20,8 @@ import DefectButton from "@/components/DefectButton";
 import DefectList from "@/components/DefectList";
 import { orderDefects } from "@/lib/services/defects";
 import { creditInfo } from "@/lib/services/creditLimit";
+import { PayBadge } from "@/components/PayDiscipline";
+import { payDiscipline } from "@/lib/services/payDiscipline";
 import { deliveryStaff } from "@/lib/services/delivery";
 import { t } from "@/i18n";
 
@@ -82,6 +84,15 @@ export default async function InternalOrderPage({ params, searchParams }: { para
       <div className="small">{t("credit.line", { limit: formatUZS(credit.limitTiyin), debt: formatUZS(credit.debtTiyin), order: formatUZS(order.totalTiyin) })}</div>
     </div>
   );
+  // PO 04.12.2026: before confirming — how this customer usually pays; a warning when it is often late
+  const pay = order.status === "NEW" ? (await payDiscipline(ctx, [order.orgId], todayYmd())).get(order.orgId) : undefined;
+  const payBox = pay && (
+    <div className={`credit-box${pay.grade === "OFTEN" ? " over" : ""}`}>
+      <strong>{pay.grade === "OFTEN" ? "⚠️ " + t("payd.warnTitle") : t("payd.title")}: </strong><PayBadge d={pay} />
+      {pay.grade === "OFTEN" && <div className="small">{t("payd.late", { n: pay.lateCount, max: pay.maxLateDays })}{order.payTerm === "CREDIT" ? " · " + t("payd.warnCredit") : ""}</div>}
+      {pay.overdueNow > 0 && <div className="small">{t("payd.overdue", { n: pay.overdueNow, sum: formatUZS(pay.overdueTiyin) })}</div>}
+    </div>
+  );
   // 051: spoiled copies
   const defects = await orderDefects(ctx, id);
   const canDefect = (hasPermission(s, "production.manage") || hasPermission(s, "orders.manage")) && ["PRINTING", "READY", "DELIVERED"].includes(order.status);
@@ -93,6 +104,7 @@ export default async function InternalOrderPage({ params, searchParams }: { para
   );
   const actions = (hasPermission(s, "orders.manage") || paperBox || profitBox || fbBox || defectBox) ? <>
     {creditBox}
+    {payBox}
     {hasPermission(s, "orders.manage") && <OrderStatusActions key={order.status} orderId={order.id} status={order.status} next={STATUS_FLOW[order.status].filter((x) => x !== "CANCELLED" || hasPermission(s, "orders.delete"))} />}
     {paperBox}
     {defectBox}

@@ -12,6 +12,8 @@ import BrandEditor from "./BrandEditor";
 import { brandInfo } from "@/lib/services/brands";
 import AdvancePanel from "./AdvancePanel";
 import ContractsPanel from "./ContractsPanel";
+import { PayDisciplineCard } from "@/components/PayDiscipline";
+import { payDiscipline } from "@/lib/services/payDiscipline";
 import { contractPrefill, listContracts } from "@/lib/services/contracts";
 import { advanceLeft, listAdvances } from "@/lib/services/advances";
 import { todayYmd } from "@/lib/services/finance";
@@ -58,6 +60,8 @@ export default async function CustomerPage({ params, searchParams }: { params: P
           <DiscountEditor orgId={id} pct={discount} canEdit={hasPermission(s, "prices.manage")} />
           <AdvancePanel orgId={id} left={await advanceLeft(ctx, id)} rows={await listAdvances(ctx, id)} today={todayYmd()}
             canManage={hasPermission(s, "payments.manage")} canVoid={hasPermission(s, "payments.delete")} />
+          {/* PO 04.12.2026: how the customer usually pays */}
+          <PayDisciplineCard d={(await payDiscipline(ctx, [id], todayYmd())).get(id)!} />
           {/* 070 (PO 02.12.2026): contracts */}
           <ContractsPanel orgId={id} rows={await listContracts(ctx, id, todayYmd())} today={todayYmd()}
             prefill={hasPermission(s, "customers.register") ? await contractPrefill(ctx, id) : null}

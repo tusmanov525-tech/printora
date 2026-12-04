@@ -69,7 +69,7 @@ export const internalOrderInput = orderInput.extend({ orgId: z.string().uuid("Mi
 
 export class OrderError extends Error {
   constructor(
-    public code: "book_unavailable" | "org_unavailable" | "not_found" | "status_not_allowed" | "status_conflict" | "delivery_evidence_required" | "test_data_mix" | "has_payments" | "delivery_final" | "delivery_unchanged" | "credit_limit",
+    public code: "book_unavailable" | "org_unavailable" | "not_found" | "status_not_allowed" | "status_conflict" | "delivery_evidence_required" | "test_data_mix" | "has_payments" | "delivery_final" | "delivery_unchanged" | "credit_limit" | "contract_pending",
     message: string,
     public current?: OrderStatus,
   ) { super(message); }
@@ -194,6 +194,11 @@ export async function placeOrder(ctx: Ctx, orgId: string, input: OrderInput): Pr
   return withContext(ctx, async (db) => {
     const org = await db.query("select id, order_prefix, is_test, discount_pct from organizations where id = $1 and status = 'ACTIVE'", [orgId]);
     if (!org.rowCount) throw new OrderError("org_unavailable", "Mijoz topilmadi yoki faol emas");
+    // 071 (PO 04.12.2026): a customer first accepts the contract PRINTORA made with it (staff may still order for it)
+    if (ctx.zone === "workspace" && (await db.query(
+      "select 1 from contracts where org_id = $1 and cancelled_at is null and accepted_at is null and valid_until >= (now() at time zone 'Asia/Tashkent')::date limit 1", [orgId])).rowCount) {
+      throw new OrderError("contract_pending", "Avval PRINTORA bilan shartnomani tasdiqlang — «Shartnoma» sahifasida «Tasdiqlayman» tugmasi");
+    }
     // PO 2026-11-09: a test account cannot place an order for a real organisation and vice versa
     // (the database refuses it too — orders_test_data_separation)
     if (ctx.userId) {

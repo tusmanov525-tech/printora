@@ -3,6 +3,8 @@ import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import PrintButton from "@/app/invoice/[id]/PrintButton";
 import Seal from "@/components/Seal";
+import AcceptContract from "@/components/AcceptContract";
+import { formatDateTime } from "@/lib/date";
 import { currentSession } from "@/lib/auth/server";
 import { hasPermission } from "@/lib/auth/permissions";
 import { getContract } from "@/lib/services/contracts";
@@ -96,6 +98,16 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
             </div>
           </div>
         </section>
+        {/* 071 (PO 04.12.2026): «shartnomaga "tasdiqlandi" degan pechat urilsin va kim qaysi kuni urgani yozib qo'yilsin» */}
+        {c.acceptedAt && (
+          <div className="ctr-accepted" role="img" aria-label={t("ctr.stampAccepted")}>
+            <strong>✔ {t("ctr.stampAccepted")}</strong>
+            <span>{c.acceptedByName ?? ""}</span>
+            <span>{formatDateTime(c.acceptedAt)}</span>
+            {c.acceptedVia && <span className="ctr-accepted-via">{t(`ctr.via.${c.acceptedVia}`)}</span>}
+          </div>
+        )}
+        {!internal && !c.acceptedAt && !c.cancelledAt && c.validUntil >= todayYmd() && <AcceptContract id={c.id} />}
         {c.cancelledAt && <p className="small warn-text">{t("ctr.cancelledLine", { d: formatDate(c.cancelledAt), r: c.cancelReason ?? "" })}</p>}
         <p className="small muted inv-note">{t("ctr.note")}</p>
       </article>
