@@ -61,12 +61,14 @@ export async function internalApi(req: NextRequest, perm: Permission | Permissio
 }
 
 /**
- * Request source for OTP rate limits (K-04). Behind a trusted reverse proxy set TRUST_PROXY=1
- * so the first X-Forwarded-For address is used; otherwise all requests share "direct".
+ * Request source for OTP / signup rate limits (K-04). Behind ONE trusted reverse proxy set TRUST_PROXY=1;
+ * otherwise all requests share "direct" (and so share one limit — never run the real site like that).
+ * Review 5 (05.12.2026): the LAST X-Forwarded-For address is used — the one our own proxy added. A visitor can
+ * put any addresses in front of it (nginx with $proxy_add_x_forwarded_for appends), so the first one is not trusted.
  */
 export function requestSource(req: NextRequest): string {
   if (process.env.TRUST_PROXY === "1") {
-    const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+    const ip = req.headers.get("x-forwarded-for")?.split(",").map((x) => x.trim()).filter(Boolean).pop();
     if (ip) return "ip:" + ip.slice(0, 64);
   }
   return "direct";
