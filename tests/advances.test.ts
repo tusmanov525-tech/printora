@@ -64,6 +64,21 @@ describe("customer advance", () => {
     expect((await listAdvances(I(), f.orgA)).map((r) => r.kind).sort()).toEqual(["IN", "REFUND", "USED"]);
   });
 
+  it("review 5: an advance paid while confirmed orders are unpaid pays them at once, the oldest first", async () => {
+    const o1 = await confirmed(1);
+    const o2 = await confirmed(2);
+    const one = o1.totalTiyin;
+    expect((await listDebts(I())).find((d) => d.orgId === f.orgA)!.remainingTiyin).toBe(one * 3);
+    await adv({ action: "in", amount: String((one * 2) / 100), method: "CASH", paidOn: today });
+    expect((await listPayments(I(), o1.id)).reduce((s, p) => s + p.amountTiyin, 0)).toBe(one);       // the oldest in full
+    expect((await listPayments(I(), o2.id)).reduce((s, p) => s + p.amountTiyin, 0)).toBe(one);       // then what is left
+    expect(await advanceLeft(I(), f.orgA)).toBe(0);
+    expect((await listDebts(I())).find((d) => d.orgId === f.orgA)!.remainingTiyin).toBe(one);
+    await adv({ action: "in", amount: String((one * 5) / 100), method: "CASH", paidOn: today });       // more than owed → the rest stays
+    expect(await advanceLeft(I(), f.orgA)).toBe(one * 4);
+    expect((await listDebts(I())).find((d) => d.orgId === f.orgA)!.remainingTiyin).toBe(0);
+  });
+
   it("the debt limit counts the advance; customers cannot write advances", async () => {
     const one = (await placeOrder(A(), f.orgA, orderInput.parse({ items: [{ bookId: f.book1, quantity: 1 }] }))).totalTiyin;
     await setCreditLimit(I(), f.orgA, 0);

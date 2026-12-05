@@ -55,6 +55,25 @@ export async function payFromAdvance(db: PoolClient, ctx: Ctx, orderId: string):
   return amount;
 }
 
+/**
+ * Review 5 (05.12.2026): money that comes into the advance while the customer already owes for confirmed orders pays
+ * those orders at once, the oldest first — the same rule as on confirmation (054). Before, it stayed in the advance:
+ * the customer looked like a debtor (debts page, payment reminders) although its money was already with PRINTORA.
+ */
+export async function payOpenFromAdvance(db: PoolClient, ctx: Ctx, orgId: string): Promise<number> {
+  const open = (await db.query(
+    `select o.id from orders o
+      where o.org_id = $1 and o.status = any($2::text[])
+        and o.total_tiyin > (select coalesce(sum(p.amount_tiyin), 0) from payments p where p.order_id = o.id and p.voided_at is null)
+      order by o.created_at, o.id`, [orgId, ["CONFIRMED", "PRINTING", "READY", "DELIVERED"]])).rows;
+  let used = 0;
+  for (const o of open) {
+    const n = await payFromAdvance(db, ctx, o.id);
+    if (n <= 0) break;
+    used += n;
+  }
+  return used;
+}
 export async function applyAdvanceAction(ctx: Ctx, orgId: string, a: z.infer<typeof advanceAction>): Promise<{ leftTiyin: number }> {
   if (ctx.zone !== "internal" || !ctx.userId) throw new AdvanceError("not_found", "Faqat PRINTORA xodimi");
   const r = await withContext(ctx, async (db) => {
@@ -77,6 +96,7 @@ export async function applyAdvanceAction(ctx: Ctx, orgId: string, a: z.infer<typ
       [orgId, a.action === "in" ? "IN" : "REFUND", a.amount, a.method, a.paidOn, a.note, localTestMode(), ctx.userId])).rows[0].id;
     await audit(db, { zone: "internal", actorUserId: ctx.userId, orgId, action: a.action === "in" ? "advance.in" : "advance.refund", entity: "customer_advances", entityId: String(id),
       details: { amount_tiyin: a.amount, method: a.method, paid_on: a.paidOn } });
+    if (a.action === "in") await payOpenFromAdvance(db, ctx, orgId);
     const left = await advanceLeftDb(db, orgId);
     return { name: g.name as string, left, notify: t(a.action === "in" ? "adv.tgIn" : "adv.tgRefund", { sum: formatUZS(a.amount), left: formatUZS(left) }) };
   });
