@@ -24,6 +24,9 @@ import { PayBadge } from "@/components/PayDiscipline";
 import { payDiscipline } from "@/lib/services/payDiscipline";
 import { deliveryStaff } from "@/lib/services/delivery";
 import { t } from "@/i18n";
+import FilesPanel from "@/components/FilesPanel";
+import { listOrderFiles, OPEN_FOR_FILES } from "@/lib/services/files";
+import { filesDir, maxFileBytes } from "@/lib/fileStore";
 
 export const dynamic = "force-dynamic";
 export default async function InternalOrderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string }> }) {
@@ -118,6 +121,11 @@ export default async function InternalOrderPage({ params, searchParams }: { para
       dueEditor={hasPermission(s, "orders.manage") && !DELIVERY_FINAL.includes(order.status) ? <DueEditor orderId={order.id} due={order.dueDate} today={todayYmd()} /> : undefined}
       deliveryEditor={<DeliveryEditor key={order.updatedAt.toString()} orderId={order.id} delivery={order.delivery}
         canEdit={hasPermission(s, "orders.manage") && !DELIVERY_FINAL.includes(order.status)} />}
+      // 074 (PO 17.12.2026): the order's PDF files — PRINTORA downloads them and deletes them from the server
+      files={<FilesPanel files={await listOrderFiles(ctx, id)} enabled={!!filesDir()} maxMb={maxFileBytes() / 1048576}
+        canDelete={hasPermission(s, "orders.delete")}
+        uploadUrl={hasPermission(s, "orders.manage") && OPEN_FOR_FILES.includes(order.status) ? `/api/v1/internal/orders/${order.id}/files` : null}
+        closed={!OPEN_FOR_FILES.includes(order.status)} printing={order.status === "PRINTING"} />}
       payments={<PaymentsPanel orderId={order.id} status={order.status} totalTiyin={order.totalTiyin} {...balance} payments={payments}
         canManage={hasPermission(s, "payments.manage")} canVoid={hasPermission(s, "payments.delete")} />} />
   );

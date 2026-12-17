@@ -10,7 +10,7 @@ import { t } from "@/i18n";
 import type { getOrder } from "@/lib/services/orders";
 
 type O = NonNullable<Awaited<ReturnType<typeof getOrder>>>;
-export default function OrderDetail({ order, back, created, showOrg, actions, payments, deliveryEditor, headExtra, dueEditor, dispatchTools }: {
+export default function OrderDetail({ order, back, created, showOrg, actions, payments, deliveryEditor, headExtra, dueEditor, dispatchTools, files }: {
   /** 042: staff-only editor for the due date */
   dueEditor?: React.ReactNode;
   dispatchTools?: React.ReactNode; // 045
@@ -21,6 +21,8 @@ export default function OrderDetail({ order, back, created, showOrg, actions, pa
   deliveryEditor?: React.ReactNode;
   /** Step 4 (D-41): payments panel */
   payments?: React.ReactNode;
+  /** 074: the order's PDF files */
+  files?: React.ReactNode;
 }) {
   const copies = order.items.reduce((a, i) => a + i.quantity, 0);
   return (
@@ -146,6 +148,7 @@ export default function OrderDetail({ order, back, created, showOrg, actions, pa
         </div>
         <div className="side">
         {actions && <div className="card">{actions}</div>}
+        {files && <div className="card">{files}</div>}
         {payments && <div className="card">{payments}</div>}
         <div className="card">
           <dl className="kv">

@@ -55,6 +55,7 @@ export const TABLE_CHECKS = {
   pay_reminders_sent: "select count(*) from pay_reminders_sent where not is_test", // 072
   contract_template: null, // 070: the contract text (a setting, no customer data)
   contracts: "select count(*) from contracts c join organizations g on g.id = c.org_id where not (c.is_test and g.is_test)", // 070
+  order_files: "select count(*) from order_files f join organizations g on g.id = f.org_id where not g.is_test", // 074
   sales_targets: null, // 069: a target per month (a setting, no customer data)
   price_changes: "select count(*) from price_changes where not is_test", // 068
   price_change_lines: "select count(*) from price_change_lines l join price_changes c on c.id = l.change_id where not c.is_test", // 068

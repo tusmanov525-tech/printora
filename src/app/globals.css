@@ -1503,3 +1503,16 @@ tr.att-late td { background: #fff7f7; }
 .prem-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
 .prem-list li { border-top: 1px solid var(--line); padding-top: 6px; }
 .prem-toggle { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
+
+/* 074 (PO 17.12.2026): order PDF files */
+.files-box h3 { margin: 0 0 8px; }
+.files-list { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.files-list > li { border-bottom: 1px solid var(--border, #eee); padding-bottom: 8px; min-width: 0; }
+.files-list.gone > li { border: 0; padding: 0; }
+.files-name { font-weight: 600; overflow-wrap: anywhere; }
+.files-list .status-buttons { margin-top: 6px; }
+.files-confirm { margin-top: 8px; padding: 10px; border: 1px solid #f1c4bf; border-radius: 8px; background: var(--danger-soft); }
+.files-confirm p { margin: 4px 0 8px; }
+.files-usage { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-bottom: 12px; }
+.files-table td { vertical-align: top; }
+.files-table .files-name { max-width: 320px; }

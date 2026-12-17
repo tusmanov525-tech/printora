@@ -645,6 +645,22 @@ const uzLatn = {
     termDelivery: "{n} dona va undan ko‘p buyurtmani PRINTORA o‘zi yetkazadi (Namangan viloyati ichida).",
     termOrder: "Buyurtma — saytdagi kabinet yoki Telegram bot orqali. Narxlar o‘zgarishi mumkin; berilgan buyurtma narxi o‘zgarmaydi.",
   },
+  // 074 (PO 17.12.2026): the PDF files of an order — on the server, deleted by PRINTORA
+  files: {
+    nav: "Fayllar", title: "Buyurtma fayllari", subtitle: "Mijozlar yuklagan PDF fayllar. Kerak bo‘lmaganini o‘chiring — server diskida joy bo‘shaydi.",
+    box: "Fayllar (PDF)", none: "Hali fayl yuklanmagan", upload: "PDF yuklash", uploading: "Yuklanmoqda… {pct}%",
+    uploadHint: "Chop etiladigan PDF fayl, eng ko‘pi {mb} MB. Fayl faqat «Yangi» yoki «Tasdiqlandi» buyurtmaga yuklanadi.",
+    closedHint: "Buyurtma «Yangi» yoki «Tasdiqlandi» emas — yangi fayl yuklanmaydi.",
+    off: "Bu serverda fayl saqlash yoqilmagan (sinov sayti). Haqiqiy saytda ishlaydi.",
+    download: "Yuklab olish", del: "O‘chirish", delTitle: "Faylni serverdan o‘chirasizmi?",
+    delText: "«{name}» serverdan butunlay o‘chadi, uni qaytarib bo‘lmaydi. Kim, qachon va nega o‘chirgani saqlanib qoladi.",
+    reason: "Sabab", reasonPh: "Masalan: buyurtma tugadi, fayl kerak emas", delYes: "Ha, o‘chirish", cancel: "Bekor qilish",
+    deleted: "O‘chirildi: {who}, {date} — «{reason}»", printing: "Buyurtma bosmada — fayllarini hozir o‘chirib bo‘lmaydi",
+    by: "{who}, {date}", tooBig: "Fayl juda katta: eng ko‘pi {mb} MB", notPdf: "Faqat PDF fayl tanlang",
+    kept: "Serverda: {n} ta fayl, {size}", free: "Diskda bo‘sh joy: {free} / {total}", lowSpace: "Diskda joy kam qoldi — keraksiz fayllarni o‘chiring",
+    search: "Mijoz, buyurtma yoki fayl nomi", showDeleted: "O‘chirilganlarni ham ko‘rsatish", find: "Qidirish",
+    colFile: "Fayl", colOrder: "Buyurtma", colSize: "Hajmi", colWhen: "Yuklangan", noneAll: "Fayl topilmadi",
+  },
   // 056 (PO 30.11.2026): complaints
   cmp: {
     nav: "Shikoyatlar", title: "Mijoz shikoyatlari", subtitle: "Yetkazilgan kitoblar bo‘yicha muammolar. Har birini bitta tugma bilan hal qiling — mijozga Telegramda xabar boradi.",

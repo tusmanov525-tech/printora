@@ -12,6 +12,9 @@ import { getOrder } from "@/lib/services/orders";
 import { listPayments, orderBalance } from "@/lib/services/payments";
 import { getFeedback } from "@/lib/services/feedback";
 import FeedbackBox from "@/components/FeedbackBox";
+import FilesPanel from "@/components/FilesPanel";
+import { listOrderFiles, OPEN_FOR_FILES } from "@/lib/services/files";
+import { filesDir, maxFileBytes } from "@/lib/fileStore";
 
 export const dynamic = "force-dynamic";
 export default async function MyOrderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string; reorder?: string }> }) {
@@ -39,6 +42,10 @@ export default async function MyOrderPage({ params, searchParams }: { params: Pr
             <ComplaintBox orderId={order.id} endpoint="/api/v1/workspace/complaints" rows={await listComplaints(ctx, { orderId: order.id })}
               books={order.items.map((i) => ({ bookId: i.bookId, title: i.title.replace(/\s*\(TEST\)$/, ""), qty: i.quantity }))} />
           </> : undefined}
+      // 074 (PO 17.12.2026): the customer uploads and downloads the print PDF of its own order
+      files={<FilesPanel files={await listOrderFiles(ctx, id)} enabled={!!filesDir()} maxMb={maxFileBytes() / 1048576} canDelete={false}
+        uploadUrl={OPEN_FOR_FILES.includes(order.status) ? `/api/v1/workspace/orders/${order.id}/files` : null}
+        closed={!OPEN_FOR_FILES.includes(order.status)} printing={order.status === "PRINTING"} />}
       payments={<PaymentsPanel orderId={order.id} status={order.status} totalTiyin={order.totalTiyin} {...balance} payments={payments} canManage={false} />} />
   );
 }
